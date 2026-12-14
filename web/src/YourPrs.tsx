@@ -124,7 +124,7 @@ export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
             ) : null}
           </div>
         ) : null}
-        <Track p={p} broken={BROKEN.has(p.reason)} />
+        <Track done={p.track.done} now={p.track.now} broken={BROKEN.has(p.reason)} />
       </div>
       {open && p.description ? (
         <ul className="your-desc-list" id={`desc-${p.pr.number}`}>
@@ -138,9 +138,11 @@ export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
   );
 }
 
-/** Opened, Checks, Review, Ready, Merged: the steps done, and the next one, coloured only when it is theirs. */
-function Track({ p, broken }: { p: ExplainedPr; broken: boolean }) {
-  const { done, now } = p.track;
+/**
+ * Opened, Checks, Review, Ready, Merged: the steps done, and the next one, coloured only when it
+ * is theirs: the one track of a PR, on My PRs, Contribute and Today's side card.
+ */
+export function Track({ done, now, broken }: { done: number; now: ExplainedPr['track']['now']; broken: boolean }) {
   const label = `${TRACK.slice(0, done).join(', ') || 'Nothing'} done${now ? `; ${TRACK[done]} next` : ''}`;
   return (
     <div className="track" role="img" aria-label={label} title={label}>

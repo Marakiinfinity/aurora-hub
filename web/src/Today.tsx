@@ -5,7 +5,7 @@
 // your PRs through the pipeline, your machines and main. The rows are shared
 // with a person's page: the same items, drawn the same way.
 
-import { IconAlertTriangleFilled, IconInfoCircle, IconListNumbers, IconPlayerPlayFilled } from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconInfoCircle, IconListNumbers } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
@@ -17,6 +17,7 @@ import { MyEpics } from './MyEpics';
 import { isUrgent, movingOf } from './moving';
 import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
+import { plainWhy } from './plainWhy';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
 import { follow, issuePath, prPath, teamPath } from './route';
 import { OpenSession, useSessionLinks } from './sessionLinks';
@@ -34,8 +35,19 @@ import type {
   WorkModel,
 } from './types';
 import { useViewAs } from './viewAs';
-import { forMoreDays, HighlightMark, prReason, reasonOf, recordWords, Tag, WorkRow } from './WorkRow';
-import { focusText, useWidget } from './widgets';
+import {
+  forMoreDays,
+  HighlightMark,
+  prReason,
+  reasonOf,
+  recordWords,
+  rowIcon,
+  Tag,
+  type Tone,
+  WorkRow,
+} from './WorkRow';
+import { focusText, Pending, useWidget } from './widgets';
+import { Track } from './YourPrs';
 
 /** The My PRs page: the whole list, with the merged ones (web/src/MyPrs.tsx). */
 const MY_PRS = '/my-prs';
@@ -96,8 +108,12 @@ export function TodayPage() {
   const sessionAsks = (i: WorkItem): Ask[] =>
     i.reason === 'session' && i.session ? asks.of(i.session.machine, i.session.id) : [];
   const askRows = (i: WorkItem) => <AskList asks={sessionAsks(i)} />;
-  if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
-  if (!data) return <p className="empty page">Loading…</p>;
+  if (!data)
+    return (
+      <main className="page today">
+        <Pending error={error} />
+      </main>
+    );
   const group = (id: TodayGroup['id']) => data.groups.find((g) => g.id === id);
   const act = group('act')?.items ?? [];
   const next = group('next')?.items ?? [];
@@ -161,6 +177,8 @@ export function TodayPage() {
       </>
     ) : null;
   };
+  // A hat tag says which of their roles an item is for: in one role's view, only another role's items need one.
+  const hatShown = (i: WorkItem) => view === 'all' || viewOfRole(i.role, hats) !== view;
   // Only the highest Priority with a highlight moves, across Act now and Up next.
   const moving = movingOf([...act, ...next]);
   return (
@@ -189,11 +207,15 @@ export function TodayPage() {
               key={first.key}
               seen={seenFirst}
               item={first}
-              roles={data.tagRoles}
+              roles={data.tagRoles && hatShown(first)}
               link={sessionLink(first)}
               asks={sessionAsks(first)}
             />
           ) : null}
+          {first ? null : (
+            // Nothing waits on them: said warmly, where the next action would be.
+            <p className="next-clear">You're clear for now.</p>
+          )}
           <Stage
             id="act"
             label="Act now"
@@ -201,7 +223,15 @@ export function TodayPage() {
             empty={first ? 'Nothing else waits on you now.' : 'Nothing waits on you now.'}
           >
             {rest.length ? (
-              <WorkList items={rest} roles={data.tagRoles} end={endOf} moving={moving} actions={askRows} />
+              <WorkList
+                items={rest}
+                roles={data.tagRoles}
+                me={data.login}
+                hat={hatShown}
+                end={endOf}
+                moving={moving}
+                actions={askRows}
+              />
             ) : null}
           </Stage>
           <Stage
@@ -214,9 +244,12 @@ export function TodayPage() {
                 Priority, then {focus ? `${focus}, then ` : ''}time waiting
                 {/* The Priorities are the planners' alone: the order's rule is said to everyone. */}
                 {data.planner && (view === 'all' || view === 'planner') ? (
-                  <a className="link-button" href={teamPath()} onClick={follow(teamPath())}>
-                    Team
-                  </a>
+                  <>
+                    {' · set on the '}
+                    <a className="link-button" href={teamPath()} onClick={follow(teamPath())}>
+                      Team page
+                    </a>
+                  </>
                 ) : null}
               </span>
             }
@@ -227,13 +260,29 @@ export function TodayPage() {
                 week={week}
                 notes={reviewNotes}
                 list={(items) => (
-                  <WorkList items={items} roles={data.tagRoles} end={endOf} moving={moving} actions={askRows} />
+                  <WorkList
+                    items={items}
+                    roles={data.tagRoles}
+                    me={data.login}
+                    hat={hatShown}
+                    end={endOf}
+                    moving={moving}
+                    actions={askRows}
+                  />
                 )}
               />
             ) : next.length || reviewNotes ? (
               <>
                 {next.length ? (
-                  <WorkList items={next} roles={data.tagRoles} end={endOf} moving={moving} actions={askRows} />
+                  <WorkList
+                    items={next}
+                    roles={data.tagRoles}
+                    me={data.login}
+                    hat={hatShown}
+                    end={endOf}
+                    moving={moving}
+                    actions={askRows}
+                  />
                 ) : null}
                 {reviewNotes}
               </>
@@ -250,7 +299,7 @@ export function TodayPage() {
                     </span>
                   </summary>
                   <p className="hint">{HINTS[g.id]}</p>
-                  <WorkList items={g.items} roles={data.tagRoles} end={endOf} />
+                  <WorkList items={g.items} roles={data.tagRoles} me={data.login} hat={hatShown} end={endOf} />
                 </details>
               ))}
               {data.parked ? (
@@ -448,6 +497,30 @@ function glimpse(items: WorkItem[]): string {
   return items.length > 2 ? `${shown}, and ${items.length - 2} more` : shown;
 }
 
+/** The next action's button: the verb of its reason where one says it, else Open. */
+const VERB: Partial<Record<WorkItem['reason'], string>> = {
+  'ci-failed': 'Fix',
+  'changes-asked': 'Fix',
+  'qa-failed': 'Fix',
+  conflict: 'Rebase',
+  reviewing: 'Review',
+  're-review': 'Review',
+  'next-review': 'Review',
+  'to-test': 'Test',
+  decision: 'Decide',
+  'to-merge': 'Merge',
+  triage: 'Triage',
+  urgent: 'Start',
+  claimed: 'Start',
+  todo: 'Start',
+};
+
+/** How long it has waited, in the words of where it is. */
+const WAITS: Partial<Record<WorkItem['reason'], string>> = {
+  'to-test': 'ready to test for',
+  'with-qa': 'with the QA for',
+};
+
 /** Act now's first item, big: what to do, on what, since when, and the way to it. */
 function NextAction({
   item: i,
@@ -464,6 +537,11 @@ function NextAction({
   asks: Ask[];
 }) {
   const reason = reasonOf(i);
+  const NextIcon = rowIcon(
+    i.kind,
+    i.pr ? (i.pr.queue.state ? 'queue' : i.pr.draft ? 'draft' : 'open') : undefined,
+    isUrgent(i),
+  );
   // Decided when it is first drawn (it is keyed by its item, so a new one mounts anew): it rises only
   // when it replaces another on this visit, not on every visit (docs/design.md).
   const [rise] = useState(() => seen.current !== undefined && seen.current !== i.key);
@@ -480,11 +558,11 @@ function NextAction({
     <OpenSession url={link} what={i.session ? sessionPlace(i.session) : 'Claude'} primary />
   ) : i.pr && n ? (
     <a className="button primary" href={prPath(n)} onClick={openPr(n)}>
-      Open #{n}
+      {VERB[i.reason] ?? 'Open'} #{n}
     </a>
   ) : i.issue && n ? (
     <a className="button primary" href={issuePath(n)} onClick={openIssue(n)}>
-      Open #{n}
+      {VERB[i.reason] ?? 'Open'} #{n}
     </a>
   ) : i.reason === 'collision' && !i.flags.seen && !viewAs ? (
     <SeenButton itemKey={i.key} />
@@ -495,14 +573,17 @@ function NextAction({
       className={`next-action${reason.tone ? ` rail-${reason.tone}` : ''}${rise ? ' arrive' : ''}`}
       aria-labelledby="next-action"
     >
-      <IconPlayerPlayFilled size={20} className="next-icon" aria-hidden />
+      {/* Its item's own icon, as its row draws it (a PR, an issue, a test), larger. */}
+      <NextIcon size={20} className="next-icon" aria-hidden />
       <div className="next-body">
         <h2 id="next-action" className="next-label">
           Next action
           {roles ? (
             <>
               <span className="visually-hidden">, as </span>
-              <Tag title="Which of your hats">{ROLE_NAME[i.role]}</Tag>
+              <Tag className="next-hat" title="Which of your hats">
+                {ROLE_NAME[i.role]}
+              </Tag>
             </>
           ) : null}
         </h2>
@@ -520,7 +601,7 @@ function NextAction({
           {i.since ? (
             // Coloured as its row's age is: amber when slow, red when stuck.
             <span className={i.age && i.age !== 'fresh' ? `age-${i.age}` : undefined}>
-              waiting <Ago at={i.since} />
+              {WAITS[i.reason] ?? 'waiting'} <Ago at={i.since} />
             </span>
           ) : null}
         </p>
@@ -542,28 +623,50 @@ function DoneToday({ done }: { done: TodayModel['done'] }) {
   return (
     <section className="side-panel" aria-labelledby="done-today">
       <h3 id="done-today">Done today</h3>
-      <div className="done-counts">
-        <span>
-          <b className="done-n">{reviewed}</b> PR{reviewed === 1 ? '' : 's'} reviewed
-        </span>
-        <span>
-          <b className="done-n">{merged}</b> PR{merged === 1 ? '' : 's'} merged
-        </span>
-      </div>
+      {reviewed + merged === 0 ? (
+        <p className="muted">Nothing yet today.</p>
+      ) : (
+        <div className="done-counts">
+          <span>
+            <b className="done-n">{reviewed}</b> PR{reviewed === 1 ? '' : 's'} reviewed
+          </span>
+          <span>
+            <b className="done-n">{merged}</b> PR{merged === 1 ? '' : 's'} merged
+          </span>
+        </div>
+      )}
     </section>
   );
 }
 
 /** The pipeline's steps, a PR's place among them. */
-const STEPS = [
-  { id: 'draft', label: 'Draft' },
-  { id: 'review', label: 'Review' },
-  { id: 'decision', label: 'Decide' },
-  { id: 'ready', label: 'Ready' },
-  { id: 'queue', label: 'Queue' },
-] as const;
+/**
+ * Where an open PR of theirs stands on My PRs' track (src/widgets/your-prs.ts `track`), from the
+ * pipeline's lane (src/domain/pipeline.ts) as Pull requests places it, and its words, as Today's
+ * rows say them: Today's side card and My PRs show a PR the same way.
+ */
+function trackOf(r: PullsModel<PrView>['rows'][number]): {
+  done: number;
+  now: 'you' | 'team' | 'line' | null;
+  broken: boolean;
+  words: { text: string; tone?: Tone | null };
+} {
+  const pr = r.pr;
+  const checked = pr.ci.state === 'Ok' ? 2 : 1;
+  if (pr.draft) return { done: 1, now: null, broken: false, words: { text: 'Draft' } };
+  if (r.lane === 'held') return { done: checked, now: 'line', broken: false, words: { text: r.why } };
+  if (pr.waiting === 'CI FAIL')
+    return { done: 1, now: 'you', broken: true, words: { text: 'Fix red CI', tone: 'danger' } };
+  if (pr.conflicting) return { done: checked, now: 'you', broken: true, words: { text: 'Rebase', tone: 'danger' } };
+  if (pr.waiting === 'CHANGES ASKED')
+    return { done: 2, now: 'you', broken: false, words: { text: 'Make the changes', tone: 'warn' } };
+  if (r.lane === 'decision') return { done: 2, now: 'team', broken: false, words: { text: 'Waiting for a decision' } };
+  if (r.lane === 'ready') return { done: 4, now: 'team', broken: false, words: { text: 'Ready to merge' } };
+  if (r.lane === 'queue') return { done: 4, now: 'team', broken: false, words: { text: 'In the merge queue' } };
+  return { done: pr.ci.state === 'Run' ? 1 : 2, now: 'team', broken: false, words: { text: 'Waiting for a review' } };
+}
 
-/** Your open PRs, each through the pipeline's steps (src/domain/pipeline.ts), as Pull requests places them. */
+/** Your open PRs, each on My PRs' track, as Pull requests places them. */
 /** `to`: the page with the whole list, the reader's own (none under View as: it would be the planner's). */
 function MyPrs({ login, to }: { login: string; to: string | null }) {
   const { data } = useWidget<PullsModel<PrView>>('pulls');
@@ -583,41 +686,15 @@ function MyPrs({ login, to }: { login: string; to: string | null }) {
       </h3>
       <ul className="my-prs">
         {mine.map((r) => {
-          // A draft sits before review; waiting on its author (red CI, changes asked), back at review;
-          // held (on hold, waiting for a slot), out of the steps.
-          const held = r.lane === 'held';
-          const at = r.pr.draft
-            ? 'draft'
-            : r.lane === 'waiting' || held
-              ? 'review'
-              : (r.lane as (typeof STEPS)[number]['id']);
-          // Back with you: red CI, changes asked, a conflict.
-          const back = !r.pr.draft && !held && (r.lane === 'waiting' || r.pr.conflicting);
-          const reason = held ? { text: r.why, tone: null } : prReason(r.pr);
-          const stepLabel = STEPS.find((s) => s.id === at)?.label;
+          const t = trackOf(r);
           return (
             <li key={r.pr.number} className="my-pr">
-              <a href={prPath(r.pr.number)} onClick={openPr(r.pr.number)} className="my-pr-title">
+              <a href={prPath(r.pr.number)} onClick={openPr(r.pr.number)} className="my-pr-title" title={r.pr.title}>
                 #{r.pr.number} {r.pr.title}
               </a>
-              <span
-                className="steps"
-                role="img"
-                aria-label={held ? r.why : `At ${stepLabel}${back ? ', back with you' : ''}`}
-              >
-                {STEPS.map((s) => (
-                  <span
-                    key={s.id}
-                    className={`step${!held && s.id === at ? ` on${back ? ' back' : ''}` : ''}`}
-                    title={s.label}
-                    aria-hidden
-                  />
-                ))}
-              </span>
-              {/* Its state's colour, or muted when all is well: never both (.muted would win). */}
-              <span className={`my-pr-why ${reason?.tone ? `tone-${reason.tone}` : 'muted'}`}>
-                {reason?.text ?? stepLabel}
-              </span>
+              {/* Its state's colour, or muted when it is nobody's move of theirs: never both (.muted would win). */}
+              <span className={`my-pr-why ${t.words.tone ? `tone-${t.words.tone}` : 'muted'}`}>{t.words.text}</span>
+              <Track done={t.done} now={t.now} broken={t.broken} />
             </li>
           );
         })}
@@ -737,10 +814,16 @@ export function WorkList({
   actions,
   end,
   moving,
+  me,
+  hat,
 }: {
   items: WorkItem[];
   roles?: boolean;
   theirs?: boolean;
+  /** The reader: their own avatar isn't drawn on their own rows. */
+  me?: string;
+  /** Whether an item's hat is worth a tag: in one role's view, only another hat's items (else every one). */
+  hat?: (item: WorkItem) => boolean;
   /** What can be done about an item from the row itself (the Control room's offers and claims). */
   actions?: (item: WorkItem) => ReactNode;
   /** A control at the row's very end, after its tags and age (Today's Claim). */
@@ -751,7 +834,15 @@ export function WorkList({
   return (
     <ul className="rows">
       {items.map((i) => (
-        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs} end={end?.(i)} moving={moving?.(i) ?? false}>
+        <ItemRow
+          key={i.key}
+          item={i}
+          roles={roles && (hat?.(i) ?? true)}
+          theirs={theirs}
+          end={end?.(i)}
+          moving={moving?.(i) ?? false}
+          me={me}
+        >
           {actions?.(i)}
         </ItemRow>
       ))}
@@ -769,6 +860,9 @@ function sessionDetail(s: TodaySession): string {
   return s.waitingFor ? `${what[s.waitingFor]}, ${place}` : place;
 }
 
+/** The QA's reasons, which say the board's Status already (Waiting Review). */
+const QA_SAYS_IT = new Set<WorkItem['reason']>(['with-qa', 'to-test']);
+
 /** The reasons whose words already say what the PR waits on. */
 const SAYS_IT: Partial<Record<WorkItem['reason'], string>> = {
   'ci-failed': 'Red CI',
@@ -780,12 +874,16 @@ const SAYS_IT: Partial<Record<WorkItem['reason'], string>> = {
   'to-merge': 'Ready to merge',
 };
 
+const REVIEWS = new Set<WorkItem['reason']>(['next-review', 're-review', 'reviewing']);
+
 /** What a PR in someone's work waits on, unless its reason says so; a conflict, whatever the reason. */
 function prDetail(pr: PrView, reason: WorkItem['reason']): string | null {
   const state = prReason(pr)?.text ?? null;
   const parts = [
     state && state !== SAYS_IT[reason] && !(reason === 'merge-queue' && pr.queue.state) ? state : null,
     pr.conflicting && reason !== 'conflict' && state !== 'Conflicts with main' ? 'needs a rebase' : null,
+    // Reviews leaves it out of the queue for that (web/src/Reviews.tsx): Today says why it may wait.
+    REVIEWS.has(reason) && pr.labels.includes('needs-description') ? 'description incomplete' : null,
   ];
   return parts.filter(Boolean).join(' · ') || null;
 }
@@ -803,7 +901,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   const pr = i.pr;
   const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
-  if (i.relation === 'planner') return i.why || null;
+  if (i.relation === 'planner')
+    return i.why ? plainWhy(i.why, i.since ? Math.floor((Date.now() - Date.parse(i.since)) / 86_400_000) : null) : null;
   // Unassigned, in their areas: only the label or epic of theirs it falls under, as a tag; they know why.
   if (i.reason === 'area-open') return <Tag tone="violet">{i.why}</Tag>;
   // A planner's pick: who offered it.
@@ -861,7 +960,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   if (i.issue)
     return (
       [
-        i.issue.status && i.issue.status !== reasonText ? i.issue.status : null,
+        // A QA's item: its reason says where it stands, the board's Status would say it again.
+        i.issue.status && i.issue.status !== reasonText && !QA_SAYS_IT.has(i.reason) ? i.issue.status : null,
         i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
       ]
         .filter(Boolean)
@@ -876,6 +976,7 @@ function ItemRow({
   theirs,
   end,
   moving = false,
+  me,
   children,
 }: {
   item: WorkItem;
@@ -883,6 +984,7 @@ function ItemRow({
   theirs: boolean;
   end?: ReactNode;
   moving?: boolean;
+  me?: string;
   children?: ReactNode;
 }) {
   const reason = reasonOf(i, theirs);
@@ -920,7 +1022,9 @@ function ItemRow({
       reason={reason}
       detail={itemDetail(i, reason.text, openPr, theirs)}
       tags={tags}
-      person={i.person ?? pr?.author ?? null}
+      person={((who) => (who && me && who.toLowerCase() === me.toLowerCase() ? null : who))(
+        i.person ?? pr?.author ?? null,
+      )}
       since={i.since}
       age={i.age}
       sinceTitle="Waiting since"

@@ -17,8 +17,9 @@ import {
   IconStarFilled,
   IconTestPipe,
 } from '@tabler/icons-react';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { agentsTag, agentsText } from './agents';
+import { announceArrival } from './announce';
 import { ChangeMark } from './changes';
 import { useOpenIssue } from './IssuePanel';
 import { useLens } from './lens';
@@ -116,13 +117,28 @@ function useArrival() {
   return [ref, arrived, done] as const;
 }
 
+/** A row's icon: a PR's by its state, an Urgent issue's alert, else its kind's (Today's next action draws it too). */
+export function rowIcon(kind: RowProps['kind'], prState: RowProps['prState'], urgent = false) {
+  return kind === 'pr' ? PR_ICONS[prState ?? 'open'] : urgent ? IconAlertCircleFilled : ICONS[kind];
+}
+
+/** A title's tooltip only when it is cut: the whole title, never a copy of what shows. */
+const titleIfCut = (full: string) => (e: { currentTarget: HTMLElement }) => {
+  const el = e.currentTarget;
+  el.title = el.scrollWidth > el.clientWidth ? full : '';
+};
+
 export function WorkRow(p: RowProps) {
   const [arrival, arrived, arrivedDone] = useArrival();
+  // Seen arriving, and heard: a screen reader is told once.
+  useEffect(() => {
+    if (arrived) announceArrival(p.title);
+  }, [arrived, p.title]);
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   // Under View as, the planner's own visits would mark someone else's rows: none.
   const viewed = useViewAs();
-  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : p.urgent ? IconAlertCircleFilled : ICONS[p.kind];
+  const Icon = rowIcon(p.kind, p.prState, p.urgent);
   const rail = p.urgent ? 'danger' : p.rail;
   // An Urgent issue keeps its own look when highlighted too: the pulse, never the highlight's edge.
   const motion = p.moving ? (p.urgent ? ' moving' : p.highlight ? ' lit moving' : '') : '';
@@ -144,13 +160,14 @@ export function WorkRow(p: RowProps) {
       className="row-title"
       href={href}
       onClick={open}
-      title={p.title}
+      onPointerEnter={titleIfCut(p.title)}
+      onFocus={titleIfCut(p.title)}
       {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
     >
       {p.title}
     </a>
   ) : (
-    <span className="row-title" title={p.title}>
+    <span className="row-title" onPointerEnter={titleIfCut(p.title)}>
       {p.title}
     </span>
   );
@@ -337,7 +354,8 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'stuck-issue': { text: 'Check on it', tone: 'danger', theirs: 'Untouched' },
   'next-review': { text: 'Review it', theirs: 'Next for them to review' },
   todo: { text: 'Pick it up', theirs: 'Todo' },
-  urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
+  // The rail, tint, icon and Urgent tag say urgent already.
+  urgent: { text: 'Start it', tone: 'danger', theirs: 'Urgent, not started' },
   claimed: { text: 'Start it', theirs: 'Claimed' },
   'area-open': { text: 'Unassigned' },
   offered: { text: 'Offered to you', theirs: 'Offered' },
@@ -347,7 +365,8 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   ready: { text: 'Ready to merge' },
   'merge-queue': { text: 'In the merge queue', tone: 'teal' },
   'no-pr': { text: 'Open a PR', tone: 'amber', theirs: 'No PR yet' },
-  'in-review': { text: 'In review' },
+  // As My PRs and Today's side card say it.
+  'in-review': { text: 'Waiting for a review' },
   'runs-pending': { text: 'Runs to approve' },
   slot: { text: 'Waiting for a review slot' },
   'with-qa': { text: 'With the QA', tone: 'teal' },

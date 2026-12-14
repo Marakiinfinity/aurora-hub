@@ -15,7 +15,7 @@ import { Since } from './time';
 import { setPageTitle } from './title';
 import type { MyMergedPr, MyPr, MyPrsModel, TodayModel } from './types';
 import { Tag, type Tone } from './WorkRow';
-import { Empty, useWidget } from './widgets';
+import { Empty, Pending, useWidget } from './widgets';
 import { GROUPS, YourPr } from './YourPrs';
 
 /** A red CI is red; running is just said; a green one isn't written (docs/design.md, "Colour means state"). */
@@ -39,7 +39,7 @@ export function MyPrsPage() {
   if (!data)
     return (
       <main className="page my-prs-page">
-        <p className="muted">{error ? `Your PRs could not be read (${(error as Error).message}).` : 'Loading…'}</p>
+        <Pending error={error} />
       </main>
     );
   const count = (g: string) => data.prs.filter((p) => p.group === g).length;
@@ -49,9 +49,9 @@ export function MyPrsPage() {
       <p className="page-lead my-prs-lead">
         {data.prs.length} open
         {GROUPS.filter((g) => g.id !== 'parked' && count(g.id)).map(
-          (g) => ` · ${count(g.id)} ${g.label.toLowerCase()}`,
+          (g) => ` · ${count(g.id)} ${g.id === 'you' ? 'need you' : g.label.toLowerCase()}`,
         )}
-        {s ? ` · ${s.inReview} of ${s.limit} review slots taken` : ''}. Whose move it is first; open a PR for its panel.
+        {s ? ` · ${s.inReview} of ${s.limit} review slots taken` : ''}.
       </p>
 
       <section className="card my-prs-section" aria-labelledby="my-prs-open">
@@ -98,8 +98,11 @@ function Chips({ p }: { p: MyPr }) {
   const ci = p.pr.ci.state;
   return (
     <>
-      {ci === 'Ok' ? null : <Tag tone={CI_TONE[ci] ?? 'muted'}>{CI_TEXT[ci] ?? p.pr.ci.label}</Tag>}
-      {p.pr.conflicting ? <Tag tone="danger">Conflict with main</Tag> : null}
+      {/* Said by the status line already (red CI, a conflict): no tag to say it again. */}
+      {ci === 'Ok' || p.reason === 'ci-failed' ? null : (
+        <Tag tone={CI_TONE[ci] ?? 'muted'}>{CI_TEXT[ci] ?? p.pr.ci.label}</Tag>
+      )}
+      {p.pr.conflicting && p.reason !== 'conflict' ? <Tag tone="danger">Conflict with main</Tag> : null}
       {p.claims.map((c) => (
         <Tag
           key={c.login}

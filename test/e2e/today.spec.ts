@@ -28,7 +28,7 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   // Its start: the planners may change the rest meanwhile (priorities.spec).
   await expect(page.locator('.today-order')).toContainText('Priority, then');
   const urgent = group(page, 'Up next').locator('.row', { hasText: 'Fog in busy regions' });
-  await expect(urgent).toContainText('Start it: urgent');
+  await expect(urgent).toContainText('Start it');
   await expect(urgent.getByTitle('Board Priority')).toHaveText('Urgent');
   // Its column, the one detail the reason leaves out.
   await expect(urgent.locator('.row-detail')).toHaveText('Todo');
@@ -83,4 +83,23 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   await expect(issuePanel.getByTitle('Board column')).toHaveText('Todo');
   await expect(issuePanel).toContainText('tester');
   await expect(issuePanel.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /\/issues\/901$/);
+});
+
+test("j reaches the next action first, and a Test it row's panel leads to the test", async ({ page }) => {
+  await page.goto('/auth/login?next=/today');
+  const next = page.getByRole('region', { name: /^Next action/ });
+  await expect(next).toBeVisible();
+  // The next action is the first stop of j, before Act now's rows.
+  await page.locator('.bar h1').click();
+  await page.keyboard.press('j');
+  // Its button, or the card itself when its item has none (another spec may change which item leads).
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.next-action') != null)).toBe(true);
+
+  // The tester is #928's QA: its panel offers the test page.
+  await page
+    .locator('.row', { hasText: 'Weather presets' })
+    .first()
+    .getByRole('link', { name: 'Weather presets' })
+    .click();
+  await expect(page.getByRole('link', { name: 'Start test' })).toHaveAttribute('href', '/qa/test/928');
 });

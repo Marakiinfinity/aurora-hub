@@ -610,7 +610,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   const pr = page.getByRole('region', { name: 'Who sees #45' });
   const line = (region: typeof pr, label: string) =>
     region.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
-  await expect(line(pr, 'Author')).toHaveText(/^someone\s*In review$/);
+  await expect(line(pr, 'Author')).toHaveText(/^someone\s*Waiting for a review$/);
   await expect(pr.locator('dd', { hasText: 'someone' })).toHaveCount(1);
   await expect(pr).toContainText('No Priority: it comes after their prioritized work.');
 

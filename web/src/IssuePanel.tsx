@@ -192,6 +192,14 @@ function IssueFacts({ d }: { d: IssueDetail }) {
       {/* Theirs already: started on one of their PCs (./starts.tsx). Theirs to claim (src/http/take.ts):
           claimed here, or started, which claims it once started. The signed-in reader's own, as
           the panel's comment is, View as or not. */}
+      {/* Theirs to test: the way to the test page, as the Test bench has it. */}
+      {!closed && me && d.qa?.toLowerCase() === me ? (
+        <div className="start-row">
+          <a className="button primary" href={`/qa/test/${d.number}`} onClick={follow(`/qa/test/${d.number}`)}>
+            Start test
+          </a>
+        </div>
+      ) : null}
       {!closed && d.type !== 'Epic' && (mine || d.claimable) ? (
         <div className="start-row">
           {d.claimable && !mine ? <ClaimButton n={d.number} /> : null}

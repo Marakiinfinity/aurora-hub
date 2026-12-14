@@ -94,8 +94,15 @@ export function Pending({ error }: { error: unknown }) {
   // A refusal (View as someone, a card outside the reader's access, someone who no longer signs in)
   // doesn't mend with a reload: any 4xx, as useWidget stops asking again on one.
   const refused = /^4\d\d$/.test(error instanceof Error ? error.message : '');
+  if (refused) return <p className="empty tone-danger">Not shown to you here.</p>;
+  // The one way a page or a card says it didn't load (Today, My PRs, Reviews, the cards), with the way out.
   return (
-    <p className="empty tone-danger">{refused ? 'Not shown to you here.' : 'Could not be read: reload the page'}</p>
+    <p className="empty tone-danger pending-failed">
+      This didn't load.{' '}
+      <button type="button" className="button" onClick={() => location.reload()}>
+        Reload
+      </button>
+    </p>
   );
 }
 

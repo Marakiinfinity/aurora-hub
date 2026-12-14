@@ -18,6 +18,24 @@ import type { ReviewQueueEntry, ReviewsModel, TodayModel } from './types';
 import { Tag, type Tone, WorkRow } from './WorkRow';
 import { Empty, Pending, useWidget } from './widgets';
 
+/** A kind in sentence case, as every tag. */
+const KIND_WORDS: Record<string, string> = { 're-review': 'Re-review', crash: 'Crash', fix: 'Fix', new: 'New' };
+
+/** Labels that keep a PR out of the queue, in words (My PRs says them so). */
+const LABEL_WORDS: Record<string, string> = {
+  'needs-description': 'Waiting for its description',
+  'waiting-for-slot': 'Waiting for a review slot',
+  'on-hold': 'On hold',
+};
+/** Why it is left out, in words: a label's words, or the queue's own reason. */
+const skipWords = (e: ReviewQueueEntry) =>
+  e.skipKind === 'Label' && e.skip
+    ? e.skip
+        .split(', ')
+        .map((l) => LABEL_WORDS[l] ?? `labelled ${l}`)
+        .join(', ')
+    : (e.skip ?? '');
+
 /** A kind is a fact, not a state: only a crash is coloured, red as on every page. */
 const KIND_TONE: Record<string, Tone | 'muted'> = { crash: 'danger' };
 
@@ -75,59 +93,64 @@ export function ReviewsPage() {
         {data.queue.length ? (
           <ul className="rows">
             {data.queue.map((e) => (
-              <Row key={e.number} e={e} reason={{ text: 'Review it' }} tag={e.kind} notes={e.notes} onPc />
+              <Row key={e.number} e={e} reason={{ text: 'Review it' }} tag={e.kind} notes={e.notes} onPc queued />
             ))}
           </ul>
         ) : (
-          <Empty>Nothing to review.</Empty>
+          // Nothing anywhere: one warm line; else what waits elsewhere follows.
+          <Empty>
+            {waiting || data.stale.length
+              ? 'Nothing to review.'
+              : 'Nothing waits on your review. Thanks for keeping the queue moving.'}
+          </Empty>
         )}
       </section>
 
-      <section className="card reviews-section" aria-labelledby="reviews-waiting">
-        <h2 id="reviews-waiting">Waiting on you</h2>
-        <h3 className="reviews-sub">Approved by you, to merge</h3>
-        {data.pending.merge.length ? (
-          <ul className="rows">
-            {data.pending.merge.map((e) => (
-              <Row
-                key={e.number}
-                e={e}
-                reason={{ text: 'Merge it', tone: 'amber' }}
-                notes={[...stateOf(e), ...(e.mine ? [] : ['not claimed: claim it first'])]}
-              />
-            ))}
-          </ul>
-        ) : (
-          <Empty>Nothing.</Empty>
-        )}
-        <h3 className="reviews-sub">Left by your review on a decision</h3>
-        {data.pending.decision.length ? (
-          <ul className="rows">
-            {data.pending.decision.map((e) => (
-              <Row key={e.number} e={e} reason={{ text: 'Decide', tone: 'warn' }} notes={stateOf(e)} />
-            ))}
-          </ul>
-        ) : (
-          <Empty>Nothing.</Empty>
-        )}
-      </section>
+      {waiting ? (
+        <section className="card reviews-section" aria-labelledby="reviews-waiting">
+          <h2 id="reviews-waiting">Waiting on you</h2>
+          {data.pending.merge.length ? (
+            <>
+              <h3 className="reviews-sub">Approved by you, to merge</h3>
+              <ul className="rows">
+                {data.pending.merge.map((e) => (
+                  <Row
+                    key={e.number}
+                    e={e}
+                    reason={{ text: 'Merge it', tone: 'amber' }}
+                    notes={[...stateOf(e), ...(e.mine ? [] : ['not claimed: claim it first'])]}
+                  />
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {data.pending.decision.length ? (
+            <>
+              <h3 className="reviews-sub">Left by your review on a decision</h3>
+              <ul className="rows">
+                {data.pending.decision.map((e) => (
+                  <Row key={e.number} e={e} reason={{ text: 'Decide', tone: 'warn' }} notes={stateOf(e)} />
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
-      <section className="card reviews-section" aria-labelledby="reviews-stale">
-        <h2 id="reviews-stale">Stale claims</h2>
-        <p className="muted">
-          No word from their reviewer for {data.staleDays} days: still theirs, and off everyone else's queue. Ask them
-          before taking one; a word on the PR, or releasing it, makes yours fresh again.
-        </p>
-        {data.stale.length ? (
+      {data.stale.length ? (
+        <section className="card reviews-section" aria-labelledby="reviews-stale">
+          <h2 id="reviews-stale">Stale claims</h2>
+          <p className="muted">
+            No word from their reviewer for {data.staleDays} days: still theirs, and off everyone else's queue. Ask them
+            before taking one; a word on the PR, or releasing it, makes yours fresh again.
+          </p>
           <ul className="rows">
             {data.stale.map((c) => (
               <StaleRow key={`${c.number}-${c.login}`} c={c} me={data.login} />
             ))}
           </ul>
-        ) : (
-          <Empty>None.</Empty>
-        )}
-      </section>
+        </section>
+      ) : null}
 
       <details className="card reviews-section">
         {/* A summary is a button to screen readers: its words, not a heading inside it. */}
@@ -135,7 +158,7 @@ export function ReviewsPage() {
         {data.leftOut.length ? (
           <ul className="rows">
             {data.leftOut.map((e) => (
-              <Row key={e.number} e={e} notes={e.skip ? [e.skip] : []} />
+              <Row key={e.number} e={e} notes={e.skip ? [skipWords(e)] : []} />
             ))}
           </ul>
         ) : (
@@ -156,12 +179,15 @@ function Row({
   tag,
   notes = e.notes,
   onPc = false,
+  queued = false,
 }: {
   e: ReviewQueueEntry;
   reason?: { text: string; tone?: Tone | null };
   tag?: string;
   notes?: string[];
   onPc?: boolean;
+  /** In their queue: its age is the time in the queue, said so where Today counts another wait. */
+  queued?: boolean;
 }) {
   // Since its last review when it was reviewed and nobody answered; waiting otherwise.
   const reviewed = !!e.reviewer && e.state !== 'ReReview';
@@ -173,12 +199,15 @@ function Row({
       url={e.url}
       reason={reason ?? null}
       // The age counts from its last review when nobody answered it: said in words, not by a tooltip alone.
-      detail={[...(reviewed ? ['reviewed, no answer since'] : []), ...notes].join(' · ') || undefined}
+      detail={
+        [...(reviewed ? ['reviewed, no answer since'] : queued ? ['in the queue'] : []), ...notes].join(' · ') ||
+        undefined
+      }
       tags={
         tag
           ? [
               <Tag key="kind" tone={KIND_TONE[tag] ?? 'muted'}>
-                {tag}
+                {KIND_WORDS[tag] ?? tag}
               </Tag>,
             ]
           : []
@@ -226,7 +255,6 @@ function StaleRow({ c, me }: { c: ReviewsModel['stale'][number]; me: string }) {
           · no word for {c.days} days
         </>
       }
-      person={c.login}
       since={c.since ?? null}
       sinceTitle="Claimed since"
     />

@@ -497,17 +497,30 @@ Hub](reporter.md#start-work-from-the-hub)), not under View as. A PR next
   and the page counts its own day; a reader whose access shows only some
   PRs keeps a review only while its PR is open, and a merge only of a PR
   they see; bots' PRs, a Dependabot update you merged included, don't
-  count), **My PRs** (to [its page](#my-prs); each open PR of yours through the pipeline's steps: draft, review,
-  decide, ready, queue; red when back with you: red CI, changes asked, a
-  conflict; a held PR says why), **My machines** for a dev
+  count; "Nothing yet today" until there is one), **My PRs** (to [its page](#my-prs); each open PR of yours
+  on My PRs' track, Opened, Checks, Review, Ready, Merged, in the words Today's rows use: red when
+  broken (red CI, a conflict), amber for changes asked, uncoloured when it is the team's move; a held
+  PR says why), **My machines** for a dev
   or a contributor (each PC a line: waiting, working, idle or offline; one
   line to set a reporter up without one), and **main** (its CI and the
   nightly).
 
+With nothing to act on, **You're clear for now.** stands where the next
+action would be. The next action's button says its verb (**Fix #43**,
+**Review #45**, **Test #928**; **Open** where none fits), its icon is its
+item's own, and it rises into place only when it changes. A planner's
+items say what is wrong in words ("Red CI for 23 days", "No review for 23
+days"), not the pipeline's labels. Waiting on others and In flight are
+drawn without rails or colour: none of it is your move. A planner's star
+shows on a row under the pointer or the keyboard (always when on, and on a
+touch screen).
+
 The line at the top counts Act now, Up next and In flight; your home's entry
 in the sidebar, the tab's title ("(3) Today · Aurora Hub") and the installed
 app's icon count Act now; none shows at zero. When you wear several hats
-(dev, QA, contributor, planner), each item is tagged with its own.
+(dev, QA, contributor, planner), each item is tagged with its own in All;
+with one role picked, only an item of another hat is (the QA item in the
+Dev view). Your own avatar isn't drawn on your own rows.
 
 Each item is one row ([the row](design.md#the-row)): what to do, in a few
 words in the state's colour, one detail, its Priority or else the Focus
@@ -1306,7 +1319,8 @@ owner's choice: its tiers here, the planners' order on Today):
   in its title), then fixes (the `fix` label or a `fix(area):` title), then
   the rest; inside a tier crash, fix, the rest, then the longest waiting.
   The ones you claimed come before all ([review claims](writes.md#review-claims)).
-  Each says its tier, its author, how long it waits, and notes: claimed by
+  Each says its kind (Re-review, Crash, Fix, New; only a crash coloured), its author, how long it
+  has been in the queue (said so: Today may count another wait), and notes: claimed by
   you, last reviewed by someone else, CI waiting for Approve and run or
   running or none yet, a conflict, the crash issues; and **Review on my PC**
   while one of your PCs takes reviews ([Review on my PC](reporter.md#review-on-my-pc)).
@@ -1316,10 +1330,18 @@ owner's choice: its tiers here, the planners' order on Today):
 - **Stale claims**: the claims, anyone's, with no word from their reviewer
   for 3 days: still theirs and off everyone's queue, for the team to ask
   them.
-- **Left out of your queue** (folded): each PR out of it and why: claimed
+- **Left out of your queue** (folded): each PR out of it and why, in words (a label
+  `needs-description` reads "Waiting for its description"): claimed
   or held for another reviewer, a draft, on hold, waiting for a slot or a
   description, in the merge queue, approved, waiting on its author or a
   decision, CI red. Your own PRs and the bots' aren't listed.
+
+The lead line counts the queue, what waits on you and the stale claims; how
+the queue is ordered is behind the (i) by **Your queue**. Waiting on you and
+Stale claims show only when they hold something; with nothing anywhere, one
+line says so: "Nothing waits on your review. Thanks for keeping the queue
+moving." A green CI isn't written. A PR Today offers to review that waits
+for its description says "description incomplete" there.
 
 Its PRs are those the reader's access shows; each opens its side panel,
 where its review is claimed. A PR's reviews and answers are read with its
@@ -1342,7 +1364,8 @@ are on Contribute.
 - **Open**: by whose move it is, as Contribute explains a contributor's (the
   owner's choice): Needs you, With the team, In line, Not in review yet;
   each with its status in a sentence, its track, a description's missing
-  parts, and beside them its CI, a conflict with main, and who claimed its
+  parts, and beside them its CI (red or running; a green one isn't written, and the status says a red
+  CI or a conflict already), and who claimed its
   review ([review claims](writes.md#review-claims); stale after 3 days with
   no word from them), the reviewer a re-review is held for, or, while it
   waits for a review, "Review not claimed yet". The lead line counts them and the review slots taken.

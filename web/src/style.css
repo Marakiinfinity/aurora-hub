@@ -552,6 +552,10 @@ a:hover {
   font-weight: 600;
   font-size: var(--fs-12);
 }
+/* A row straight on the page (Today's stages): its tags set on a card's level, so they stay chips. */
+.stage .tag {
+  background: var(--surface-1);
+}
 .tone-muted {
   color: var(--muted);
 }
@@ -3536,6 +3540,11 @@ a.person-link:hover {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* Its role in sentence case, as on the rows, under the label's capitals. */
+.next-hat {
+  text-transform: none;
+  letter-spacing: 0;
+}
 .next-what {
   font-size: var(--fs-28);
   font-weight: 600;
@@ -3639,6 +3648,30 @@ a.person-link:hover {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+/* Under the page's stages on a narrower screen: side by side, not stretched to the page's width. */
+@media (max-width: 1100px) {
+  .today-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    align-items: start;
+  }
+}
+/* Later stages (In flight, Waiting on others) hold nobody's move of theirs: no rail, no colour. */
+.later-stage .row {
+  border-left-color: transparent;
+}
+.later-stage .row-reason,
+.later-stage .row-icon {
+  color: var(--muted);
+}
+/* Nothing waits on them: a quiet card where the next action would be. */
+.next-clear {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: var(--fs-16);
 }
 .side-panel {
   padding: var(--sp-3) var(--sp-4);
@@ -3905,27 +3938,6 @@ a.person-link:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.steps {
-  display: flex;
-  gap: var(--sp-1);
-}
-.step {
-  flex: 1;
-  box-sizing: border-box;
-  height: 4px;
-  border-radius: var(--radius-sm);
-  /* An outline, 3:1 against the panel for a graphic; the text under it says the step too. */
-  border: 1px solid var(--muted-dim);
-}
-/* Where it stands: filled in ink, a colour only when it is red (web/src/Today.tsx). */
-.step.on {
-  border-color: var(--ink);
-  background: var(--ink);
-}
-.step.on.back {
-  border-color: var(--danger);
-  background: var(--danger);
 }
 .my-pr-why {
   font-size: var(--fs-12);
@@ -5398,6 +5410,18 @@ label.group-row {
 }
 .hl-star.on {
   color: var(--hl-green);
+}
+/* A planner's star on a row: under the pointer or the keyboard (and while its popup is open), not a
+   column of stars; always when on, and always on a touch screen, which has no hover. */
+@media (hover: hover) {
+  .row .hl-star:not(.on, [aria-expanded="true"]) {
+    opacity: 0;
+    transition: opacity var(--ease);
+  }
+  .row:hover .hl-star,
+  .row:focus-within .hl-star {
+    opacity: 1;
+  }
 }
 .row.lit.moving {
   position: relative;
