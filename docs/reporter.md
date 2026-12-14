@@ -255,12 +255,12 @@ reporter), which Claude Code adds to the session's context. Nothing in the main 
 Only the Hub's words: the next steps of the agents' Today (`NEXT_STEP`) and
 a QA's login, never a PR's or an issue's title, a comment or anything else
 someone wrote on GitHub, as Claude reads it as context. The reporter cleans
-each line again (one line, 200 characters at most). The app also collapses
-spaces and line separators to one space and takes out the characters Claude
-would read and a person would not see: Unicode's default ignorable ones
+each line again: one line of 200 characters at most, spaces and line
+separators collapsed to one space, and without the characters Claude would
+read and a person would not see: Unicode's default ignorable ones
 (bidirectional controls, zero-width characters and joiners, tag characters,
-variation selectors, fillers) and the blank braille pattern; the script
-doesn't yet. A letter that looks like another stays. A briefing older than 10
+variation selectors, fillers) and the blank braille pattern (the script from
+version 11). A letter that looks like another stays. A briefing older than 10
 minutes is not printed: the reporter stopped or the Hub stopped answering,
 and it may no longer be true. Turned off, the reporter deletes the files and
 the hook prints nothing. The app and the script keep the same files, so
