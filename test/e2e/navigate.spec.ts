@@ -8,7 +8,7 @@ test('a link to a PR page survives the sign-in', async ({ page }) => {
   await expect(page).toHaveURL(/\/signin\?next=%2Fpr%2F42$/);
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
   await expect(page).toHaveURL(/\/pr\/42$/);
-  await expect(page.getByRole('heading', { name: 'PR #42' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'PR #42' })).toBeVisible();
   await expect(page.locator('.page-card')).toContainText('feat(ui): a PR to review');
   await expect(page).toHaveTitle(/^(\(\d+\) )?#42 feat\(ui\): a PR to review · Aurora Hub$/);
 });

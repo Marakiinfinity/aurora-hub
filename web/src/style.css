@@ -202,28 +202,6 @@ a:hover {
 .spacer {
   flex: 1;
 }
-.live {
-  font-size: var(--fs-12);
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.live::before,
-.bar-live::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted-dim);
-}
-.live-live::before {
-  /* A status dot: the one place green is written (docs/design.md, "Colour means state"). */
-  background: var(--success);
-}
-.live-offline::before {
-  background: var(--amber);
-}
 .icon-button {
   display: inline-flex;
   padding: var(--sp-2);
@@ -1411,18 +1389,24 @@ fieldset.segmented {
   font-size: var(--fs-13);
 }
 
-/* Hub status */
-.status-button {
+/* The Hub's state (web/src/Status.tsx): one dot, the worst of updates arriving and GitHub
+   read, on the plug's corner; green only when both are well (a status dot, the one place
+   green is written: docs/design.md, "Colour means state"). */
+.status-icon {
   position: relative;
+  display: inline-flex;
+  flex: none;
 }
 .status-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 7px;
-  height: 7px;
+  top: -2px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: currentColor;
+  /* Cut out of the icon by the sidebar's own colour. */
+  outline: 2px solid var(--surface-1);
 }
 .status-health {
   display: flex;
@@ -1776,7 +1760,8 @@ summary.fold:hover::before {
   margin-left: auto;
 }
 /* Short of room, the shortcut goes before the label wraps. */
-@media (max-width: 1100px) {
+/* Short of room on the rail's narrower widths: the key goes, the word stays. */
+@media (max-width: 900px) {
   .search-button kbd {
     display: none;
   }
@@ -1864,12 +1849,22 @@ summary.fold:hover::before {
 }
 .hit-meta {
   flex-shrink: 0;
-  max-width: 40%;
+  max-width: 45%;
+  /* A page's hint on two lines rather than cut mid-word. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  text-align: right;
   color: var(--muted);
   font-size: var(--fs-12);
+}
+.hit-meta:empty {
+  display: none;
+}
+.search-help code {
+  font: var(--fs-12) var(--font-mono);
+  color: var(--ink);
 }
 .state-open {
   color: var(--success);
@@ -1887,7 +1882,8 @@ summary.fold:hover::before {
   color: var(--muted);
   font-size: var(--fs-12);
 }
-@media (max-width: 720px) {
+/* A phone (the shell's breakpoint, below): the palette without its hints. */
+@media (max-width: 600px), (max-width: 720px) and (pointer: coarse) {
   .search-button {
     min-width: 0;
   }
@@ -2001,10 +1997,9 @@ summary.fold:hover::before {
   font-weight: 600;
 }
 .role-count {
-  /* On the button's corner: the button stays as wide as its name, four roles on one line. */
-  position: absolute;
-  top: -6px;
-  right: -4px;
+  /* Inside the button, after its name: a count that belongs to its role and to no other. */
+  display: inline-block;
+  margin-left: var(--sp-1);
   min-width: 16px;
   padding: 0 var(--sp-half);
   border-radius: var(--radius-pill);
@@ -2016,9 +2011,76 @@ summary.fold:hover::before {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+/* On the violet of the role picked: the count white, its number violet. */
+.role-home[aria-pressed="true"] .role-count {
+  background: var(--on-accent);
+  color: var(--violet);
+}
+/* The rail's role selector (web/src/Sidebar.tsx RailRoles): only on the rail. */
+.rail-roles {
+  display: none;
+}
+.rail-role {
+  position: relative;
+  min-width: 40px;
+  min-height: 32px;
+  padding: var(--sp-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--violet);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+.rail-role .nav-count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+}
+.rail-role-menu {
+  inset: auto;
+  min-width: 180px;
+  margin: 0;
+  padding: var(--sp-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.rail-role-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rail-role-menu button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.rail-role-menu button[aria-checked="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+  font-weight: 600;
+}
 .brand-mark {
   flex: none;
   color: var(--violet-light);
+}
+.brand-eye {
+  fill: var(--surface-1);
 }
 .side-nav {
   display: flex;
@@ -2063,9 +2125,19 @@ summary.fold:hover::before {
   padding: 0;
   list-style: none;
 }
-/* The header's live dot: on a phone only, where the sidebar's is in the menu. */
+/* The header's state dot: on a phone only, where the sidebar's is in the menu. */
 .bar-live {
   display: none;
+  align-items: center;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+.bar-live .status-dot {
+  position: static;
+  outline: 0;
 }
 .zone-label {
   display: block;
@@ -2110,10 +2182,11 @@ summary.fold:hover::before {
   background: var(--surface-2);
   color: var(--ink);
 }
-/* The page you are on: violet means the current choice (docs/design.md): the highlight's
-   level, its icon in violet. */
+/* The page you are on: violet means the current choice (docs/design.md): a violet wash,
+   stronger than a hover's lift so the entry under the pointer never outshines it, its icon
+   in violet. */
 .nav-item[aria-current="page"] {
-  background: var(--surface-3);
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
   color: var(--ink);
   font-weight: 600;
 }
@@ -2128,12 +2201,19 @@ summary.fold:hover::before {
   padding-top: var(--sp-3);
   border-top: 1px solid var(--surface-2);
 }
-.side-status,
 .side-user {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
+}
+/* Sign-out is an entry of the foot: flat, lifted under the pointer as the entries are. */
+.side-user .icon-button {
+  background: none;
+  color: var(--muted);
+}
+.side-user .icon-button:hover {
+  color: var(--ink);
 }
 .side-user .avatar {
   flex: 1;
@@ -2206,7 +2286,28 @@ summary.fold:hover::before {
   background: var(--backdrop);
 }
 .side-drawer .side-inner {
+  position: relative;
   padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom));
+}
+/* In the menu, targets a thumb can hit: 44 px. */
+.side-drawer .nav-item,
+.side-drawer .role-home {
+  min-height: 44px;
+}
+.drawer-close {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+}
+/* Something waits inside the menu that the tab bar doesn't show. */
+.menu-dot {
+  position: absolute;
+  top: var(--sp-1);
+  left: calc(50% + var(--sp-2));
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--indigo);
 }
 
 @media (max-width: 1199px) {
@@ -2220,6 +2321,9 @@ summary.fold:hover::before {
   /* No room for words on the rail: the homes are its first entries, and the menu's. */
   .side .role-switcher {
     display: none;
+  }
+  .side .rail-roles {
+    display: block;
   }
   .side .side-inner {
     padding: var(--sp-4) var(--sp-2);
@@ -2236,9 +2340,11 @@ summary.fold:hover::before {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  .side .side-foot {
+    align-items: center;
+  }
   .side .side-brand,
   .side .nav-item,
-  .side .side-status,
   .side .side-user {
     position: relative;
     justify-content: center;
@@ -2255,7 +2361,9 @@ summary.fold:hover::before {
   }
 }
 
-@media (max-width: 720px) {
+/* A phone, the tab bar and the menu: under 600 px, or a touch screen under 720. A desktop
+   window that narrow, beside an editor, keeps the rail. */
+@media (max-width: 600px), (max-width: 720px) and (pointer: coarse) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     /* Clear of the tab bar, and of a phone's home indicator under it. */
@@ -2272,9 +2380,9 @@ summary.fold:hover::before {
     flex-wrap: wrap;
     row-gap: var(--sp-2);
   }
-  /* Its icon only, sized to it: a wrapped row keeps a flex basis. */
+  /* The tab bar has Search: the bar keeps the title and the Hub's state. */
   .bar .search-button {
-    flex: none;
+    display: none;
   }
   .card-page {
     padding: var(--sp-2);
@@ -2287,7 +2395,9 @@ summary.fold:hover::before {
     display: grid;
     /* As many columns as tabs: a QA alone has four. */
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    /* A tab no wider than a phone's: on a wider touch screen the tabs stay together, centred. */
+    grid-auto-columns: minmax(0, 96px);
+    justify-content: center;
     padding: var(--sp-1) var(--sp-1) max(var(--sp-2), env(safe-area-inset-bottom));
     background: var(--surface-1);
     border-top: 1px solid var(--surface-2);

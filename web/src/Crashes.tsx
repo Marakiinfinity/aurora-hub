@@ -1,7 +1,7 @@
 // The Crashes card: crash reports grouped by the triage's signature
 // (src/widgets/crashes.ts). The server groups and orders them; this draws.
 
-import { IconBugFilled } from '@tabler/icons-react';
+import { IconBug } from '@tabler/icons-react';
 import { Ago } from './time';
 import type { CrashesModel, CrashIssueView } from './types';
 import { Card, Pending, useWidget } from './widgets';
@@ -26,7 +26,7 @@ function IssueLine({ i }: { i: CrashIssueView }) {
 export function Crashes() {
   const { data, error } = useWidget<CrashesModel>('crashes');
   return (
-    <Card title="Crashes" icon={<IconBugFilled size={18} />} tone="warn" count={data?.groups.length}>
+    <Card title="Crashes" icon={<IconBug size={18} />} tone="warn" count={data?.groups.length}>
       {!data ? (
         <Pending error={error} />
       ) : (

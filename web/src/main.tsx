@@ -11,6 +11,7 @@ import { ChangesChip, ChangesProvider } from './changes';
 import { IdeasPage } from './Ideas';
 import { IssuePage } from './IssuePage';
 import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
+import { keepNav, lastNav } from './lastNav';
 import { CardsFilterBar } from './lens';
 import { useLive } from './live';
 import { MachinesPage } from './Machines';
@@ -45,7 +46,8 @@ import { isLensView, navigate, OFFERS_PATH, teamPath, usePath, useRoute } from '
 import { Search } from './Search';
 import { Settings, type SettingsAt } from './Settings';
 import { ShowcasePage } from './Showcase';
-import { liveText, Sidebar, TabBar } from './Sidebar';
+import { Sidebar, TabBar } from './Sidebar';
+import { StatusButton } from './Status';
 import { savedStart, startOf } from './startPage';
 import { TeamPage } from './Team';
 import { TestRunPage } from './TestRun';
@@ -140,10 +142,15 @@ function App() {
     // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
     queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
   });
+  // Until /api/me answers, the sidebar of your last visit is drawn (web/src/lastNav.ts): drawn only,
+  // never what a redirect, a home or Today goes by, which wait for the Hub's answer.
+  const [kept] = useState(lastNav);
+  useEffect(() => {
+    if (me) keepNav({ roles: me.roles ?? [], access: me.access });
+  }, [me]);
   const access = me?.access;
-  // Your Act now count: the tab title and the app's icon, whichever role is picked; nothing at zero.
+  // Your Act now count, of every role: the All button's, and the count when All is in view.
   const act = useWidget<MeModel>('me').data?.counts?.act ?? 0;
-  useEffect(() => setActCount(act), [act]);
   const cards = cardsFor(access);
   const route = useRoute();
   const seesPrs = seesOf(access).prs;
@@ -152,12 +159,27 @@ function App() {
   const known = !!me || meFailed;
   const allRoles = navRoles(me?.roles ?? [], access);
   // The role selector (web/src/roleView.ts): with several roles, the one picked narrows the views to its own.
+  const savedView = useSavedRoleView();
   const hats = known ? hatsOf(allRoles, access) : [];
-  const view = roleViewOf(useSavedRoleView(), hats);
+  const view = roleViewOf(savedView, hats);
   const roles = viewRoles(allRoles, view);
   const zones = known ? navFor(roles, access) : [];
   const offered = zones.flatMap((z) => z.pages);
   const tabs = known ? tabsFor(roles, access) : [];
+  // What the shell draws meanwhile: the last visit's sidebar, tab bar and roles.
+  const keptRoles = !known && kept ? navRoles(kept.roles, kept.access) : null;
+  const keptHats = keptRoles && kept ? hatsOf(keptRoles, kept.access) : [];
+  const keptView = roleViewOf(savedView, keptHats);
+  const drawn =
+    keptRoles && kept
+      ? {
+          zones: navFor(viewRoles(keptRoles, keptView), kept.access),
+          tabs: tabsFor(viewRoles(keptRoles, keptView), kept.access),
+          hats: keptHats,
+          view: keptView,
+          planner: kept.access?.from === 'planner' && viewRoles(keptRoles, keptView).has('planner'),
+        }
+      : { zones, tabs, hats, view, planner: access?.from === 'planner' && roles.has('planner') };
   // Search reaches every page of every role, the role picked's first: a link left behind is never lost.
   const searchPages = known
     ? [...offered, ...searchFor(allRoles, access)].filter((p, i, all) => all.findIndex((q) => q.path === p.path) === i)
@@ -181,6 +203,8 @@ function App() {
   // Act now's count of each role, on its button; on the sidebar, the count of the role picked, as Today shows it.
   const actByRole = actBy(useWidget<TodayModel>('today').data, hats);
   const shown = view === 'all' ? act : (actByRole[view] ?? 0);
+  // The tab title and the app's icon say what the sidebar says: the role in view's count, nothing at zero.
+  useEffect(() => setActCount(shown), [shown]);
   // On Today's entry, where it is counted (else the first of Me: a QA's bench, a contributor's Contribute).
   const actOn = (offered.find((p) => p.id === 'today') ?? offered.find((p) => p.zone === 'me'))?.id;
   // A community manager's Showcase to-do, counted on its entry; their edits there ask again (its ['showcase'] key).
@@ -205,17 +229,17 @@ function App() {
     if (to !== path) navigate(to);
   };
   const shell = {
-    zones,
-    tabs,
+    zones: drawn.zones,
+    tabs: drawn.tabs,
     current: here?.id,
     act: shown,
     actOn,
     todo: community ? (todo?.count ?? 0) : 0,
     live,
     login: me?.login,
-    planner: access?.from === 'planner' && roles.has('planner'),
+    planner: drawn.planner,
     onSettings: () => openSettings(),
-    roleView: { hats, view, act: actByRole, all: act, pick },
+    roleView: { hats: drawn.hats, view: drawn.view, act: actByRole, all: act, pick },
     path,
     start: known ? start : '/',
   };
@@ -232,10 +256,8 @@ function App() {
         <div className="content">
           <header className="bar">
             <h1>{route.page === 'view-as' ? 'View as' : (here?.label ?? pageTitle ?? 'Aurora Hub')}</h1>
-            {/* On a phone the sidebar is in the menu: the live dot stays in sight here. */}
-            <span className={`bar-live live-${live}`} title={liveText(live)}>
-              <span className="visually-hidden">{liveText(live)}</span>
-            </span>
+            {/* On a phone the sidebar is in the menu: the Hub's state stays in sight here. */}
+            <StatusButton socket={live} bar />
             <span className="spacer" />
             <ChangesChip />
             <Search pages={searchPages} actions={paletteActions(openSettings, shell.roleView)} />

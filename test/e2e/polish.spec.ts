@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 async function signIn(page: Page) {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 }
 const theme = (page: Page) => page.locator('html').getAttribute('data-theme');
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
@@ -122,7 +122,7 @@ test('the sign-in page links the manifest and follows the theme', async ({ page 
 
 test('an open page offers to reload once the Hub is updated', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const mine = await page.locator('meta[name="hub-build"]').getAttribute('content');
   expect(mine).toMatch(/^[0-9a-f]{12}$/);
   await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
@@ -133,7 +133,7 @@ test('an open page offers to reload once the Hub is updated', async ({ page }) =
   await expect(page.getByText('The Hub was updated.')).toBeVisible();
   await page.unroute('/api/version');
   await page.getByRole('button', { name: 'Reload' }).click();
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
 });
 

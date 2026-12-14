@@ -32,7 +32,7 @@ async function own(browser: Browser, login: string) {
   await context.addCookies([{ name: 'e2e-as', value: login, url: 'http://localhost:18087' }]);
   const page = await context.newPage();
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   return { page, close: () => context.close() };
 }
 

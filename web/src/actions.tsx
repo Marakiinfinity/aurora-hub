@@ -2,6 +2,7 @@
 // keyboard, besides opening a page or a result. Matched by their words like
 // the pages are.
 
+import { forgetNav } from './lastNav';
 import { HAT_NAME, type NavRole, type RoleView } from './nav';
 import { saveDensity, saveTheme } from './Settings';
 
@@ -15,6 +16,7 @@ export interface Action {
 
 /** Sign out as the sidebar's button does: a form posted, the session ended on the server. */
 function signOut() {
+  forgetNav();
   const f = document.createElement('form');
   f.method = 'post';
   f.action = '/auth/logout';

@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test('a PR row opens the side panel, with its checks and review', async ({ page }) => {

@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test('an epic shows its progress on the Epics card, and its sub-issue carries it in Work in progress', async ({

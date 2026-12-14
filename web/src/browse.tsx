@@ -4,7 +4,7 @@
 // The Hub does the filtering (/api/board, /api/tasks); a push of the board
 // or tasks widget means something changed, and the open list is asked again.
 
-import { IconLayoutKanbanFilled, IconListCheck } from '@tabler/icons-react';
+import { IconLayoutKanban, IconListCheck } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FilterBar } from './FilterBar';
@@ -112,7 +112,7 @@ export function Board() {
   }, [data, list, mine]);
 
   return (
-    <Card title="Board" icon={<IconLayoutKanbanFilled size={18} />} tone="violet" count={data?.total}>
+    <Card title="Board" icon={<IconLayoutKanban size={18} />} tone="violet" count={data?.total}>
       <FilterBar
         label="Filter the board"
         text={text}

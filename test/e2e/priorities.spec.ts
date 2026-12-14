@@ -27,7 +27,7 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   browser,
 }) => {
   await page.goto('/auth/login?next=/today');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(order(page)).toContainText('Priority, then time waiting');
 
   // Today's order line leads to the Team page, the Team Focus in its Priorities.
@@ -416,7 +416,7 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   browser,
 }) => {
   await page.goto('/auth/login?next=/board');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
   await board.getByRole('button', { name: /^Todo/ }).click();
   // On the Board every Urgent issue pulses; the others don't.

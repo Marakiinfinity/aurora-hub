@@ -9,7 +9,7 @@ const idea = (page: Page, title: string) => page.locator('li.idea', { hasText: t
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test('the team proposes and votes; a planner approves an idea, named on it; an issued one followed to its PR', async ({

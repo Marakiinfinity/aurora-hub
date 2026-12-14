@@ -54,7 +54,7 @@ test('a dev planner shows one role at a time, and All again', async ({ page }) =
 test('search picks a role too, for the rail where the buttons are out of sight', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto('/auth/login?next=/board');
-  await expect(page.locator('.live').first()).toHaveText('Live');
+  await expect(page.locator('.live').first()).toHaveAttribute('data-socket', 'live');
   await page.keyboard.press('Control+k');
   const box = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox');
   await box.fill('show the dev view');

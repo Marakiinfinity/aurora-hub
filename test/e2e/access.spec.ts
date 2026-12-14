@@ -24,7 +24,7 @@ test.describe.configure({ mode: 'serial' });
 
 test('a planner sets what the QAs see', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page, 'People');
   // Grouped by highest role: qa-ann with the QAs, not signed in yet.
   const qaGroup = pane.getByRole('list', { name: 'QA', exact: true });
@@ -71,7 +71,7 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   page,
 }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page);
   const row = pane.getByRole('button', { name: 'Open someone' });
   await expect(row).not.toContainText('Custom Access');
@@ -103,7 +103,7 @@ test("a planner gives someone an exception to their roles' rule in their side pa
 test('a QA sees their QA work and the issues their rule lists, and nothing else', async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'qa-ann', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/qa');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
     // A QA alone: their Test bench is home, and counts their tests that wait; no Today nor PRs; Releases and Ideas; the project.
     'Test bench, 2 to act on now',
@@ -155,7 +155,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
 
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page, 'Sign-In');
   const teams = pane.locator('.rules').first();
   await expect(teams.locator('li')).toHaveCount(2);
@@ -208,7 +208,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   browser,
 }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page, 'Sign-In');
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
   await pane.getByRole('button', { name: 'Add a login' }).click();
@@ -233,7 +233,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await theirs.addCookies([{ name: 'e2e-as', value: 'Cleo', url: 'http://localhost:18087' }]);
   const them = await theirs.newPage();
   await them.goto('/auth/login');
-  await expect(them.locator('.live')).toHaveText('Live');
+  await expect(them.locator('.live')).toHaveAttribute('data-socket', 'live');
   expect(await (await them.request.get('/api/me')).json()).toMatchObject({
     login: 'Cleo',
     roles: ['contributor'],

@@ -1,10 +1,10 @@
 import {
   IconActivity,
   IconClockFilled,
-  IconFlagFilled,
+  IconFlag,
   IconGitMerge,
   IconHammer,
-  IconMapPinFilled,
+  IconMapPin,
   IconMoonFilled,
   IconPointFilled,
   IconRocket,
@@ -217,7 +217,7 @@ export function Builds() {
 export function Milestones() {
   const { data, error } = useWidget<MilestonesModel>('milestones');
   return (
-    <Card title="Milestones" icon={<IconFlagFilled size={18} />} tone="teal" count={data?.items.length}>
+    <Card title="Milestones" icon={<IconFlag size={18} />} tone="teal" count={data?.items.length}>
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (
@@ -257,7 +257,7 @@ export function Milestones() {
 export function Epics() {
   const { data, error } = useWidget<EpicsModel>('epics');
   return (
-    <Card title="Epics" icon={<IconMapPinFilled size={18} />} tone="violet" count={data?.items.length}>
+    <Card title="Epics" icon={<IconMapPin size={18} />} tone="violet" count={data?.items.length}>
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (

@@ -8,7 +8,7 @@ const section = (page: Page, title: string) =>
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test("Pulse's Releases tile opens the releases, each with its PRs", async ({ page }) => {

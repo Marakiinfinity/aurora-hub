@@ -34,7 +34,7 @@ test('j and k move along the rows, Enter opens the side panel, o GitHub', async 
 
 test('g then a letter goes to a page; ? lists the keys in Settings', async ({ page }) => {
   await page.goto('/auth/login?next=/pulse');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await page.keyboard.press('g');
   await page.keyboard.press('b');
   await expect(page).toHaveURL(/\/board$/);
@@ -53,7 +53,7 @@ test('g then a letter goes to a page; ? lists the keys in Settings', async ({ pa
 
 test('the search does things too: a theme, the keys', async ({ page }) => {
   await page.goto('/auth/login?next=/pulse');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await page.keyboard.press('Control+k');
   const box = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox');
   await box.fill('light theme');

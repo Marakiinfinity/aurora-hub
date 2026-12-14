@@ -1,0 +1,392 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T00:51:20+00:00",
+  "title": "Design System: Aurora Hub",
+  "extensions": {
+    "source": "web/src/style.css (custom properties at its top); rulebook docs/design.md",
+    "colorMeta": {
+      "surface-0": {
+        "role": "neutral",
+        "displayName": "Polar Night",
+        "canonical": "#080b1d",
+        "light": "#eceef6",
+        "tonalRamp": ["#080a14", "#212432", "#3d4153", "#5a6076", "#7b8198", "#9fa4b9", "#c3c8db", "#eaeefe"]
+      },
+      "surface-1": {
+        "role": "neutral",
+        "displayName": "Midnight Slate",
+        "canonical": "#10132a",
+        "light": "#ffffff",
+        "tonalRamp": ["#080a16", "#212435", "#3c4156", "#5a5f7a", "#7b819d", "#9ea4bd", "#c3c8de", "#eaeefe"]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Raised Dusk",
+        "canonical": "#1c2141",
+        "light": "#e2e5ee",
+        "tonalRamp": ["#070a19", "#1f2339", "#3a405c", "#575f82", "#7880a5", "#9ca3c4", "#c1c8e5", "#e9eeff"]
+      },
+      "surface-3": {
+        "role": "neutral",
+        "displayName": "Violet Hush",
+        "canonical": "#1a1640",
+        "light": "#ede9fe",
+        "tonalRamp": ["#09081d", "#22213e", "#3d3d62", "#5b5c89", "#7c7dad", "#9fa1cc", "#c4c5ec", "#ecedff"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Snowfield Ink",
+        "canonical": "#e8edfb",
+        "light": "#171b2e",
+        "tonalRamp": ["#090b10", "#22252c", "#3f424b", "#5d616c", "#7e828e", "#a1a5af", "#c6c9d2", "#ebeef6"]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Frost",
+        "canonical": "#9aa6c6",
+        "light": "#4a5470",
+        "tonalRamp": ["#070a17", "#1e2435", "#394157", "#56607c", "#77829e", "#9ba5bf", "#c0c9e0", "#e8eeff"]
+      },
+      "muted-dim": {
+        "role": "neutral",
+        "displayName": "Dim Frost",
+        "canonical": "#808cb0",
+        "light": "#5f6987",
+        "tonalRamp": ["#070a18", "#1e2438", "#39415b", "#566080", "#7681a2", "#9aa4c2", "#bfc9e3", "#e8eeff"]
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "White on accent",
+        "canonical": "#ffffff",
+        "light": "#ffffff",
+        "tonalRamp": ["#0b0b0b", "#252525", "#424242", "#616161", "#828282", "#a5a5a5", "#c9c9c9", "#eeeeee"]
+      },
+      "violet": {
+        "role": "primary",
+        "displayName": "Aurora Violet",
+        "canonical": "#7c3aed",
+        "light": "#7c3aed",
+        "tonalRamp": ["#10002f", "#2d0063", "#4d0d9f", "#6d2fd4", "#8d58fd", "#a991fa", "#cbbffe", "#efecff"]
+      },
+      "violet-light": {
+        "role": "primary",
+        "displayName": "Lilac Signal",
+        "canonical": "#a78bfa",
+        "light": "#6d28d9",
+        "tonalRamp": ["#10002c", "#2a1354", "#472f7f", "#674bac", "#886ed2", "#a994ee", "#cbbffe", "#efecff"]
+      },
+      "indigo": {
+        "role": "primary",
+        "displayName": "Deep Indigo",
+        "canonical": "#4f46e5",
+        "light": "#4338ca",
+        "tonalRamp": ["#080035", "#1c046f", "#3226a1", "#4b44d7", "#696ef7", "#8f9bfb", "#bcc5fb", "#eaedfe"]
+      },
+      "hl-green": {
+        "role": "secondary",
+        "displayName": "Aurora Green",
+        "canonical": "#34d399",
+        "light": "#059669",
+        "tonalRamp": ["#001006", "#002e1d", "#024f36", "#137351", "#1a996d", "#4bbd8f", "#85dfb6", "#c1ffe0"]
+      },
+      "teal": {
+        "role": "state",
+        "displayName": "Bench Teal",
+        "canonical": "#5eead4",
+        "light": "#0f766e",
+        "tonalRamp": ["#00100c", "#002c26", "#064d44", "#047164", "#029786", "#4fbaa9", "#87dccc", "#bafff1"]
+      },
+      "success": {
+        "role": "state",
+        "displayName": "Healthy Green",
+        "canonical": "#4ade80",
+        "light": "#11713a",
+        "tonalRamp": ["#001102", "#002e12", "#085026", "#08753a", "#099c4f", "#50bf75", "#88e1a0", "#c9fed5"]
+      },
+      "amber": {
+        "role": "state",
+        "displayName": "Waiting Amber",
+        "canonical": "#fcd34d",
+        "light": "#946000",
+        "tonalRamp": ["#120a00", "#2f2400", "#514004", "#765e02", "#9e7f00", "#c2a23b", "#e2c776", "#feeebe"]
+      },
+      "warn": {
+        "role": "state",
+        "displayName": "Decision Orange",
+        "canonical": "#fb923c",
+        "light": "#b93c0a",
+        "tonalRamp": ["#1b0400", "#3c1b00", "#653304", "#934b02", "#c36600", "#e28e4e", "#fdb888", "#feeadd"]
+      },
+      "danger": {
+        "role": "state",
+        "displayName": "Broken Red",
+        "canonical": "#f87171",
+        "light": "#c81d1d",
+        "tonalRamp": ["#210001", "#4d000a", "#7a141e", "#a83036", "#cf5556", "#ee807e", "#fcb3b0", "#fee9e7"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The one figure that answers the page: Today's next action, a Pulse tile's value."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "A panel's title, a person's name on their sheet."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The bar's page name and a page's section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text, buttons, nav items."
+      },
+      "row-title": {
+        "displayName": "Row title",
+        "purpose": "A row's title, a card head's name."
+      },
+      "detail": {
+        "displayName": "Detail",
+        "purpose": "A row's second line, ages, numbers."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Part names in capitals (CSS uppercase), tags, chips, keys."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Code-like text only: branches, commits, keys, paths."
+      }
+    },
+    "densityCompact": {
+      "sp-2": "6px",
+      "sp-3": "10px",
+      "sp-4": "14px"
+    },
+    "shadows": [
+      {
+        "name": "shadow",
+        "value": "0 12px 40px rgb(0 0 0 / 0.5)",
+        "light": "0 12px 40px rgb(23 27 46 / 0.18)",
+        "purpose": "What floats: dialogs, menus, pickers, popups."
+      },
+      {
+        "name": "shadow-edge",
+        "value": "var(--shadow), 0 0 0 1px color-mix(in srgb, var(--violet-light) 20%, transparent)",
+        "purpose": "Menus and popups over a card of the same level."
+      },
+      {
+        "name": "backdrop",
+        "value": "rgb(7 11 31 / 0.55)",
+        "purpose": "Behind a dialog, the PR panel and the phone drawer, with a 4px blur."
+      },
+      {
+        "name": "urgent-pulse",
+        "value": "inset 0 0 0 1px color-mix(in srgb, var(--danger) 75%, transparent), 0 0 16px -2px color-mix(in srgb, var(--danger) 45%, transparent)",
+        "purpose": "An Urgent issue where it moves, swelling every 2.6s; a state signal, not depth."
+      }
+    ],
+    "controlStates": {
+      "hover": "color-mix(in srgb, var(--surface-2) 86%, var(--ink))",
+      "press": "color-mix(in srgb, var(--surface-2) 80%, var(--surface-0))",
+      "primary-hover": "color-mix(in srgb, var(--violet) 88%, var(--on-accent))",
+      "disabled": "opacity 0.5, no hover",
+      "focus": "outline 2px solid var(--violet-light), offset 1px"
+    },
+    "motion": [
+      {
+        "name": "ease",
+        "value": "120ms cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Every hover and state change."
+      },
+      {
+        "name": "row-arrive",
+        "value": "900ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "A row pushed into a list slides 6px down under a fading violet glow; reduced motion: the glow alone."
+      },
+      {
+        "name": "next-arrive",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Today's next action rises 6px into place; reduced motion: a fade."
+      },
+      {
+        "name": "panel-in",
+        "value": "320ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The PR panel comes in from its edge; its backdrop fades in over 240ms."
+      },
+      {
+        "name": "urgent-pulse",
+        "value": "2.6s ease-in-out infinite",
+        "purpose": "Urgent glow; reduced motion: a still red outline."
+      },
+      {
+        "name": "highlight-edge",
+        "value": "3.5s linear infinite (spin), 4.5s ease-in-out infinite (sheen)",
+        "purpose": "A highlight's moving violet and green edge."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "600px",
+        "purpose": "Drawer and bottom tab bar (and under 720px on a touch screen); one tag per row from 720px."
+      },
+      {
+        "name": "rail",
+        "value": "1199px",
+        "purpose": "Sidebar folds to a 60px icon rail."
+      },
+      {
+        "name": "tile-wide",
+        "value": "1000px",
+        "purpose": "Wide Pulse tiles span two columns."
+      }
+    ],
+    "layout": {
+      "sidebar": "232px",
+      "rail": "60px",
+      "bar": "52px",
+      "page-read": "920px",
+      "page-wide": "1180px",
+      "tile-min": "300px"
+    }
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "The default action: a quiet slab that lifts under the pointer.",
+      "html": "<button class=\"ds-btn\">Copy as Markdown</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:var(--sp-2,8px);padding:var(--sp-2,8px) var(--sp-3,12px);border:0;border-radius:var(--radius,3px);background:var(--surface-2,#1c2141);color:var(--ink,#e8edfb);font:14px/1.45 Inter,system-ui,sans-serif;cursor:pointer;transition:background-color 120ms cubic-bezier(0.2,0,0,1)}.ds-btn:hover{background:color-mix(in srgb,var(--surface-2,#1c2141) 86%,var(--ink,#e8edfb))}.ds-btn:active{background:color-mix(in srgb,var(--surface-2,#1c2141) 80%,var(--surface-0,#080b1d))}.ds-btn:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:1px}.ds-btn:disabled{opacity:.5;cursor:default}"
+    },
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The view's one primary action, in violet.",
+      "html": "<button class=\"ds-btn-primary\">Open #43</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:0;border-radius:3px;background:var(--violet,#7c3aed);color:var(--on-accent,#fff);font:14px/1.45 Inter,system-ui,sans-serif;cursor:pointer;transition:background-color 120ms cubic-bezier(0.2,0,0,1)}.ds-btn-primary:hover{background:color-mix(in srgb,var(--violet,#7c3aed) 88%,#fff)}.ds-btn-primary:active{background:var(--violet,#7c3aed)}.ds-btn-primary:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:1px}"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Set-in filters; the current one is violet.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">All</button><button class=\"ds-chip\">Stuck <b>5</b></button><button class=\"ds-chip\">Mine <b>1</b></button></div>",
+      "css": ".ds-chips{display:flex;flex-wrap:wrap;gap:4px}.ds-chip{padding:2px 8px;border:0;border-radius:3px;background:var(--surface-0,#080b1d);color:var(--muted,#9aa6c6);font:12px/1.45 Inter,system-ui,sans-serif;cursor:pointer;transition:color 120ms cubic-bezier(0.2,0,0,1)}.ds-chip b{color:var(--ink,#e8edfb);font-weight:400}.ds-chip:hover{color:var(--ink,#e8edfb)}.ds-chip:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:1px}.ds-chip[aria-pressed=true],.ds-chip[aria-pressed=true] b{background:var(--violet,#7c3aed);color:#fff}"
+    },
+    {
+      "name": "Segmented switch",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "A choice of two or three, in a set-in trough.",
+      "html": "<div class=\"ds-seg\"><span class=\"ds-seg-opt ds-on\">Everyone</span><span class=\"ds-seg-opt\">Mine</span></div>",
+      "css": ".ds-seg{display:inline-flex;gap:2px;padding:2px;border-radius:3px;background:var(--surface-0,#080b1d);font:14px/1.45 Inter,system-ui,sans-serif}.ds-seg-opt{padding:4px 12px;border-radius:3px;color:var(--muted,#9aa6c6);cursor:pointer}.ds-seg-opt:hover{color:var(--ink,#e8edfb)}.ds-seg-opt.ds-on{background:var(--violet,#7c3aed);color:#fff}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Set into the card; focus is the ring round the whole box.",
+      "html": "<input class=\"ds-field\" placeholder=\"Search issues, #number, label, person\">",
+      "css": ".ds-field{width:320px;padding:8px 12px;border:0;border-radius:3px;background:var(--surface-0,#080b1d);color:var(--ink,#e8edfb);font:14px/1.45 Inter,system-ui,sans-serif}.ds-field::placeholder{color:var(--muted-dim,#808cb0)}.ds-field:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:1px}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A flat card with its head set back into the page level.",
+      "html": "<section class=\"ds-card\"><header class=\"ds-card-head\"><h2>Waiting on the author</h2><span>1</span></header><p class=\"ds-card-body\">No PR waits on its author.</p></section>",
+      "css": ".ds-card{width:420px;border-radius:3px;background:var(--surface-1,#10132a);overflow:hidden;font:14px/1.45 Inter,system-ui,sans-serif;color:var(--ink,#e8edfb)}.ds-card-head{display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--surface-0,#080b1d)}.ds-card-head h2{margin:0;font-size:14px;font-weight:600}.ds-card-head span{margin-left:auto;font-size:12px;color:var(--muted,#9aa6c6)}.ds-card-body{margin:0;padding:12px 16px;color:var(--muted,#9aa6c6)}"
+    },
+    {
+      "name": "Work row",
+      "kind": "custom",
+      "refersTo": "row",
+      "description": "The one row of every list: whose move and why, the state's rail.",
+      "html": "<div class=\"ds-row ds-rail-danger\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" class=\"ds-row-icon\"><circle cx=\"4\" cy=\"4\" r=\"1.8\"/><circle cx=\"4\" cy=\"12\" r=\"1.8\"/><circle cx=\"12\" cy=\"12\" r=\"1.8\"/><path d=\"M4 6v4M12 10V7a2 2 0 0 0-2-2H7\"/></svg><div class=\"ds-row-main\"><div class=\"ds-row-line\"><a class=\"ds-row-title\" href=\"#\">fix(ui): a PR that conflicts</a><span class=\"ds-row-num\">#46</span></div><div class=\"ds-row-sub\"><b>Unstick it</b> stuck: review pending</div></div><span class=\"ds-tag\">Planner</span><span class=\"ds-age\">23 d</span></div>",
+      "css": ".ds-row{display:flex;align-items:center;gap:12px;width:640px;padding:8px 16px 8px 12px;border-left:3px solid transparent;background:var(--surface-1,#10132a);color:var(--ink,#e8edfb);font:14px/1.45 Inter,system-ui,sans-serif;transition:background-color 120ms cubic-bezier(0.2,0,0,1)}.ds-row:hover{background:var(--surface-0,#080b1d)}.ds-rail-danger{border-left-color:var(--danger,#f87171)}.ds-row-icon{flex:none;color:var(--danger,#f87171)}.ds-row-main{flex:1;min-width:0}.ds-row-line{display:flex;align-items:baseline;gap:8px}.ds-row-title{color:inherit;text-decoration:none;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-row-title:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:2px}.ds-row-num{color:var(--muted,#9aa6c6);font-size:13px;font-variant-numeric:tabular-nums}.ds-row-sub{margin-top:2px;color:var(--muted,#9aa6c6);font-size:13px}.ds-row-sub b{color:var(--danger,#f87171);font-weight:600}.ds-tag{padding:0 8px;border-radius:3px;background:var(--surface-0,#080b1d);color:var(--muted,#9aa6c6);font-size:12px;font-weight:600}.ds-age{color:var(--danger,#f87171);font-size:13px;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Next action",
+      "kind": "custom",
+      "refersTo": "next-action",
+      "description": "Today's answer to what next: a wash of the state's colour and the page's one display line.",
+      "html": "<div class=\"ds-next\"><div class=\"ds-next-body\"><p class=\"ds-next-what\">Unstick it</p><p class=\"ds-next-on\">fix(chat): a PR with red CI <span>#43</span></p></div><button class=\"ds-next-go\">Open #43</button></div>",
+      "css": ".ds-next{--tone:var(--danger,#f87171);display:flex;align-items:center;gap:16px;width:640px;padding:24px;border:1px solid color-mix(in srgb,var(--tone) 45%,var(--surface-2,#1c2141));border-radius:3px;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--tone) 16%,transparent),transparent 60%),var(--surface-1,#10132a);color:var(--ink,#e8edfb);font:14px/1.45 Inter,system-ui,sans-serif}.ds-next-body{flex:1;display:flex;flex-direction:column;gap:4px}.ds-next-body p{margin:0}.ds-next-what{font-size:28px;font-weight:600;line-height:1.15;letter-spacing:-.022em}.ds-next-on{font-size:16px}.ds-next-on span{color:var(--muted,#9aa6c6)}.ds-next-go{padding:8px 12px;border:0;border-radius:3px;background:var(--violet,#7c3aed);color:#fff;font:inherit;cursor:pointer}.ds-next-go:hover{background:color-mix(in srgb,var(--violet,#7c3aed) 88%,#fff)}.ds-next-go:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:1px}"
+    },
+    {
+      "name": "Pulse tile",
+      "kind": "card",
+      "refersTo": "tile",
+      "description": "A link to the page behind it: part name, one figure, a line.",
+      "html": "<a class=\"ds-tile\" href=\"#\"><span class=\"ds-tile-head\"><span class=\"ds-tile-name\">Main and builds</span><span class=\"ds-tile-go\">&#8594;</span></span><span class=\"ds-tile-big\"><i class=\"ds-dot\"></i>CI green</span><span>Nightly 2026.11.28 · 1 d</span></a>",
+      "css": ".ds-tile{display:flex;flex-direction:column;gap:8px;width:300px;padding:16px;border:1px solid var(--surface-2,#1c2141);border-radius:3px;background:var(--surface-1,#10132a);color:var(--ink,#e8edfb);font:13px/1.45 Inter,system-ui,sans-serif;text-decoration:none;transition:background-color 120ms cubic-bezier(0.2,0,0,1),border-color 120ms cubic-bezier(0.2,0,0,1)}.ds-tile:hover{border-color:color-mix(in srgb,var(--violet-light,#a78bfa) 55%,var(--surface-2,#1c2141));background:color-mix(in srgb,var(--surface-1,#10132a) 70%,var(--surface-2,#1c2141))}.ds-tile:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:2px}.ds-tile-head{display:flex;justify-content:space-between;color:var(--muted,#9aa6c6);font-size:12px}.ds-tile-name{font-weight:600;letter-spacing:.04em;text-transform:uppercase}.ds-tile-go{opacity:0;transition:opacity 120ms,transform 120ms}.ds-tile:hover .ds-tile-go{opacity:1;color:var(--violet-light,#a78bfa);transform:translateX(2px)}.ds-tile-big{display:inline-flex;align-items:center;gap:8px;font-size:28px;font-weight:600;line-height:1.1;letter-spacing:-.022em}.ds-dot{width:8px;height:8px;border-radius:50%;background:var(--success,#4ade80)}"
+    },
+    {
+      "name": "Sidebar nav",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Zones of 32 px items; the current page on the highlight level.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-zone\">Me</span><a class=\"ds-nav-item\" href=\"#\">Control room</a><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\">Today <span class=\"ds-count\">7</span></a><a class=\"ds-nav-item\" href=\"#\">Reviews</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;width:208px;padding:16px 12px;background:var(--surface-1,#10132a);font:14px/1.45 Inter,system-ui,sans-serif}.ds-zone{padding:0 8px 4px;color:var(--muted-dim,#808cb0);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}.ds-nav-item{display:flex;align-items:center;gap:12px;min-height:32px;padding:4px 8px;border-radius:3px;color:var(--muted,#9aa6c6);text-decoration:none;transition:background-color 120ms cubic-bezier(0.2,0,0,1),color 120ms cubic-bezier(0.2,0,0,1)}.ds-nav-item:hover{background:var(--surface-2,#1c2141);color:var(--ink,#e8edfb)}.ds-nav-item:focus-visible{outline:2px solid var(--violet-light,#a78bfa);outline-offset:1px}.ds-nav-item[aria-current=page]{background:var(--surface-3,#1a1640);color:var(--ink,#e8edfb);font-weight:600}.ds-count{margin-left:auto;min-width:18px;padding:0 4px;border-radius:999px;background:var(--indigo,#4f46e5);color:#fff;font-size:12px;font-weight:600;line-height:18px;text-align:center}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Strip Board",
+    "overview": "The Hub is a strip board in a dark room. Each piece of work is a strip: one\nrow, its title first, a coloured rail on its left edge only when it needs a\nhand. A board that is going well is almost colourless; the eye goes straight\nto the few strips that carry a colour, reads the few words beside them\n(whose move, and why), and leaves. The page sits in a pinned tab beside the\neditor all day, so it has to be calm enough to ignore and sharp enough to\nanswer \"what next?\" in one glance.\n\nThe world is the Aurora Viewer's night sky, held back: deep navy surfaces\nstacked in four flat levels, Inter, one violet for focus and choice, and a\nsmall set of state colours that each mean exactly one thing. The aurora\nitself appears only where something is singled out: the green and violet\nedge of a highlight, the violet glow of a row that just arrived. Nothing\nglows to look pretty, nothing floats unless it really floats, and corners\nare almost square (3 px). Rejected: the glassy SaaS dashboard (gradients,\nglows and drop shadows on every card), the GitHub clone (lists of\neverything with no \"why\"), and colour as decoration.",
+    "keyCharacteristics": [
+      "Dark by default, light on request; Comfortable or Compact density, per device.",
+      "Four flat surface levels; shadows only on what floats.",
+      "Colour means state, and a healthy item shows none.",
+      "One row for every list; one way to show a PR, an issue or a person.",
+      "Short, warm words that say whose move it is.",
+      "Motion only to say that something arrived."
+    ],
+    "rules": [
+      {
+        "name": "The Colourless Health Rule",
+        "body": "A healthy row has no rail and no coloured words; a healthy tile's value is in ink after a green dot. If a page with nothing wrong shows state colour, something is miscoloured. Detail: [docs/design.md#colour-means-state](docs/design.md#colour-means-state).",
+        "section": "colors"
+      },
+      {
+        "name": "The One Violet Rule",
+        "body": "Violet is the reader's own focus and choice, never decoration and never a state: one primary button per view, the current choice, the focus ring.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Every label, heading, button and tab is written in sentence case (\"Suggest open issues\", not \"Suggest Open Issues\"). Capitals come only from CSS on part names; proper names and GitHub's own Status names keep their spelling.",
+        "section": "typography"
+      },
+      {
+        "name": "The Only What Floats Rule",
+        "body": "A box-shadow on anything that sits in the page's flow (a card, a tile, a row) is wrong. The one exception is the Urgent pulse, a red glow that is a state signal, not depth.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every size, step and colour from the tokens at the top of `web/src/style.css`; a font size, padding, margin or gap in pixels fails `test/web/contrast.test.ts`.",
+      "**Do** write sentence case for every label, heading, button and tab.",
+      "**Do** say whose move it is and why on every listed item, in the state's colour, in a few words (\"Fix red CI\", \"Review it\", \"Name a QA\").",
+      "**Do** draw every list with the one row (`web/src/WorkRow.tsx`), and show a PR, an issue or a person the same way on every page.",
+      "**Do** let the bar name the page and open the page on one muted lead line, its tools on the right.",
+      "**Do** keep every text colour at 4.5:1 on the page and the cards in both themes.",
+      "**Do** use the one focus ring (2 px of Lilac Signal, 1 px off the edge) on everything the keyboard reaches.",
+      "**Do** fade hovers and state changes over `--ease` (120 ms, easing out), and give every motion a `prefers-reduced-motion` fade."
+    ],
+    "donts": [
+      "**Don't** colour a healthy item: no green rail, no \"CI OK\" written out.",
+      "**Don't** use a state colour for anything but its state (teal is QA and builds, not a section accent; green is a dot only).",
+      "**Don't** put more than one primary (violet) button in a view.",
+      "**Don't** add a shadow, glow or gradient to anything that sits in the page; shadows are for what floats.",
+      "**Don't** repeat the page's name as a title inside the page.",
+      "**Don't** round past 3 px, or add borders where a tone step already separates.",
+      "**Don't** set display text in Title Case or invent a capitals eyebrow above a heading; capitals are for part names only.",
+      "**Don't** move anything on its own except an arrival, an Urgent pulse and a highlight's edge.",
+      "**Don't** use emoji or glyph characters as icons; icons are the app's SVG set."
+    ]
+  }
+}

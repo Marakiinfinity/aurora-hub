@@ -98,8 +98,9 @@ its JSON 404.
 Violet for focus, selection and the one primary button; red for broken (red
 CI, a conflict, stuck, Urgent); orange for a decision a human must take;
 amber for slow, or waiting on you; teal for QA and builds; green only for a
-status dot: a healthy row shows no colour, and a healthy tile's value is in
-ink after a green dot (`Big` in `web/src/Pulse.tsx`).
+status dot: a healthy row shows no colour, a healthy tile's value is in
+ink after a green dot (`Big` in `web/src/Pulse.tsx`), and the Hub's state is
+green only when updates arrive and GitHub is read (`web/src/Status.tsx`).
 
 Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
 state colours) reads at 4.5:1 or more on the page and the cards, in both

@@ -3,7 +3,7 @@
 // progress issues, the rest folded; then the In progress issues nobody is
 // assigned to.
 
-import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
+import { IconBriefcase, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { LensLeftOut, useLens } from './lens';
@@ -58,13 +58,7 @@ export function Work() {
     : [];
   const tasks = data?.people.reduce((n, p) => n + p.tasks.length, 0) ?? 0;
   return (
-    <Card
-      title="Work in progress"
-      icon={<IconBriefcaseFilled size={18} />}
-      tone="teal"
-      count={data ? tasks : undefined}
-      wide
-    >
+    <Card title="Work in progress" icon={<IconBriefcase size={18} />} tone="teal" count={data ? tasks : undefined} wide>
       {!data ? (
         <Pending error={error} />
       ) : (

@@ -31,8 +31,15 @@ The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
 the Control room, Today, Reviews and My PRs for a dev, QA or Contribute,
 then My machines; My agents for a contributor), **Team** (Pulse, Pull requests, People, Agents, Builds,
 Releases, the [Showcase](showcase.md), Ideas; QA, To close and Offers for the planners) and **Project** (Board, Epics and
-milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
-Settings, the Hub's status with the live dot, and you with Sign out.
+milestones, Crashes, Tasks). Its footer holds the Team page (planners),
+Settings, the [Hub's state](#hub-status) and you with Sign out; it stays in
+sight on any window height, the pages scrolling between it and the role
+selector. The bar names the page you are on, a PR's, an issue's or a
+person's included.
+
+Every page icon is an outline one, no two pages sharing one, and the logo
+is the Aurora wolf in the sidebar's colour. A **Skip to the page** link is
+the first thing the keyboard reaches.
 
 Which pages it offers follows your roles, from one table
 (`web/src/nav.ts`, tested in `test/web/nav.test.ts`):
@@ -111,12 +118,15 @@ together. Picking a role (`web/src/roleView.ts`, kept in this browser):
   selector doesn't offer you (an issue given you to test, off the QA team)
   shows in the Dev view, else your first, tagged with its role.
 
-Each button counts that role's Act now, All the whole of it: a role not
-shown still tells you when it needs you. The tab's title, the app's icon,
-the pushes and the tray keep the whole count, whichever role is picked.
+Each button counts that role's Act now, after its name, All the whole of it: a role not
+shown still tells you when it needs you. The tab's title and the app's icon
+count what the sidebar counts, the role in view's; the pushes and the tray
+keep the whole count, whichever role is picked.
 Search still reaches every page of every role (the role picked's first),
-and has the choices too (**Show the Dev view**, **Show every role**): the
-rail leaves the buttons out; the menu on a phone has them. Only what the
+and has the choices too (**Show the Dev view**, **Show every role**). On the
+rail one button under the logo shows the role in view (its initial, or All)
+and its count, and opens the roles as a menu; the menu on a phone has the
+buttons. Only what the
 web app draws changes: the server sends what your access shows, whichever
 role is picked, and View as shows the person's whole home. A planner's
 contributor role adds no button (Contribute is their Offers page), nor
@@ -124,9 +134,13 @@ does a role whose home your access empties.
 
 Your Act now count shows on Today's entry, where it is counted (on the
 first of Me without Today: a QA's bench, a contributor's Contribute). Under 1200 px wide the
-sidebar is a rail of icons, each named on hover; on a phone (720 px and
-under) it gives way to a tab bar at the bottom: your home, two more pages,
-Search, and Menu, which opens the whole sidebar.
+sidebar is a rail of icons, each named beside it on hover and on keyboard
+focus. Under 600 px, or on a touch screen under 720 px, it gives way to a
+tab bar at the bottom: your home, two more pages, Search, and Menu, which
+opens the whole sidebar (a close button at its top, 44 px entries) and
+carries a dot when something inside it waits on you (another role's count,
+the Showcase's to-do). A desktop window that narrow, beside an editor,
+keeps the rail.
 
 ## The cards
 
@@ -252,7 +266,10 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   milestone and a person open their page; another issue or a task opens on
   GitHub. A page is found by its name and by what it holds (`activity`
   opens Activity, `build health` Builds, `ship` Pull requests, `dashboard`
-  Pulse).
+  Pulse); the page named comes first, as **Go to**. An empty box offers what
+  you last opened from it (**Recent**, kept in this browser) and the first
+  pages of the role in view (**Your pages**), with one line on the filters;
+  every page and filter come as you type.
 - **Actions**, in the same box (`web/src/actions.tsx`), once something is
   typed, each word the start of one of theirs: Settings, the keyboard shortcuts, the dark, light or
   system theme, compact or comfortable density, copy this page's link,
@@ -1217,8 +1234,12 @@ is pushed (a board or TASKS.md change).
 
 ## Hub status
 
-**Status** (the pulse icon, `GET /api/status`) is a dot that is green, amber
-or red, and a panel with:
+**The Hub's state** (the plug at the sidebar's foot, `GET /api/status`) is
+one dot and one word, the worst of two things: whether updates arrive (the
+page's link to the Hub) and whether the Hub reads GitHub. **Live** (green)
+when both are well; **Not syncing** (red), **Needs a look** (amber),
+**Reconnecting** (amber) or **Connecting** otherwise. On a phone the dot
+alone sits in the bar. A click opens a panel with:
 
 - how the Hub reads GitHub, when it last read the open PRs, the issues and
   TASKS.md, and the quota left this hour;

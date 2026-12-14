@@ -73,7 +73,7 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   await expect(tabs.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
   // The live dot stays in sight, in the header.
   await expect(page.locator('.bar-live')).toBeVisible();
-  await expect(page.locator('.bar-live')).toHaveText('Live');
+  await expect(page.locator('.bar-live')).toHaveAttribute('data-socket', 'live');
 
   await tabs.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
@@ -95,11 +95,57 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
 test('Sign out ends the session and leads to the sign-in page', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/auth/login?next=/today');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   // The sidebar's button posts a form, as a browser does: the Hub took it as a 415 once.
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/signin$/);
   await expect(page.getByRole('link', { name: 'Sign in with GitHub' })).toBeVisible();
   await page.goto('/today');
   await expect(page).toHaveURL(/\/signin\?next=%2Ftoday$/);
+});
+
+test('on the rail one button shows the role in view and opens the roles', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto('/auth/login?next=/today');
+  const nav = page.getByRole('navigation', { name: 'Pages' });
+  const roles = page.getByRole('button', { name: /^The views of All/ });
+  await expect(roles).toHaveText(/^All/);
+  await roles.click();
+  const menu = page.getByRole('menu', { name: 'Show the views of' });
+  await expect(menu.getByRole('menuitemradio')).toHaveText([/^Planner/, /^Dev/, /^All/]);
+  await menu.getByRole('menuitemradio', { name: /^Dev/ }).click();
+  // The rail narrows to the dev's pages, and the button says so.
+  await expect(page.getByRole('button', { name: /^The views of Dev/ })).toHaveText(/^D/);
+  await expect(nav.getByRole('link', { name: 'Control room', exact: true })).toHaveCount(0);
+  // The tab's count is the role in view's, as the sidebar's is.
+  const count = nav.getByRole('link', { name: /^Today/ }).locator('.nav-count');
+  const n = (await count.count()) ? (await count.textContent())?.match(/\d+/)?.[0] : undefined;
+  await expect(page).toHaveTitle(n ? `(${n}) Today · Aurora Hub` : 'Today · Aurora Hub');
+  await page.getByRole('button', { name: /^The views of Dev/ }).click();
+  await menu.getByRole('menuitemradio', { name: /^All/ }).click();
+});
+
+test("the phone's menu closes from its own button, and search offers what was last opened", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/auth/login?next=/today');
+  const tabs = page.getByRole('navigation', { name: 'Quick links' });
+  await tabs.getByRole('button', { name: 'Menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  const close = menu.getByRole('button', { name: 'Close the menu' });
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(menu).toBeHidden();
+
+  // An empty box: your pages; then what you opened from it, first.
+  await tabs.getByRole('button', { name: 'Search' }).click();
+  const box = page.getByRole('dialog', { name: 'Search' });
+  await expect(box.getByRole('group', { name: 'Your pages' })).toBeVisible();
+  await box.getByRole('combobox').fill('board');
+  await box
+    .getByRole('option', { name: /^Board/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/board$/);
+  await tabs.getByRole('button', { name: 'Search' }).click();
+  await expect(box.getByRole('group', { name: 'Recent' }).getByRole('option')).toHaveText([/Board/]);
 });

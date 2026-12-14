@@ -244,7 +244,7 @@ to one meaning; the light theme keeps every role and moves it in lightness
 - **Broken Red** (#f87171): red CI, a conflict, stuck, Urgent; a stuck age.
 - **Decision Orange** (#fb923c): a decision a human must take.
 - **Waiting Amber** (#fcd34d): slow, or waiting on you; a slow age.
-- **Bench Teal** (#5eead4): QA and builds, and the live dot.
+- **Bench Teal** (#5eead4): QA and builds.
 - **Healthy Green** (#4ade80): a status dot, and nothing else.
 
 ### Neutral
@@ -286,8 +286,9 @@ The full rules are in [docs/design.md#type](docs/design.md#type).
 ## Layout
 
 A 232 px sidebar and a sticky 52 px bar frame every page. Under 1200 px the
-sidebar folds to a 60 px icon rail; at 720 px and under it becomes a drawer
-behind a fixed bottom tab bar (48 px targets, up to five tabs). Pages centre
+sidebar folds to a 60 px icon rail; under 600 px, or on a touch screen under
+720 px, it becomes a drawer behind a fixed bottom tab bar (48 px targets, up
+to five tabs, kept together on a wider touch screen). Pages centre
 in the room beside the sidebar: 920 px to read, 1180 px for pages of columns
 and tiles (Today, Pulse, Pull requests, Control room, My machines). Today
 puts the main column beside a column of side cards, which drops under it on
@@ -366,10 +367,14 @@ down when open.
 ### Navigation
 
 The sidebar groups pages in zones (Me, Team, Project) under Dim Frost
-capitals. A nav item is a 32 px muted row; hover raises it to Raised Dusk;
-the current page sits on Violet Hush in semi-bold ink with a violet icon.
-The role picker at the top is a segmented switch with Deep Indigo counts. On
-the rail the labels go and the icons stay; on a phone, the bottom tab bar
+capitals, under the Aurora wolf drawn in Lilac Signal. A nav item is a 32 px
+muted row with an outline icon; hover raises it to Raised Dusk; the current
+page sits on a violet wash (20% Aurora Violet), stronger than a hover, in
+semi-bold ink with a violet icon. The role picker at the top is a segmented
+switch, each role's Deep Indigo count after its name. The foot (Team,
+Settings, the Hub's state, you) stays in sight; the pages scroll between.
+On the rail the labels go and the icons stay, each named beside it on hover
+and focus, and one button opens the roles; on a phone, the bottom tab bar
 and a drawer take over.
 
 ### The row (signature)
@@ -408,6 +413,7 @@ translucent like the bar.
 
 - **Do** take every size, step and colour from the tokens at the top of `web/src/style.css`; a font size, padding, margin or gap in pixels fails `test/web/contrast.test.ts`.
 - **Do** write sentence case for every label, heading, button and tab.
+- **Do** draw icons from Tabler's outline set, one per page and no two pages alike; a filled glyph reads as current or urgent.
 - **Do** say whose move it is and why on every listed item, in the state's colour, in a few words ("Fix red CI", "Review it", "Name a QA").
 - **Do** draw every list with the one row (`web/src/WorkRow.tsx`), and show a PR, an issue or a person the same way on every page.
 - **Do** let the bar name the page and open the page on one muted lead line, its tools on the right.

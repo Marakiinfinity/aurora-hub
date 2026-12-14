@@ -6,7 +6,7 @@ const card = (page: Page) => page.locator('section.card', { has: page.locator('h
 
 test('a report token sends tasks that show in Work in progress, and only reports', async ({ page, request }) => {
   await page.goto('/auth/login?next=/people');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(card(page)).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
