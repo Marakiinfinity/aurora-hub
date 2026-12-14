@@ -140,6 +140,7 @@ export function Search({
       <button
         type="button"
         className="search-button"
+        aria-label="Search"
         title="Search PRs, issues, milestones, tasks and pages"
         onClick={show}
       >
@@ -441,6 +442,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
           autoFocus
           type="search"
           role="combobox"
+          aria-label="Search"
           aria-expanded={hits.length > 0}
           aria-controls="search-results"
           aria-activedescendant={hits[cur] ? `hit-${hits[cur].key}` : undefined}
@@ -480,10 +482,11 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
         </div>
       ) : null}
       <div id="search-results" className="search-results" role="listbox" aria-label="Results">
-        {groups.map(([group, items]) => (
+        {groups.map(([group, items], n) => (
+          // A group's name may come twice (the page named first, the other pages after): its id by place.
           // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, not of form fields.
-          <div key={group} role="group" aria-labelledby={`group-${group}`}>
-            <h3 id={`group-${group}`}>{group}</h3>
+          <div key={items[0]?.hit.key ?? group} role="group" aria-labelledby={`search-group-${n}`}>
+            <h3 id={`search-group-${n}`}>{group}</h3>
             {items.map(({ hit: h, i }) => (
               <a
                 key={h.key}

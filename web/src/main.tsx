@@ -50,11 +50,11 @@ import { savedStart, startOf } from './startPage';
 import { TeamPage } from './Team';
 import { TestRunPage } from './TestRun';
 import { TodayPage } from './Today';
-import { setActCount, setPageTitle } from './title';
+import { setActCount, setPageTitle, usePageTitle } from './title';
 import type { Access, MeModel, SessionUser, TodayModel, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { ViewAsPage } from './ViewAsPage';
-import { useWidget } from './widgets';
+import { CardAlone, useWidget } from './widgets';
 import { Work } from './work';
 import './style.css';
 import { paletteActions } from './actions';
@@ -163,6 +163,8 @@ function App() {
     ? [...offered, ...searchFor(allRoles, access)].filter((p, i, all) => all.findIndex((q) => q.path === p.path) === i)
     : [];
   const path = usePath();
+  // A page the sidebar has no entry for (a PR, an issue, a person) names itself in the bar.
+  const pageTitle = usePageTitle();
   // View as belongs to the Control room: its entry is marked there.
   // View as is the Control room's; the Team page's tabs are the Team page's.
   const here: NavPage | undefined = navAt(
@@ -219,13 +221,17 @@ function App() {
   };
   return (
     <div className="shell">
+      {/* Past the sidebar's twenty entries and the search to the page, for the keyboard. */}
+      <a className="skip-link" href="#page">
+        Skip to the page
+      </a>
       <aside className="side">
         <Sidebar {...shell} />
       </aside>
       <RoleViewContext.Provider value={{ view, hats }}>
         <div className="content">
           <header className="bar">
-            <h1>{route.page === 'view-as' ? 'View as' : (here?.label ?? 'Aurora Hub')}</h1>
+            <h1>{route.page === 'view-as' ? 'View as' : (here?.label ?? pageTitle ?? 'Aurora Hub')}</h1>
             {/* On a phone the sidebar is in the menu: the live dot stays in sight here. */}
             <span className={`bar-live live-${live}`} title={liveText(live)}>
               <span className="visually-hidden">{liveText(live)}</span>
@@ -243,75 +249,78 @@ function App() {
               </span>
             ) : null}
           </header>
-          {route.page === 'home' ? (
-            // Once the Hub knows who you are: your Start page, or your roles' home.
-            known ? (
-              <Redirect to={start} />
-            ) : null
-          ) : route.page === 'pulse' ? (
-            <PulsePage roles={roles} home={home} />
-          ) : route.page === 'agents' ? (
-            <AgentsPage />
-          ) : route.page === 'machines' ? (
-            <MachinesPage login={me?.login} />
-          ) : route.page === 'releases' ? (
-            <ReleasesPage />
-          ) : route.page === 'showcase' ? (
-            <ShowcasePage />
-          ) : route.page === 'reviews' ? (
-            <ReviewsPage />
-          ) : route.page === 'my-prs' ? (
-            <MyPrsPage />
-          ) : route.page === 'ideas' ? (
-            <IdeasPage />
-          ) : route.page === 'plan' ? (
-            <ControlRoomPage />
-          ) : route.page === 'today' ? (
-            <TodayPage />
-          ) : route.page === 'pulls' ? (
-            <PullsPage />
-          ) : route.page === 'ship' ? (
-            // Ship is retired: Pull requests has its lanes (navigate keeps the filter).
-            <Redirect to="/pulls" />
-          ) : route.page === 'qa' ? (
-            <QaPage />
-          ) : route.page === 'qa-test' ? (
-            <TestRunPage key={route.number} number={route.number} />
-          ) : route.page === 'contribute' ? (
-            // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
-            !known ? null : access?.from === 'planner' ? (
-              <Redirect to={OFFERS_PATH} />
-            ) : (
+          {/* The skip link's target: the page, whichever it is. */}
+          <div id="page" tabIndex={-1}>
+            {route.page === 'home' ? (
+              // Once the Hub knows who you are: your Start page, or your roles' home.
+              known ? (
+                <Redirect to={start} />
+              ) : null
+            ) : route.page === 'pulse' ? (
+              <PulsePage roles={roles} home={home} />
+            ) : route.page === 'agents' ? (
+              <AgentsPage />
+            ) : route.page === 'machines' ? (
+              <MachinesPage login={me?.login} />
+            ) : route.page === 'releases' ? (
+              <ReleasesPage />
+            ) : route.page === 'showcase' ? (
+              <ShowcasePage />
+            ) : route.page === 'reviews' ? (
+              <ReviewsPage />
+            ) : route.page === 'my-prs' ? (
+              <MyPrsPage />
+            ) : route.page === 'ideas' ? (
+              <IdeasPage />
+            ) : route.page === 'plan' ? (
+              <ControlRoomPage />
+            ) : route.page === 'today' ? (
+              <TodayPage />
+            ) : route.page === 'pulls' ? (
+              <PullsPage />
+            ) : route.page === 'ship' ? (
+              // Ship is retired: Pull requests has its lanes (navigate keeps the filter).
+              <Redirect to="/pulls" />
+            ) : route.page === 'qa' ? (
+              <QaPage />
+            ) : route.page === 'qa-test' ? (
+              <TestRunPage key={route.number} number={route.number} />
+            ) : route.page === 'contribute' ? (
+              // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
+              !known ? null : access?.from === 'planner' ? (
+                <Redirect to={OFFERS_PATH} />
+              ) : (
+                <ContributePage />
+              )
+            ) : route.page === 'offers' ? (
               <ContributePage />
-            )
-          ) : route.page === 'offers' ? (
-            <ContributePage />
-          ) : route.page === 'closing' ? (
-            <ClosingPage />
-          ) : route.page === 'team' ? (
-            <TeamPage tab={route.tab} />
-          ) : route.page === 'priorities' ? (
-            // The Team page has them now: its People, with the Focus at the top.
-            <Redirect to={teamPath()} />
-          ) : route.page === 'access' ? (
-            <Redirect to={teamPath('access')} />
-          ) : route.page === 'view-as' ? (
-            <ViewAsPage key={route.login} login={route.login} />
-          ) : route.page === 'cards' ? (
-            <CardPage path={route.path} cards={cards} filter={lensView && seesPrs} />
-          ) : route.page === 'person' ? (
-            <PersonPage login={route.login} />
-          ) : route.page === 'epic' ? (
-            <EpicPage number={route.number} />
-          ) : route.page === 'milestone' ? (
-            <MilestonePage number={route.number} />
-          ) : route.page === 'pr' ? (
-            <PrPage number={route.number} />
-          ) : route.page === 'issue' ? (
-            <IssuePage number={route.number} />
-          ) : (
-            <MissingPage path={route.path} />
-          )}
+            ) : route.page === 'closing' ? (
+              <ClosingPage />
+            ) : route.page === 'team' ? (
+              <TeamPage tab={route.tab} />
+            ) : route.page === 'priorities' ? (
+              // The Team page has them now: its People, with the Focus at the top.
+              <Redirect to={teamPath()} />
+            ) : route.page === 'access' ? (
+              <Redirect to={teamPath('access')} />
+            ) : route.page === 'view-as' ? (
+              <ViewAsPage key={route.login} login={route.login} />
+            ) : route.page === 'cards' ? (
+              <CardPage path={route.path} cards={cards} filter={lensView && seesPrs} />
+            ) : route.page === 'person' ? (
+              <PersonPage login={route.login} />
+            ) : route.page === 'epic' ? (
+              <EpicPage number={route.number} />
+            ) : route.page === 'milestone' ? (
+              <MilestonePage number={route.number} />
+            ) : route.page === 'pr' ? (
+              <PrPage number={route.number} />
+            ) : route.page === 'issue' ? (
+              <IssuePage number={route.number} />
+            ) : (
+              <MissingPage path={route.path} />
+            )}
+          </div>
         </div>
       </RoleViewContext.Provider>
       <TabBar {...shell} />
@@ -335,24 +344,31 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+/** The card pages of columns and long rows, in the wide frame (docs/design.md, "Pages"); the others read at 920 px. */
+const WIDE_CARD_PAGES = new Set(['/board', '/people', '/builds']);
+
 /** A card's own page (web/src/nav.ts): its cards one above the other, those their access leaves something in. */
 function CardPage({ path, cards, filter }: { path: string; cards: string[]; filter: boolean }) {
   const page = CARD_PAGES[path];
   const ids = (page?.cards ?? []).filter((id) => cards.includes(id));
+  // One card alone: the bar names the page, so the card doesn't name it again.
+  const alone = ids.length === 1;
   // Its name in the tab, as the other pages have theirs.
   useEffect(() => {
     setPageTitle(page?.label ?? null);
     return () => setPageTitle(null);
   }, [page]);
   return (
-    <main className="card-page">
+    <main className={`card-page${WIDE_CARD_PAGES.has(path) ? ' wide' : ''}`}>
       {/* The PRs' filter, on the pages whose cards list PRs (People, Builds), for whoever sees PRs. */}
       {filter && ids.length ? <CardsFilterBar key={path} /> : null}
       {ids.length ? (
-        ids.map((id) => {
-          const Card = CARDS[id]?.Component;
-          return Card ? <Card key={id} /> : null;
-        })
+        <CardAlone.Provider value={alone}>
+          {ids.map((id) => {
+            const Card = CARDS[id]?.Component;
+            return Card ? <Card key={id} /> : null;
+          })}
+        </CardAlone.Provider>
       ) : (
         <p className="empty">Your access leaves nothing on this page.</p>
       )}

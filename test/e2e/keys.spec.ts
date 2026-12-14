@@ -79,7 +79,7 @@ test('in a field a letter is a letter, and the letters can be turned off', async
   await expect(page.locator('main .row a.row-title:focus')).toHaveCount(0);
 
   // Off in Settings: j moves nothing, g t goes nowhere; Ctrl+K still searches.
-  await page.locator('main h2').first().click();
+  await page.locator('.bar h1').click();
   await page.keyboard.press('?');
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await settings.getByLabel(/Single-letter keys/).uncheck();

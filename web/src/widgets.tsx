@@ -1,6 +1,6 @@
 import { IconCircleCheck, IconUsers } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { LensLeftOut } from './lens';
 import { PrRow } from './PrRow';
 import { signIn } from './route';
@@ -44,6 +44,9 @@ export function useWidget<T>(id: WidgetId) {
   };
 }
 
+/** Whether a card is alone on its page (web/src/main.tsx CardPage). */
+export const CardAlone = createContext(false);
+
 export function Card({
   title,
   icon,
@@ -62,7 +65,8 @@ export function Card({
 }) {
   return (
     <section className={`card${wide ? ' wide' : ''}`}>
-      <header className={`card-head tone-${tone}`}>
+      {/* Alone on its page the bar names it: its name and count stay for screen readers only. */}
+      <header className={`card-head tone-${tone}${useContext(CardAlone) ? ' visually-hidden' : ''}`}>
         {icon}
         <h2>{title}</h2>
         {count != null ? <span className="count">{count}</span> : null}

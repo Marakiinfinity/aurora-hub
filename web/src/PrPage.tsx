@@ -42,6 +42,12 @@ export function PrPage({ number }: { number: number }) {
 }
 
 export function MissingPage({ path }: { path: string }) {
+  useEffect(() => {
+    setPageTitle('Page not found');
+    return () => {
+      setPageTitle(null);
+    };
+  }, []);
   return (
     <main className="page">
       <section className="card page-card">

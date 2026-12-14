@@ -72,14 +72,7 @@ function CountOf({ id, p }: { id: string; p: Pick<ShellProps, 'act' | 'actOn' | 
 function Entry({ p, on, count }: { p: NavPage; on: boolean; count: ReactNode }) {
   const Icon = PAGE_ICONS[p.id] ?? IconLayoutGrid;
   return (
-    <a
-      className="nav-item"
-      href={p.path}
-      aria-current={on ? 'page' : undefined}
-      // The rail shows the icon alone: its name on hover.
-      title={p.label}
-      onClick={follow(p.path)}
-    >
+    <a className="nav-item" href={p.path} aria-current={on ? 'page' : undefined} onClick={follow(p.path)}>
       <Icon size={18} className="nav-icon" aria-hidden />
       <span className="nav-label">{p.label}</span>
       {count}
@@ -114,6 +107,63 @@ function RoleSelector({ hats, view, act, all, pick }: ShellProps['roleView']) {
         </button>
       ))}
     </fieldset>
+  );
+}
+
+/** The rail's entries are icons: each one's name beside it under the pointer and on keyboard focus. */
+function RailTip() {
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
+  const shown = useRef<HTMLElement | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const side = ref.current?.closest<HTMLElement>('.side');
+    if (!side) return;
+    // The rail's widths (web/src/style.css): wider, the names are written; narrower, it is the phone's menu.
+    const rail = matchMedia('(min-width: 721px) and (max-width: 1199px)');
+    const show = (e: Event) => {
+      const item = (e.target as Element).closest<HTMLElement>('.nav-item, .side-brand');
+      const text = item?.querySelector('.nav-label')?.textContent;
+      if (!rail.matches || !item || !text) return;
+      if (e.type === 'focusin' && !item.matches(':focus-visible')) return;
+      shown.current = item;
+      place(text);
+    };
+    const place = (text: string) => {
+      const r = shown.current?.getBoundingClientRect();
+      if (r) setTip({ text, top: r.top + r.height / 2, left: r.right + 8 });
+    };
+    // The list scrolled under it (by the wheel, or to bring a focused entry into view): it follows.
+    const follow = () => {
+      const text = shown.current?.querySelector('.nav-label')?.textContent;
+      if (text) place(text);
+    };
+    const hide = () => {
+      shown.current = null;
+      setTip(null);
+    };
+    side.addEventListener('pointerover', show);
+    side.addEventListener('focusin', show);
+    side.addEventListener('pointerleave', hide);
+    side.addEventListener('focusout', hide);
+    side.addEventListener('scroll', follow, true);
+    return () => {
+      side.removeEventListener('pointerover', show);
+      side.removeEventListener('focusin', show);
+      side.removeEventListener('pointerleave', hide);
+      side.removeEventListener('focusout', hide);
+      side.removeEventListener('scroll', follow, true);
+    };
+  }, []);
+  return (
+    <span
+      ref={ref}
+      className="rail-tip"
+      aria-hidden
+      hidden={!tip}
+      style={tip ? { top: tip.top, left: tip.left } : undefined}
+    >
+      {tip?.text}
+    </span>
   );
 }
 
@@ -166,7 +216,6 @@ export function Sidebar(p: ShellProps) {
             className="nav-item"
             href={TEAM_PATH}
             onClick={follow(TEAM_PATH)}
-            title="Team: who signs in, the Team Focus, who sees what"
             aria-label="Team: who signs in, the Team Focus, who sees what"
             aria-current={path.startsWith(TEAM_PATH) ? 'page' : undefined}
           >
@@ -174,7 +223,7 @@ export function Sidebar(p: ShellProps) {
             <span className="nav-label">Team</span>
           </a>
         ) : null}
-        <button type="button" className="nav-item" title="Settings" onClick={p.onSettings}>
+        <button type="button" className="nav-item" onClick={p.onSettings}>
           <IconSettingsFilled size={18} className="nav-icon" aria-hidden />
           <span className="nav-label">Settings</span>
         </button>
@@ -196,6 +245,7 @@ export function Sidebar(p: ShellProps) {
           </div>
         ) : null}
       </div>
+      <RailTip />
     </div>
   );
 }
@@ -225,7 +275,7 @@ export function TabBar(p: ShellProps) {
   }, []);
   return (
     <>
-      <nav className="tab-bar" aria-label="Tabs">
+      <nav className="tab-bar" aria-label="Quick links">
         {p.tabs.map((pg) => {
           const Icon = PAGE_ICONS[pg.id] ?? IconLayoutGrid;
           return (

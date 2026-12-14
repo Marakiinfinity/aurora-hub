@@ -218,7 +218,8 @@ a:hover {
   background: var(--muted-dim);
 }
 .live-live::before {
-  background: var(--teal);
+  /* A status dot: the one place green is written (docs/design.md, "Colour means state"). */
+  background: var(--success);
 }
 .live-offline::before {
   background: var(--amber);
@@ -1911,18 +1912,39 @@ summary.fold:hover::before {
   position: sticky;
   top: 0;
   height: 100vh;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  overflow: hidden;
   background: var(--surface-1);
   border-right: 1px solid var(--surface-2);
 }
+/* The brand, the roles and the foot stay in sight; the pages between them scroll when the
+   window is shorter than they are, so Settings and the Hub's status are never below the fold. */
 .side-inner {
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
-  min-height: 100%;
+  height: 100%;
   box-sizing: border-box;
   padding: var(--sp-4) var(--sp-3);
+}
+/* Skips the sidebar and the search for the page: out of sight until the keyboard reaches it. */
+.skip-link {
+  position: fixed;
+  top: var(--sp-2);
+  left: var(--sp-2);
+  z-index: 10;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--violet);
+  color: var(--on-accent);
+  font-weight: 600;
+  transform: translateY(calc(-100% - var(--sp-4)));
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+/* The page the skip link lands on: focused only to move the keyboard there, no ring. */
+#page:focus {
+  outline: none;
 }
 .side-brand {
   display: flex;
@@ -2002,6 +2024,36 @@ summary.fold:hover::before {
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  /* Room for the focus ring inside the scroller, the entries where they were. */
+  margin: calc(-1 * var(--sp-1));
+  padding: var(--sp-1);
+}
+/* More entries below: the last ones fade into the foot, until the list is scrolled to its end.
+   Scroll-driven, so a list that fits has no fade; a browser without it shows none. */
+@property --nav-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes nav-more {
+  from,
+  90% {
+    --nav-fade: 32px;
+  }
+  to {
+    --nav-fade: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .side-nav {
+    animation: nav-more linear both;
+    animation-timeline: scroll(self);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--nav-fade)), transparent);
+  }
 }
 .nav-zone ul {
   display: flex;
@@ -2086,6 +2138,26 @@ summary.fold:hover::before {
 .side-user .avatar {
   flex: 1;
   min-width: 0;
+  /* A target of 24 px at least (WCAG 2.5.8): the dot alone is 20. */
+  min-height: 24px;
+}
+/* An entry's name beside the rail (web/src/Sidebar.tsx RailTip): it floats, so it has the shadow. */
+.rail-tip {
+  position: fixed;
+  z-index: 3;
+  transform: translateY(-50%);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rail-tip[hidden] {
+  display: none;
 }
 .content {
   min-width: 0;
@@ -2104,13 +2176,17 @@ summary.fold:hover::before {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-/* A page of cards (web/src/nav.ts): one above the other, as wide as reads well. */
+/* A page of cards (web/src/nav.ts): one above the other, in the pages' frame (.page). */
 .card-page {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  max-width: 1100px;
+  max-width: 920px;
+  margin: 0 auto;
   padding: var(--sp-4);
+}
+.card-page.wide {
+  max-width: 1180px;
 }
 .tab-bar {
   display: none;
@@ -2138,7 +2214,7 @@ summary.fold:hover::before {
     grid-template-columns: 60px minmax(0, 1fr);
   }
   /* A scrollbar would take a third of the rail: it scrolls without one. */
-  .side {
+  .side .side-nav {
     scrollbar-width: none;
   }
   /* No room for words on the rail: the homes are its first entries, and the menu's. */

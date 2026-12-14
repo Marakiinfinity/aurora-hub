@@ -47,13 +47,27 @@ test('under 1200 px the sidebar is a rail of icons, each still named', async ({ 
   const box = await board.boundingBox();
   expect(box?.width).toBeLessThan(60);
   await expect(board.locator('.nav-label')).toHaveCSS('position', 'absolute');
+  // Its name beside it under the pointer and on keyboard focus, not only in a slow tooltip.
+  await board.hover();
+  await expect(page.locator('.rail-tip')).toHaveText('Board');
+});
+
+test('a short window keeps Settings in sight, and a skip link leads past the sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto('/auth/login?next=/today');
+  // The pages scroll between the roles and the foot: the foot never falls below the fold.
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to the page' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#page')).toBeFocused();
 });
 
 test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/auth/login?next=/today');
   await expect(page.getByRole('navigation', { name: 'Pages' })).toBeHidden();
-  const tabs = page.getByRole('navigation', { name: 'Tabs' });
+  const tabs = page.getByRole('navigation', { name: 'Quick links' });
   // A planner's home first: the Control room.
   await expect(tabs.getByRole('link')).toHaveText(['Control', /^Today/, 'Board']);
   await expect(tabs.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
