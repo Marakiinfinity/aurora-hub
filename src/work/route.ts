@@ -8,7 +8,7 @@
 //                           (./act.ts): the desktop app's tray.
 //   GET /api/work/briefing?machine= → {at, tasks: [{name, lines}]}: where each
 //                           task of that PC stands (./briefing.ts), for the
-//                           desktop app's Claude hook.
+//                           reporter's Claude hook (the app's or the script's).
 // And for the signed-in page:
 //   GET /api/agents/lanes?days=1|7|14 → the Agents page's lanes (./lanes.ts):
 //                           the team's for the team, one's own for anyone else.

@@ -1,8 +1,8 @@
-// Pulse's due dates, and which reporter a PC runs (web/src/format.ts).
+// Pulse's due dates, which reporter a PC runs and what it tells of its setup (web/src/format.ts).
 
 import { describe, expect, it } from 'vitest';
 import { isOverdue } from '../../src/widgets/phase2.js';
-import { dueText, reporterKind } from '../../web/src/format.js';
+import { dueText, linkHint, reporterKind, sendsLinks, setupNotes } from '../../web/src/format.js';
 
 describe('a milestone due date in days', () => {
   const due = '2026-11-29T08:00:00Z';
@@ -28,5 +28,57 @@ describe('which reporter a PC runs', () => {
     expect(reporterKind('app-0.4.0')).toBe('Desktop app 0.4.0');
     expect(reporterKind('8')).toBe('hub-reporter.ps1 v8');
     expect(reporterKind(null)).toBe('Reporter');
+  });
+});
+
+describe("what a PC's reporter tells of its setup", () => {
+  it("says what to do in the desktop app's words", () => {
+    expect(setupNotes({ hook: 'off' }, 'app-0.4.0')).toEqual([
+      "Claude's hook is off: its sessions don't show here. Turn it on in the desktop app's settings.",
+    ]);
+    expect(setupNotes({ hook: 'partial' }, 'app-0.4.0')).toEqual([
+      "Claude's hook is only partly set (an older version's): restart the desktop app to set it again.",
+    ]);
+  });
+
+  it("says what to do in the script's words", () => {
+    expect(setupNotes({ hook: 'off' }, '10')).toEqual([
+      "Claude's hook is off: its sessions don't show here. Run hub-reporter.ps1 -InstallHook on this PC.",
+    ]);
+    expect(setupNotes({ hook: 'partial' }, '10')).toEqual([
+      "Claude's hook is only partly set (an older version's): restart the reporter, or run hub-reporter.ps1 -InstallHook, to set it again.",
+    ]);
+  });
+
+  it("tells the main checkout's rules behind main, and nothing when all is well", () => {
+    expect(setupNotes({ hook: 'on', rulesBehind: ['CLAUDE.md'] }, '10')).toEqual([
+      "The main checkout's agent rules are behind main (CLAUDE.md): agents started there follow the old ones until it is up to date with main.",
+    ]);
+    expect(setupNotes({ hook: 'on', rulesBehind: [] }, 'app-0.4.0')).toEqual([]);
+    expect(setupNotes({ hook: null }, '9')).toEqual([]);
+  });
+});
+
+describe('Remote Control links', () => {
+  it('come from the desktop app from 0.3.0, and the script from version 10', () => {
+    expect(sendsLinks('app-0.3.0')).toBe(true);
+    expect(sendsLinks('app-0.2.9')).toBe(false);
+    expect(sendsLinks('10')).toBe(true);
+    expect(sendsLinks('9')).toBe(false);
+    expect(sendsLinks(null)).toBe(false);
+  });
+
+  it("are explained in the words of each PC's reporter", () => {
+    expect(linkHint(['app-0.4.0'])).toEqual({ update: null, tray: true });
+    expect(linkHint(['10'])).toEqual({ update: null, tray: false });
+    expect(linkHint(['app-0.2.0', '9'])).toEqual({
+      update:
+        'Update the desktop app to 0.3.0 or later, and hub-reporter.ps1 to version 10 or later (download it again and run -Setup)',
+      tray: true,
+    });
+    expect(linkHint(['9', '10'])).toEqual({
+      update: 'Update hub-reporter.ps1 to version 10 or later (download it again and run -Setup)',
+      tray: false,
+    });
   });
 });

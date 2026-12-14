@@ -8,10 +8,13 @@
 //    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2,
 //    "upstream":"set","unpushed":1,"rulesBehind":["AGENTS.md"],"paths":["src/hud.rs"],
 //    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…",
-//      "hub":[{"tool":"issue","number":904,"at":"…"}],   ← the desktop app's only
+//      "hub":[{"tool":"issue","number":904,"at":"…"}],
 //      "status":{"text":"writing the tests","at":"…"}}]}],
 //    "sessions":[…],   ← Claude Code sessions in the main checkout
-//    "hook":"on","rulesBehind":[]}   ← the main checkout's; the desktop app's only
+//    "hook":"on","rulesBehind":[]}   ← the main checkout's
+// upstream, unpushed, rulesBehind, paths, hub, status, remote and hook come
+// from the desktop app and from hub-reporter.ps1 version 10; an older script
+// sends none of them, which reads as unknown.
 
 import { and, eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -98,10 +101,10 @@ const session = z.object({
   pr: z.number().int().min(1).max(10_000_000).nullish(),
   // An unknown kind (a newer reporter) is no reason to refuse the report: it reads as unknown.
   waitingFor: z.enum(['permission', 'question', 'reply']).nullish().catch(null),
-  // The desktop app's: one call it can't read costs the list, never the report.
+  // One call it can't read costs the list, never the report.
   hub: firstOf(hubCall, MAX_HUB_CALLS).nullish().catch(null),
   status,
-  // The desktop app's, while connected to Remote Control; anything else reads as none.
+  // While connected to Remote Control; anything else reads as none.
   remote: z.string().regex(REMOTE_ID).nullish().catch(null),
 });
 /** The agent rule files main changed since a checkout left it (src/widgets/work.ts). */
@@ -141,7 +144,7 @@ const task = z.object({
   ahead: count,
   head: sha.nullish(),
   parents: z.array(sha).max(4).nullish(),
-  // The desktop app's, not the script's: unknown when absent.
+  // Unknown when absent (a script before version 10).
   upstream: z.enum(['set', 'gone', 'none']).nullish().catch(null),
   unpushed: count,
   rulesBehind,

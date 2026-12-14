@@ -7,9 +7,9 @@
 
 - **Reports this PC's tasks** to the Hub every minute: the worktrees of your
   Aurora checkout, as `hub-reporter.ps1` sends them (same request, a report
-  token), and more than the script: each task's remote branch and commits
-  not pushed, the agent rule files main changed since it, and whether the
-  hook is on ([what only the app sends](reporter.md#what-only-the-desktop-app-sends)).
+  token): each task's remote branch and commits not pushed, the agent rule
+  files main changed since it, and whether the hook is on, which the script
+  sends too from version 10 ([what they send](reporter.md#what-the-desktop-app-and-the-script-from-version-10-send)).
   My machines shows from it the work only this PC holds.
 - **Installs the Claude Code hook** in your own Claude Code settings, so your
   sessions show under their task. The hook is the app itself
@@ -132,7 +132,11 @@ launch agent) and replaces its Claude Code hook with the app's. Two
 reporters would otherwise send for the same PC in turn. The token moves from
 `reporter.json` to the credential store.
 
-`hub-reporter.ps1` stays served by the Hub for anyone who prefers it.
+`hub-reporter.ps1` stays served by the Hub for anyone who prefers it: from
+version 10 it sends what the app sends and briefs Claude, but leaves to the
+app what needs a dialog or a tray (answering Claude and starting work from
+the Hub, notifications, the Act now count:
+[what only the app does](reporter.md#what-only-the-desktop-app-does)).
 
 ## Removing it
 

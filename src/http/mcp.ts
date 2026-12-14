@@ -2,8 +2,9 @@
 // answer exactly what the same token reads over HTTP, as each tool asks the
 // API itself with the caller's own credentials. A few write, in the Hub
 // only: `propose_idea` (a feature idea the team then votes on) and the
-// drafts. `set_status` is answered here: the desktop app's Claude hook
-// records it on the caller's PC and its report brings it.
+// drafts. `set_status` is answered here: the reporter's Claude hook (the
+// desktop app's or hub-reporter.ps1's) records it on the caller's PC and its
+// report brings it.
 //
 // Streamable HTTP, JSON answers only, no session, both eras of the spec:
 //   - 2026-07-28 (modern): no handshake; every request names its version in
@@ -387,8 +388,9 @@ export const TOOLS: Tool[] = [
       `What this session is doing, in a few words: one line, at most ${STATUS_MAX} characters, such as ` +
       '"writing the HUD scaling tests" or "waiting for CI on PR #43". The Hub shows it beside the session on its ' +
       "task, its PR and its issue, to anyone who may see them: write what you do, never a secret, a person's data " +
-      'or a path outside the repository. Set it when the work changes course; an empty text clears it. The desktop ' +
-      "app on the reader's PC records it (its Claude hook): without the app, the Hub shows nothing.",
+      'or a path outside the repository. Set it when the work changes course; an empty text clears it. The reporter ' +
+      "on the reader's PC records it (the desktop app's Claude hook, or hub-reporter.ps1's from version 10): " +
+      'without one, the Hub shows nothing.',
     inputSchema: {
       type: 'object',
       properties: { text: { type: 'string', maxLength: 1000 } },
@@ -402,8 +404,8 @@ export const TOOLS: Tool[] = [
     text: (data) => {
       const { status } = data as { status: string | null };
       return status
-        ? `Your status is "${status}". The Hub shows it once your PC's desktop app reports it, within a minute.\n`
-        : "Your status is cleared on the Hub once your PC's desktop app reports it.\n";
+        ? `Your status is "${status}". The Hub shows it once your PC's reporter (the desktop app or hub-reporter.ps1) reports it, within a minute.\n`
+        : "Your status is cleared on the Hub once your PC's reporter (the desktop app or hub-reporter.ps1) reports it.\n";
     },
   },
 ];
