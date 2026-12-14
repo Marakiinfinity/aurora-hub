@@ -16,6 +16,7 @@
 
 import { createHmac } from 'node:crypto';
 import { expect, type Page, type Request, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
 /** test/e2e/serve.ts `E2E_SECRET`: what a GitHub webhook is signed with. */
 const WEBHOOK_SECRET = 'e2e-webhook-secret';
@@ -417,7 +418,7 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
 }) => {
   await page.goto('/auth/login?next=/board');
   await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
-  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  const board = cardOf(page, 'Board');
   await board.getByRole('button', { name: /^Todo/ }).click();
   // On the Board every Urgent issue pulses; the others don't.
   await expect(board.locator('.row', { hasText: '#901' })).toHaveClass(/\burgent moving\b/);
@@ -589,7 +590,7 @@ test('the highlight bar on the PR page and the side panels: set, edited in place
   await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   const them = await dev.newPage();
   await them.goto('/auth/login?next=/pr/45');
-  await expect(them.getByRole('heading', { name: 'PR #45' })).toBeVisible();
+  await expect(them.locator('.page-head-lead')).toHaveText('PR #45');
   await expect(them.locator('.hlb-wrap')).toHaveCount(0);
   await dev.close();
 
@@ -624,7 +625,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
     ).status(),
   ).toBe(200);
   await page.goto('/board');
-  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  const board = cardOf(page, 'Board');
   await board.getByRole('button', { name: /^Todo/ }).click();
   await board.locator('.row', { hasText: '#930' }).getByRole('link').first().click();
   const panel = page.getByRole('dialog', { name: 'Issue #930' });
@@ -652,7 +653,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   const them = await dev.newPage();
   await them.goto('/auth/login?next=/pr/45');
-  await expect(them.getByRole('heading', { name: 'PR #45' })).toBeVisible();
+  await expect(them.locator('.page-head-lead')).toHaveText('PR #45');
   await expect(them.locator('.who-sees')).toHaveCount(0);
   await dev.close();
 

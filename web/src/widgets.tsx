@@ -63,14 +63,18 @@ export function Card({
   wide?: boolean;
   children: ReactNode;
 }) {
+  const alone = useContext(CardAlone);
   return (
-    <section className={`card${wide ? ' wide' : ''}`}>
-      {/* Alone on its page the bar names it: its name and count stay for screen readers only. */}
-      <header className={`card-head tone-${tone}${useContext(CardAlone) ? ' visually-hidden' : ''}`}>
-        {icon}
-        <h2>{title}</h2>
-        {count != null ? <span className="count">{count}</span> : null}
-      </header>
+    // Alone, a region named by its title: found by it, with no heading repeating the bar's h1.
+    <section className={`card${wide ? ' wide' : ''}`} aria-label={alone ? title : undefined}>
+      {/* Alone on its page the bar names it: no head, nor a hidden heading repeating the bar's h1. */}
+      {alone ? null : (
+        <header className={`card-head tone-${tone}`}>
+          {icon}
+          <h2>{title}</h2>
+          {count != null ? <span className="count">{count}</span> : null}
+        </header>
+      )}
       <div className="card-body">{children}</div>
     </section>
   );

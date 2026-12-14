@@ -15,7 +15,9 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
   await expect(nav.getByRole('link', { name: 'Board', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Board');
   await expect(page).toHaveTitle(/Board · Aurora Hub/);
-  await expect(page.locator('main section.card h2')).toHaveText(['Board']);
+  // Alone on its page: a region named Board, no heading repeating the bar's.
+  await expect(page.getByRole('region', { name: 'Board', exact: true })).toBeVisible();
+  await expect(page.locator('main section.card h2')).toHaveCount(0);
   // The board's rows aren't PR rows: its own filter, not the PRs'.
   await expect(page.getByRole('region', { name: 'Filter the PRs' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Filter the board' })).toBeVisible();
@@ -92,7 +94,7 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   await menu.getByRole('link', { name: 'Crashes' }).click();
   await expect(page).toHaveURL(/\/crashes$/);
   await expect(menu).toBeHidden();
-  await expect(page.locator('main section.card h2')).toHaveText(['Crashes']);
+  await expect(page.getByRole('region', { name: 'Crashes', exact: true })).toBeVisible();
 });
 
 test('Sign out ends the session and leads to the sign-in page', async ({ page }) => {

@@ -80,7 +80,7 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
         <div className="dialog-body">
           <header className="dialog-head">
             <h2>Hub status</h2>
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+            <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
               <IconX size={18} />
             </button>
           </header>

@@ -317,7 +317,7 @@ export function Sidebar(p: ShellProps) {
           <div className="side-user">
             <Avatar login={p.login} />
             <form method="post" action="/auth/logout" onSubmit={forgetNav}>
-              <button type="submit" className="icon-button" title="Sign out">
+              <button type="submit" className="icon-button" aria-label="Sign out" title="Sign out">
                 <IconLogout size={18} />
               </button>
             </form>

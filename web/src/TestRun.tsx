@@ -101,7 +101,7 @@ export function TestRunPage({ number }: { number: number }) {
   });
   useTitle(`Test #${number}`);
   return (
-    <Shell title={`Test #${number}`} github={data?.issue.url}>
+    <Shell lead={`Test #${number}`} github={data?.issue.url}>
       {!data ? (
         <Status error={error} what="this test" invalid="That address names no issue." />
       ) : (

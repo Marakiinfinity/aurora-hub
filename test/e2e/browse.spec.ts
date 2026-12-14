@@ -2,9 +2,9 @@
 // person first in Work in progress.
 
 import { expect, type Page, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
-const card = (page: Page, title: string) =>
-  page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
+const card = (page: Page, title: string) => cardOf(page, title);
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
@@ -47,7 +47,7 @@ test('tasks filter by state and section, and search', async ({ page }) => {
   const tasks = card(page, 'Tasks');
   // Priority, open, by default.
   await expect(tasks.locator('.task-line')).toHaveText([/Volumetric fog/, /Wind debris/]);
-  await tasks.getByRole('button', { name: /^🔧/ }).click();
+  await tasks.getByRole('button', { name: /^In progress/ }).click();
   await expect(tasks.locator('.task-line')).toHaveText([/Wind debris/]);
   await tasks.getByRole('button', { name: /^All/ }).click();
   await tasks.getByLabel('Section').selectOption('all');

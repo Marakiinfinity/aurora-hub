@@ -2,9 +2,9 @@
 // You tile, and the Hub status.
 
 import { expect, type Page, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
-const card = (page: Page, title: string) =>
-  page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
+const card = (page: Page, title: string) => cardOf(page, title);
 
 /** The Pull requests page, in a view: the PR cards' place since the dashboard lost them. */
 async function pulls(page: Page, view?: string) {

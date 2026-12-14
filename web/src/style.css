@@ -173,6 +173,10 @@ a:hover {
 :root[data-theme-switch] * {
   transition: none !important;
 }
+/* Code-like text (a signature, a branch) in the mono face, wherever it is. */
+code {
+  font-family: var(--font-mono);
+}
 ::selection {
   background: color-mix(in srgb, var(--violet) 45%, transparent);
 }
@@ -248,11 +252,16 @@ a:hover {
   max-height: 70vh;
   overflow: auto;
 }
+/* A card alone on its page (the Board, Activity…) is the page: it grows with its list, no box to scroll in. */
+.card-page .card-body {
+  max-height: none;
+  overflow: visible;
+}
 .card-body h3 {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -288,7 +297,8 @@ a:hover {
   scroll-margin-top: 72px;
   scroll-margin-bottom: 88px;
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
-  border-left: 3px solid var(--muted-dim);
+  /* A rail only when something needs a hand: a healthy row has none (docs/design.md, "The row"). */
+  border-left: 3px solid transparent;
 }
 .pr + .pr {
   margin-top: var(--sp-half);
@@ -630,7 +640,7 @@ a:hover {
 }
 .decisions code {
   font: var(--fs-12) var(--font-mono);
-  color: var(--violet-light);
+  color: var(--ink);
 }
 .issues li .issue-title {
   flex: 1;
@@ -685,14 +695,15 @@ a:hover {
 .meter {
   height: 4px;
   margin: var(--sp-2) 0 var(--sp-half);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--surface-0);
   overflow: hidden;
 }
+/* How far it is: a quiet fill, not a colour (a landmark's progress is no state). */
 .meter span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--violet), var(--teal));
+  background: var(--muted);
 }
 /* Settings dialog */
 .dialog {
@@ -731,7 +742,7 @@ a:hover {
   margin: var(--sp-4) 0 var(--sp-2);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1853,7 +1864,7 @@ summary.fold:hover::before {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -2510,7 +2521,8 @@ summary.fold:hover::before {
   align-items: baseline;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-2);
-  font-size: var(--fs-14);
+  /* A section's title, as on Today, My PRs and Reviews. */
+  font-size: var(--fs-16);
   font-weight: 600;
 }
 .pulls-lane h2 .count {
@@ -2903,15 +2915,11 @@ summary.fold:hover::before {
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }
-.page-head h2 {
+/* The page's lead, muted: the bar names it (docs/design.md, "Pages"). */
+.page-head-lead {
   flex: 1;
   margin: 0;
-  font-size: var(--fs-16);
-}
-.person-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
+  color: var(--muted);
 }
 .page-section {
   margin-bottom: var(--sp-3);
@@ -3018,7 +3026,7 @@ summary.fold:hover::before {
   margin: 0 0 var(--sp-1);
   font-size: var(--fs-12);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
 }
 .showcase-kind-title.kind-new {
   color: var(--hl-green);
@@ -3711,7 +3719,7 @@ a.person-link:hover {
   margin: 0;
   font-size: var(--fs-12);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .side-panel .my-epics-title {
@@ -3791,7 +3799,7 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .my-epic-meter {
@@ -3974,7 +3982,7 @@ a.person-link:hover {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -4054,7 +4062,7 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .your-status {
@@ -4742,7 +4750,7 @@ li.my-pr:focus-visible {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .team-group h3 .muted {
@@ -5206,7 +5214,7 @@ label.group-row {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .team-dialog-list .empty {
@@ -5613,7 +5621,7 @@ label.group-row {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 .hp-label em {
   color: var(--muted-dim);
@@ -6118,7 +6126,7 @@ button.hp-opt:hover {
   color: var(--muted-dim);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }

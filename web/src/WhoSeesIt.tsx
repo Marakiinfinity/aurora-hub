@@ -48,7 +48,7 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
   return (
     <section className="who-sees" aria-label={`Who sees #${n}`}>
       <h3 className="ws-head" title={HOW}>
-        Who sees it <span className="tag tone-violet ws-tag">Planners only</span>
+        Who sees it <span className="tag tone-muted ws-tag">Planners only</span>
       </h3>
       {people.isLoading ? <p className="empty">Reading the team…</p> : null}
       {people.error ? <p className="empty tone-danger">{people.error.message}</p> : null}

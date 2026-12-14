@@ -33,7 +33,7 @@ import { ReviewOnPc } from './starts';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
-import { InlineCode } from './widgets';
+import { InlineCode, Pending } from './widgets';
 
 const OpenPr = createContext<(n: number) => void>(() => {});
 
@@ -87,7 +87,14 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
   const { data, error } = usePrDetail(number);
 
   return (
-    <dialog ref={ref} className="pr-panel" aria-label={number ? `PR #${number}` : 'PR'} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="pr-panel"
+      aria-label={number ? `PR #${number}` : 'PR'}
+      onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
+    >
       {number != null ? (
         <div className="dialog-body">
           <header className="dialog-head">
@@ -110,11 +117,17 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
                 GitHub
               </a>
             ) : null}
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+            <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
               <IconX size={18} />
             </button>
           </header>
-          {error ? <p className="empty">{prError(error, number)}</p> : null}
+          {error ? (
+            (error as Error).message === 'missing' ? (
+              <p className="empty">{prError(error, number)}</p>
+            ) : (
+              <Pending error={error} />
+            )
+          ) : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
           {data ? <Detail number={number} d={data} /> : null}
         </div>
@@ -150,7 +163,8 @@ export function prError(e: unknown, number: number) {
     : `PR #${number} could not be read (${(e as Error).message}).`;
 }
 
-export function Detail({ number, d }: { number: number; d: PrDetail }) {
+/** `asPage`: on the PR's own page, whose bar names it: no title of its own. */
+export function Detail({ number, d, asPage = false }: { number: number; d: PrDetail; asPage?: boolean }) {
   const openIssue = useOpenIssue();
   // `p`, the card view, only while it is open.
   const p = d.pr;
@@ -158,7 +172,7 @@ export function Detail({ number, d }: { number: number; d: PrDetail }) {
   const failed = d.checks.filter((c) => c.state === 'failure').length;
   return (
     <div className="panel-content">
-      <h3 className="panel-title">{s.title}</h3>
+      {asPage ? null : <h3 className="panel-title">{s.title}</h3>}
       <div className="pr-meta">
         <span className="author">
           {s.author ? <PersonLink login={s.author} /> : 'ghost'}
@@ -168,7 +182,9 @@ export function Detail({ number, d }: { number: number; d: PrDetail }) {
         {p ? (
           <PrTags pr={p} />
         ) : (
-          <span className={`tag tone-${d.state === 'merged' ? 'violet' : 'muted'}`}>{d.state.toUpperCase()}</span>
+          <span className="tag tone-muted">
+            {d.state === 'merged' ? 'Merged' : d.state === 'closed' ? 'Closed' : 'Open'}
+          </span>
         )}
         {p?.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
         {s.additions != null ? (
@@ -360,7 +376,8 @@ function CheckText({ text, link }: { text: string; link: string }) {
   );
 }
 
-const reviewTone = (s: string) => ({ Ok: 'success', Warn: 'warn', Fail: 'danger', Done: 'violet' })[s] ?? 'muted';
+// Approved is quiet (green is a status dot's), a decision orange, blockers red; violet is for choices.
+const reviewTone = (s: string) => ({ Warn: 'warn', Fail: 'danger' })[s] ?? 'muted';
 
 /**
  * Its review claims (#101, PR 11a): who claimed it and whether it went stale,
@@ -407,7 +424,7 @@ function ReviewClaim({ number, claim }: { number: number; claim: NonNullable<PrD
                   ) : null}
                   {c.stale ? ' ' : null}
                   {c.stale ? (
-                    <span className="tag tone-warn" title="Still theirs: ask them before taking it">
+                    <span className="tag tone-amber" title="Still theirs: ask them before taking it">
                       no word for {c.days} days
                     </span>
                   ) : null}
@@ -460,7 +477,7 @@ function ReviewClaim({ number, claim }: { number: number; claim: NonNullable<PrD
           </span>
         </div>
       ) : null}
-      {error ? <p className="hint tone-warn">{error}</p> : null}
+      {error ? <p className="hint tone-danger">{error}</p> : null}
     </div>
   );
 }

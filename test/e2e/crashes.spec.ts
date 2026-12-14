@@ -1,8 +1,9 @@
 // The Crashes card: reports grouped by the triage's signature.
 
 import { expect, type Page, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
-const card = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: /^Crashes$/ }) });
+const card = (page: Page) => cardOf(page, 'Crashes');
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');

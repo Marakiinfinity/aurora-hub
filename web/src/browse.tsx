@@ -12,7 +12,7 @@ import { useStars } from './Highlight';
 import { setParams, signIn, useParam, useSearchString, VIEW_APPLIED } from './route';
 import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
 import { Tag, WorkRow } from './WorkRow';
-import { Card, InlineCode, loading, useWidget } from './widgets';
+import { Card, InlineCode, loading, Pending, useWidget } from './widgets';
 
 /** A choice kept in this browser between visits. */
 function useStored<T extends string>(key: string, initial: T): [T, (v: T) => void] {
@@ -132,7 +132,7 @@ export function Board() {
           ))}
         </fieldset>
       </FilterBar>
-      {error ? <p className="empty tone-danger">Could not load the board.</p> : null}
+      {error && !data ? <Pending error={error} /> : null}
       {!data ? (
         error ? null : (
           loading
@@ -208,12 +208,13 @@ function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
   );
 }
 
+// TASKS.md's markers by their names: an emoji alone says nothing to a screen reader (DESIGN.md, no emoji icons).
 const MARKERS: { key: string; label: string; title: string }[] = [
   { key: 'open', label: 'Open', title: 'To do, in progress and to verify' },
-  { key: '⬜', label: '⬜', title: 'To do' },
-  { key: '🔧', label: '🔧', title: 'In progress' },
-  { key: '🟡', label: '🟡', title: 'Done, to verify on the grid' },
-  { key: '✅', label: '✅', title: 'Done' },
+  { key: '⬜', label: 'To do', title: 'To do (⬜)' },
+  { key: '🔧', label: 'In progress', title: 'In progress (🔧)' },
+  { key: '🟡', label: 'To verify', title: 'Done, to verify on the grid (🟡)' },
+  { key: '✅', label: 'Done', title: 'Done (✅)' },
   { key: 'all', label: 'All', title: 'Every task line' },
 ];
 
@@ -267,7 +268,7 @@ export function Tasks() {
           ))}
         </select>
       </FilterBar>
-      {error ? <p className="empty tone-danger">Could not load the tasks.</p> : null}
+      {error && !data ? <Pending error={error} /> : null}
       {!data ? (
         error ? null : (
           loading

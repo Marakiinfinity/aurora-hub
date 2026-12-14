@@ -315,7 +315,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   takes the rest of the query into the value. At most 12 words and filters
   count.
 - **PR page** (`/pr/<number>`): what the side panel shows, at its own
-  address, to share or keep open. Merged and closed PRs too, with when they
+  address, to share or keep open; the bar names it, and the page opens on
+  one muted line ("PR #42"), with GitHub on the right. Merged and closed PRs too, with when they
   were merged or closed, so a link never ends on an error; bots' PRs never.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
@@ -1156,7 +1157,11 @@ on Builds.
 ## PRs: side panel, PRs to review, conflicts
 
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
-  a middle click still goes to GitHub. An issue's row opens an issue panel
+  a middle click still goes to GitHub. Its tag says where the PR stands as
+  its row does, in words and the state's colour ("Red CI", "Needs a
+  decision", "#2 in the merge queue"), and nothing when all is well; a
+  merged or closed one says so in words. The rows of the epic and milestone
+  pages, Crashes and Activity open the panels too. An issue's row opens an issue panel
   the same way (`GET /api/issues/:number`): its column, Priority, type,
   people (a claim, the QA), the Claude sessions on it now (**Claude now**,
   [live agents](reporter.md#live-agents), with their agent's
@@ -1237,7 +1242,7 @@ Both cards pick a list and search it on the Hub, in their
   update. Search matches words in the title, `#number`, labels, people,
   type, Priority and Status. **Mine** keeps the issues assigned to you.
 - **Tasks** (`GET /api/tasks?marker=&section=&q=`): TASKS.md's task lines,
-  by state (open, ⬜, 🔧, 🟡, ✅, all) and `## ` section, searched as
+  by state (Open, To do ⬜, In progress 🔧, To verify 🟡, Done ✅, All; the chips say the names) and `## ` section, searched as
   text. Each line links to its place in the file. The file is megabytes,
   so its lines live in the `task_lines` table, replaced whenever it
   changes; the widget's own model keeps only the counts.

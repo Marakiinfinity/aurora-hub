@@ -1,16 +1,18 @@
 import {
   IconActivity,
+  IconCircleDot,
   IconClockFilled,
   IconFlag,
   IconGitMerge,
   IconHammer,
   IconMapPin,
-  IconMoonFilled,
+  IconMoon,
   IconPointFilled,
   IconRocket,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useOpenIssue } from './IssuePanel';
 import { seesOf } from './nav';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, milestonePath, prPath } from './route';
@@ -257,7 +259,7 @@ export function Milestones() {
 export function Epics() {
   const { data, error } = useWidget<EpicsModel>('epics');
   return (
-    <Card title="Epics" icon={<IconMapPin size={18} />} tone="violet" count={data?.items.length}>
+    <Card title="Epics" icon={<IconMapPin size={18} />} tone="muted" count={data?.items.length}>
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (
@@ -283,7 +285,7 @@ export function Epics() {
               <div className="pr-meta muted">
                 <span>
                   {e.total ? `${e.done}/${e.total} closed · ${e.open} open` : 'no sub-issue yet'}
-                  {e.inProgress ? <span className="tone-teal"> · {e.inProgress} in progress</span> : null}
+                  {e.inProgress ? <span> · {e.inProgress} in progress</span> : null}
                 </span>
                 {e.status ? <span>{e.status}</span> : null}
                 {e.assignees.length ? <span className="author">{e.assignees.join(', ')}</span> : null}
@@ -300,8 +302,10 @@ const _markerTone = { '⬜': 'muted', '🔧': 'amber', '🟡': 'warn', '✅': 's
 
 export function Activity() {
   const { data, error } = useWidget<ActivityModel>('activity');
+  const openPr = useOpenPr();
+  const openIssue = useOpenIssue();
   return (
-    <Card title="Activity" icon={<IconActivity size={18} />} tone="teal">
+    <Card title="Activity" icon={<IconActivity size={18} />} tone="muted">
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (
@@ -310,20 +314,33 @@ export function Activity() {
         <ul className="issues">
           {data.items.map((a) => (
             <li key={`${a.kind}-${'number' in a ? a.number : a.tag}`}>
+              {/* What happened, in a quiet outline icon: nothing here waits on anyone. */}
               {a.kind === 'merge' ? (
-                <IconGitMerge size={14} className="tone-violet" />
+                <IconGitMerge size={14} className="tone-muted" aria-hidden />
               ) : a.kind === 'release' ? (
                 a.prerelease ? (
-                  <IconMoonFilled size={14} className="tone-violet" />
+                  <IconMoon size={14} className="tone-muted" aria-hidden />
                 ) : (
-                  <IconRocket size={14} className="tone-success" />
+                  <IconRocket size={14} className="tone-muted" aria-hidden />
                 )
               ) : (
-                <IconPointFilled size={14} className="tone-teal" />
+                <IconCircleDot size={14} className="tone-muted" aria-hidden />
               )}
-              <a className="issue-title" href={a.url ?? '#'} target="_blank" rel="noreferrer" title={a.title}>
-                {a.kind === 'release' ? a.title : `#${a.number} ${a.title}`}
-              </a>
+              {a.kind === 'release' ? (
+                <a className="issue-title" href={a.url ?? '#'} target="_blank" rel="noreferrer" title={a.title}>
+                  {a.title}
+                </a>
+              ) : (
+                // A PR or an issue opens its side panel; GitHub on a modified click.
+                <a
+                  className="issue-title"
+                  href={a.url ?? '#'}
+                  onClick={a.kind === 'merge' ? openPr(a.number) : openIssue(a.number)}
+                  title={a.title}
+                >
+                  #{a.number} {a.title}
+                </a>
+              )}
               {'author' in a && a.author ? <span className="muted">{a.author}</span> : null}
               <span className="ago">
                 <Ago at={a.at} />

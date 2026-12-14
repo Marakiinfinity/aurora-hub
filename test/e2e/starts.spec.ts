@@ -62,7 +62,7 @@ test("an issue that isn't yours to take has no Start, and the Hub refuses one", 
   // Assigned to someone else: never the tester's to take, whatever other tests highlight.
   await page.goto('/issue/940');
   const card = page.locator('.panel-content').first();
-  await expect(card).toContainText('Spatial audio');
+  await expect(page.locator('.bar h1')).toContainText('Spatial audio');
   await expect(card.getByRole('button', { name: /^Start #940/ })).toHaveCount(0);
   const res = await page.request.post('/api/work/starts', {
     headers: { origin: 'http://localhost:18087' },
@@ -98,7 +98,7 @@ test('an issue free to take has Claim and Start on its panel; claimed, Start alo
   });
   await page.goto('/issue/904');
   const card = page.locator('.panel-content').first();
-  await expect(card).toContainText('HUD scaling');
+  await expect(page.locator('.bar h1')).toContainText('HUD scaling');
   const claim = card.getByRole('button', { name: 'Claim #904' });
   await expect(claim).toBeVisible();
   await expect(card.getByRole('button', { name: `Start #904 on ${PC}` })).toHaveText('Start on my PC');

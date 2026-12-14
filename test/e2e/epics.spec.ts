@@ -2,9 +2,9 @@
 // never In progress work.
 
 import { expect, type Page, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
-const card = (page: Page, title: string) =>
-  page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
+const card = (page: Page, title: string) => cardOf(page, title);
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');

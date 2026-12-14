@@ -15,7 +15,7 @@ test('a QA carries on a test, takes the new steps, saves as they go, and drops i
   const row = page.locator('.row', { hasText: 'Chat tabs after a relog' });
   await row.getByRole('link', { name: 'Continue test · 2 of 2' }).click();
   await expect(page).toHaveURL(/\/qa\/test\/936$/);
-  await expect(page.getByRole('heading', { name: 'Test #936' })).toBeVisible();
+  await expect(page.locator('.page-head-lead')).toHaveText('Test #936');
   // The Test bench stays marked in the sidebar.
   await expect(page.getByRole('navigation', { name: 'Pages' }).locator('[aria-current="page"]')).toHaveText(
     /Test bench/,

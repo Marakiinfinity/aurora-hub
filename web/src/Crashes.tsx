@@ -2,6 +2,7 @@
 // (src/widgets/crashes.ts). The server groups and orders them; this draws.
 
 import { IconBug } from '@tabler/icons-react';
+import { useOpenIssue } from './IssuePanel';
 import { Ago } from './time';
 import type { CrashesModel, CrashIssueView } from './types';
 import { Card, Pending, useWidget } from './widgets';
@@ -25,8 +26,9 @@ function IssueLine({ i }: { i: CrashIssueView }) {
 
 export function Crashes() {
   const { data, error } = useWidget<CrashesModel>('crashes');
+  const openIssue = useOpenIssue();
   return (
-    <Card title="Crashes" icon={<IconBug size={18} />} tone="warn" count={data?.groups.length}>
+    <Card title="Crashes" icon={<IconBug size={18} />} tone="muted" count={data?.groups.length}>
       {!data ? (
         <Pending error={error} />
       ) : (
@@ -39,17 +41,17 @@ export function Crashes() {
                     <a className="pr-number" href={g.reference.url} target="_blank" rel="noreferrer">
                       #{g.reference.number}
                     </a>
+                    {/* Its side panel, as every row's title opens (docs/design.md, "The row"); GitHub on a modified click. */}
                     <a
                       className="pr-title"
                       href={g.reference.url}
-                      target="_blank"
-                      rel="noreferrer"
+                      onClick={openIssue(g.reference.number)}
                       title={g.reference.title}
                     >
                       {g.reference.title}
                     </a>
                     <span
-                      className={`tag ${g.recent ? 'tone-warn' : 'tone-muted'}`}
+                      className={`tag ${g.recent ? 'tone-amber' : 'tone-muted'}`}
                       title={`${g.reports} report${g.reports === 1 ? '' : 's'}, ${g.recent} in the last 7 days`}
                     >
                       ×{g.reports}
@@ -61,7 +63,7 @@ export function Crashes() {
                         last <Ago at={g.last} />
                       </span>
                     ) : null}
-                    {g.recent ? <span className="tone-warn">{g.recent} this week</span> : null}
+                    {g.recent ? <span className="tone-amber">{g.recent} this week</span> : null}
                     {g.versions.length ? (
                       <span title={g.versions.join(', ')}>
                         {g.versions.slice(0, 3).join(', ')}

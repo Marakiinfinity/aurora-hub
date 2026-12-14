@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Bench } from './Bench';
 import { ClaimButton } from './ClaimButton';
+import { useOpenIssue } from './IssuePanel';
 import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
@@ -92,13 +93,17 @@ function People({ logins }: { logins: string[] }) {
   );
 }
 
+/**
+ * A page's frame: back, one muted lead line, its tools and GitHub. The bar names the page
+ * (useTitle): the lead never repeats the name (docs/design.md, "Pages").
+ */
 export function Shell({
-  title,
+  lead,
   github,
   children,
   actions,
 }: {
-  title: ReactNode;
+  lead?: ReactNode;
   github?: string | null;
   children: ReactNode;
   actions?: ReactNode;
@@ -109,7 +114,7 @@ export function Shell({
         <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
           <IconArrowLeft size={16} />
         </a>
-        <h2>{title}</h2>
+        <p className="page-head-lead">{lead}</p>
         {actions}
         {github ? (
           <a className="button" href={github} target="_blank" rel="noreferrer">
@@ -224,6 +229,7 @@ function Meter({ done, total }: { done: number; total: number }) {
 /** `end`: what the row ends with, as an epic's Claim. */
 function IssueRow({ i, end }: { i: PageIssue; end?: ReactNode }) {
   const epic = i.type === 'Epic';
+  const openIssue = useOpenIssue();
   return (
     <li className="pr">
       <div className="pr-head">
@@ -235,7 +241,8 @@ function IssueRow({ i, end }: { i: PageIssue; end?: ReactNode }) {
             {i.title}
           </a>
         ) : (
-          <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
+          // Its side panel, as every row's title opens it (docs/design.md, "The row"); GitHub on a modified click.
+          <a className="pr-title" href={i.url} onClick={openIssue(i.number)} title={i.title}>
             {i.title}
           </a>
         )}
@@ -265,7 +272,7 @@ function IssueRow({ i, end }: { i: PageIssue; end?: ReactNode }) {
 function IssuePr({ p }: { p: PlacedPr }) {
   const open = useOpenPr()(p.pr.number);
   return (
-    <a className={`tag tone-violet`} href={prPath(p.pr.number)} onClick={open} title={`${p.pr.title}: ${p.laneLabel}`}>
+    <a className="tag tone-muted" href={prPath(p.pr.number)} onClick={open} title={`${p.pr.title}: ${p.laneLabel}`}>
       PR #{p.pr.number} · {p.laneLabel}
     </a>
   );
@@ -325,17 +332,16 @@ export function PersonPage({ login }: { login: string }) {
   useTitle(name);
   return (
     <Shell
-      title={
-        <span className="person-title">
-          {name}
-          {name !== who ? <span className="muted person-login"> @{who}</span> : null}
+      lead={
+        <>
+          {name !== who ? `@${who}` : null}
+          {name !== who && data?.lastActive ? ' · ' : null}
           {data?.lastActive ? (
-            <span className="muted">
-              {' '}
-              · last active <Since at={data.lastActive} />
-            </span>
+            <>
+              last active <Since at={data.lastActive} />
+            </>
           ) : null}
-        </span>
+        </>
       }
       github={`https://github.com/${encodeURIComponent(who)}`}
       actions={
@@ -418,7 +424,7 @@ export function PersonPage({ login }: { login: string }) {
 function TaskPr({ number }: { number: number }) {
   const open = useOpenPr()(number);
   return (
-    <a className="tag tone-violet" href={prPath(number)} onClick={open}>
+    <a className="tag tone-muted" href={prPath(number)} onClick={open}>
       PR #{number}
     </a>
   );
@@ -452,7 +458,7 @@ export function EpicPage({ number }: { number: number }) {
   const claimable = new Set(viewAs ? [] : (data?.claimable ?? []));
   useTitle(data ? `${data.epic.title}` : `Epic #${number}`);
   return (
-    <Shell title={data ? `Epic #${number} · ${data.epic.title}` : `Epic #${number}`} github={data?.epic.url}>
+    <Shell lead={`Epic #${number}`} github={data?.epic.url}>
       {!data ? (
         <Status error={error} what={`epic #${number}`} />
       ) : (
@@ -499,7 +505,7 @@ export function MilestonePage({ number }: { number: number }) {
   useTitle(data ? data.milestone.title : `Milestone #${number}`);
   const m = data?.milestone;
   return (
-    <Shell title={m ? m.title : `Milestone #${number}`} github={m?.url}>
+    <Shell lead="Milestone" github={m?.url}>
       {!data || !m ? (
         <Status error={error} what={`milestone #${number}`} />
       ) : (
@@ -627,7 +633,6 @@ export function QaPage() {
   const chosen = who ? data?.people.find((p) => same(p.login, who)) : undefined;
   return (
     <Shell
-      title={title}
       actions={
         <>
           <fieldset className="segmented" aria-label="Whose tests">
@@ -992,7 +997,7 @@ export function ContributePage() {
       <p className="empty">Nothing offered {planner ? `to ${p.login}` : 'to you'} yet.</p>
     );
   return (
-    <Shell title={title}>
+    <Shell>
       {!data ? (
         <Status error={error} what="the issues offered" />
       ) : (

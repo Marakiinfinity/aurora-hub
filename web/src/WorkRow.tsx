@@ -25,6 +25,7 @@ import { useOpenIssue } from './IssuePanel';
 import { useLens } from './lens';
 import { useProfiles } from './names';
 import { useOpenPr } from './PrPanel';
+import { plainWhy } from './plainWhy';
 import { follow, personPath, prPath } from './route';
 import { Ago } from './time';
 import type { PrView, WorkItem } from './types';
@@ -87,7 +88,7 @@ const SETTLED_MS = 800;
 const INPUT_MS = 3000;
 let lastInput = 0;
 if (typeof window !== 'undefined')
-  for (const type of ['pointerdown', 'keydown'])
+  for (const type of ['pointerdown', 'keydown', 'click'])
     window.addEventListener(
       type,
       () => {
@@ -269,7 +270,7 @@ export function AvatarDot({ login }: { login: string }) {
 /** What a PR's row says it waits on; nothing when all is well. */
 export function prReason(pr: PrView): RowProps['reason'] {
   if (pr.queue.state === 'Blocked') return { text: 'Blocked in the merge queue', tone: 'danger' };
-  if (pr.queue.state) return { text: pr.queue.label, tone: 'teal' };
+  if (pr.queue.state) return { text: plainWhy(pr.queue.label), tone: 'teal' };
   if (pr.draft) return { text: 'Draft' };
   if (pr.waiting === 'CI FAIL') return { text: 'Red CI', tone: 'danger' };
   if (pr.conflicting) return { text: 'Conflicts with main', tone: 'danger' };

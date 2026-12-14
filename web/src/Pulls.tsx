@@ -17,7 +17,7 @@ import { setParams, useParam } from './route';
 import { setPageTitle } from './title';
 import type { DecisionsModel, PrView, PullLane, PullRow, PullsModel, SessionUser } from './types';
 import { prReason, Tag, WorkRow } from './WorkRow';
-import { InlineCode, Outside, useWidget } from './widgets';
+import { InlineCode, Outside, Pending, useWidget } from './widgets';
 
 type View = 'all' | 'stuck' | 'outside' | 'decision' | 'mine';
 type Sort = 'lane' | 'since' | 'priority' | 'updated';
@@ -53,8 +53,12 @@ export function PullsPage() {
     setPageTitle('Pull requests');
     return () => setPageTitle(null);
   }, []);
-  if (error && !data) return <p className="empty page">The pull requests could not be read ({String(error)}).</p>;
-  if (!data) return <p className="empty page">Loading…</p>;
+  if (!data)
+    return (
+      <main className="page pulls">
+        <Pending error={error} />
+      </main>
+    );
 
   const login = me?.login.toLowerCase();
   const notes = new Map((decisions?.items ?? []).map((d) => [d.pr.number, d]));
@@ -129,7 +133,13 @@ export function PullsPage() {
           .map(({ l, items }) => (
             <section key={l.id} className="pulls-lane" aria-labelledby={`lane-${l.id}`}>
               <h2 id={`lane-${l.id}`}>
-                {l.label} <span className="count">{items.length}</span>
+                {/* Read aloud as "To review: 4 PRs, 4 stuck", not "To review 44 stuck". */}
+                {l.label}{' '}
+                <span className="count">
+                  <span className="visually-hidden">: </span>
+                  {items.length}
+                  <span className="visually-hidden"> PR{items.length === 1 ? '' : 's'}</span>
+                </span>
                 <LaneAges items={items} />
               </h2>
               <ul className="rows">{items.map(drawn)}</ul>
@@ -149,8 +159,18 @@ function LaneAges({ items }: { items: PullRow<PrView>[] }) {
   const stuck = items.filter((r) => r.age === 'stuck').length;
   return (
     <>
-      {slow ? <span className="lane-age age-slow">{slow} slow</span> : null}
-      {stuck ? <span className="lane-age age-stuck">{stuck} stuck</span> : null}
+      {slow ? (
+        <span className="lane-age age-slow">
+          <span className="visually-hidden">, </span>
+          {slow} slow
+        </span>
+      ) : null}
+      {stuck ? (
+        <span className="lane-age age-stuck">
+          <span className="visually-hidden">, </span>
+          {stuck} stuck
+        </span>
+      ) : null}
     </>
   );
 }
