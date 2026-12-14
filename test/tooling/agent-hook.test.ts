@@ -107,6 +107,19 @@ const REFUSED: [string, string][] = [
   ['gh api -XPUT repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
   ['gh api --method=put repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
   ['gh api repos/o/r/pulls/12/merge -f merge_method=squash', 'scripts/merge-pr.sh'],
+  ['gh api -X GET -X PUT repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
+  ['gh api -iX PUT repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
+  ['gh api -X "$m" repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
+  ['gh api -X PUT "repos/o/r/pulls/12/merge?x=1"', 'scripts/merge-pr.sh'],
+  [
+    'gh api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+    'scripts/merge-pr.sh',
+  ],
+  [
+    'gh api graphql -f query=\'mutation{enablePullRequestAutoMerge(input:{pullRequestId:"x"}){clientMutationId}}\'',
+    'scripts/merge-pr.sh',
+  ],
+  ['gh -R o/r issue comment 4 --body "@coderabbitai approve"', 'resolves its own threads'],
   ['gh pr comment 4 --body "@CodeRabbitAI Resolve"', 'resolves its own threads'],
 ];
 
@@ -135,6 +148,10 @@ const ALLOWED = [
   'gh api repos/o/r/pulls/12/merge',
   'gh api --method GET repos/o/r/pulls/12/merge',
   'gh api -X get repos/o/r/pulls/12/merge -f x=1',
+  'gh api -X GET repos/o/r/pulls/12/merge -X get',
+  'gh search code resolveReviewThread --repo o/r',
+  'gh search prs "@coderabbitai resolve"',
+  'gh api graphql -f query=\'mutation { disablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }\'',
   'gh api repos/o/r/pulls/12 --jq .mergeable',
   'gh pr comment 4 --body "unresolveReviewThread reopens a thread"',
   'git commit -m "docs: merge through scripts/merge-pr.sh; gh pr merge is refused"',

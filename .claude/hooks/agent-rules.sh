@@ -45,7 +45,7 @@ while IFS= read -r -N 65536 block 2> /dev/null; do input+=$block; done
 input+=$block
 [[ -n $input ]] || IFS= read -r -d '' input
 case $input in
-    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth* | *merge* | *[Rr][Ee][Ss][Oo][Ll][Vv][Ee]* | *[Cc][Oo][Dd][Ee][Rr][Aa][Bb][Bb][Ii][Tt]*) ;;
+    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth* | *[Mm][Ee][Rr][Gg][Ee]* | *[Rr][Ee][Ss][Oo][Ll][Vv][Ee]* | *[Cc][Oo][Dd][Ee][Rr][Aa][Bb][Bb][Ii][Tt]*) ;;
     *) exit 0 ;;
 esac
 
@@ -199,12 +199,18 @@ re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
 re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*'
 re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)'
 re_merge_off='(^|[[:space:]])--disable-auto([[:space:]]|$)'
-# The REST merge is a PUT on pulls/<n>/merge; a GET there only asks whether
-# it merged. gh api sends GET unless -X/--method names another method, or a
-# field or --input makes it a POST.
-re_api_merge='(^|[[:space:]])api[[:space:]].*pulls/[^[:space:]]+/merge([[:space:]"'"'"']|$)'
-re_api_method='(^|[[:space:]])(-X|--method)([[:space:]]+|=)?["'"'"']?([A-Za-z]+)'
+# The REST merge is a PUT on pulls/<n>/merge (a query string may follow); a
+# GET there only asks whether it merged. gh api sends GET unless a method
+# flag names another (the last one wins, -iX is -i -X), or a field or
+# --input makes it a POST. Every method flag must say GET: one gh can't be
+# read from here (-X "$m") counts as a merge. The GraphQL merges too.
+re_api_merge='(^|[[:space:]])api[[:space:]].*pulls/[^[:space:]]+/merge([?#/[:space:]"'"'"']|$)'
+re_api_method='(^|[[:space:]])(-i*X|--method)(=|[[:space:]]+)?["'"'"']?([^[:space:]"'"'"']*)'
 re_api_body='(^|[[:space:]])(-[fF]|--field|--raw-field|--input)'
+re_gql_merge='(^|[^a-z])(mergepullrequest|enablepullrequestautomerge)([^a-z]|$)'
+# The gh commands that write a comment or a mutation: a search or a read that
+# names resolveReviewThread resolves nothing.
+re_gh_writer='^[[:space:]]*'$re_gh_repo'(api|(pr|issue)[[:space:]]+'$re_gh_repo'(comment|review|create|edit))([[:space:]]|$)'
 # Read without regard to case: @CodeRabbitAI is the same app.
 re_resolve='(^|[^a-z])resolvereviewthread|@coderabbitai[[:space:]]+(resolve|approve)'
 
@@ -239,19 +245,24 @@ for part in $text; do
             fi
             merge=
             if [[ $args =~ $re_gh_merge && ! $args =~ $re_merge_off ]]; then merge=yes; fi
+            shopt -s nocasematch
             if [[ $args =~ $re_api_merge ]]; then
-                method=GET
-                if [[ $args =~ $re_api_method ]]; then method=${BASH_REMATCH[4]}
-                elif [[ $args =~ $re_api_body ]]; then method=POST; fi
-                shopt -s nocasematch
-                [[ $method == get ]] || merge=yes
-                shopt -u nocasematch
+                rest=$args
+                methods=
+                while [[ $rest =~ $re_api_method ]]; do
+                    methods=yes
+                    [[ ${BASH_REMATCH[4]} == get ]] || merge=yes
+                    rest=${rest#*"${BASH_REMATCH[0]}"}
+                done
+                if [[ -z $methods && $args =~ $re_api_body ]]; then merge=yes; fi
             fi
+            if [[ $args =~ $re_gql_merge ]]; then merge=yes; fi
+            shopt -u nocasematch
             if [[ -n $merge ]]; then
                 refuse 'merge through scripts/merge-pr.sh <n> (--admin for the owner'"'"'s own PR), only when your human says so: it checks CodeRabbit'"'"'s review and threads first (AGENTS.md, "Reviews").'
             fi
             shopt -s nocasematch
-            if [[ $args =~ $re_resolve ]]; then
+            if [[ $args =~ $re_gh_writer && $args =~ $re_resolve ]]; then
                 refuse 'CodeRabbit resolves its own threads once convinced, and never approves: answer the finding in its thread (scripts/review-threads.sh <n> --reply <id> .scratch/reply.md), or ask your human (AGENTS.md, "Reviews").'
             fi
             shopt -u nocasematch
