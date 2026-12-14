@@ -432,12 +432,11 @@ code {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.row-age.age-slow,
-.next-detail .age-slow {
+/* An age, wherever it's said (a row, the next action, a panel's lead): amber when slow, red when stuck. */
+.age-slow {
   color: var(--amber);
 }
-.row-age.age-stuck,
-.next-detail .age-stuck {
+.age-stuck {
   color: var(--danger);
 }
 /* Whose it is: an initial, white on a dark colour of their own (5.3:1 at the worst hue), and the login. */
