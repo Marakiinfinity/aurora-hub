@@ -422,10 +422,12 @@ a:hover {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.row-age.age-slow {
+.row-age.age-slow,
+.next-detail .age-slow {
   color: var(--amber);
 }
-.row-age.age-stuck {
+.row-age.age-stuck,
+.next-detail .age-stuck {
   color: var(--danger);
 }
 /* Whose it is: an initial, white on a dark colour of their own (5.3:1 at the worst hue), and the login. */
