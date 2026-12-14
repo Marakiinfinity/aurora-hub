@@ -802,9 +802,10 @@ export function Reporter() {
       <h3>Agent task reporter</h3>
       <p className="hint">
         Shows your agents' tasks in <b>Work in progress</b>: every Aurora worktree on your PC (the ones{' '}
-        <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed. It sends names, times
-        and counts (the desktop app also the agent rule files main changed since a task, by name): no other path, no
-        code.
+        <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed, and your Claude
+        sessions. It sends names, times and counts, the agent rule files main changed since a task, and the files a task
+        changes that main has (to tell you when someone else changes them too): never code. The desktop app also
+        notifies you on the PC, and lets you answer Claude and start tasks from the Hub.
       </p>
       <p className="hint">
         <b>1.</b> Make a token for it (a <b>report</b> one: it can only send your tasks):

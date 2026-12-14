@@ -43,6 +43,7 @@ import {
 } from '../widgets/showcase-usage.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import {
+  ATTEMPTS_MAX,
   cleanDraft,
   DRAFT_MODEL,
   type DraftCandidate,
@@ -424,8 +425,10 @@ export class ShowcaseDrafter {
     return candidates
       .filter((p) => {
         if (!draftable(p, told, marks)) return false;
+        // Any draft of its words now, drafted or failed (a batch's paid answer that was no draft,
+        // or the timer's): not sent again, paid again, until its words change.
         const d = drafts.get(p.number);
-        return d?.state !== 'drafted' || d.inputHash !== draftHash(p, model);
+        return d?.inputHash !== draftHash(p, model);
       })
       .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
   }
@@ -620,7 +623,11 @@ export class ShowcaseDrafter {
   /**
    * A backfill's drafts kept, with its tokens and its end, all at once:
    * of words the PRs still have, of entries still auto, never over a draft
-   * written since. The number kept.
+   * written since. An answer the API billed that is no draft (declined,
+   * cut short, unreadable) is kept as failed, out of the timer's retries,
+   * so the next backfill doesn't pay for it again; one it didn't bill
+   * (errored, expired, canceled) leaves nothing, to be sent again. The
+   * number kept.
    */
   private async keepBackfill(
     row: { id: number },
@@ -637,24 +644,39 @@ export class ShowcaseDrafter {
     return db.transaction(async (tx) => {
       let kept = 0;
       for (const { number, prefix, answer } of results) {
-        if ('error' in answer) continue;
+        if ('error' in answer && !answer.usage) continue;
         const p = byNumber.get(number);
         // Its words changed, or it was written, folded or hidden since: this draft is of nothing shown.
         if (!p || !draftable(p, told, marks)) continue;
         const hash = draftHash(p, model);
         if (hash.slice(0, 16) !== prefix) continue;
-        const set = {
-          state: 'drafted' as const,
-          title: answer.title,
-          blurb: answer.blurb,
-          model,
-          error: null,
-          attempts: 0,
-          hint: null,
-          by: null,
-          inputHash: hash,
-          at: now.toISOString(),
-        };
+        const set =
+          'error' in answer
+            ? {
+                state: 'failed' as const,
+                title: '',
+                blurb: '',
+                model,
+                error: answer.error,
+                // Not tried again by the timer either, at full price: an editor's Redraft is the way.
+                attempts: ATTEMPTS_MAX,
+                hint: null,
+                by: null,
+                inputHash: hash,
+                at: now.toISOString(),
+              }
+            : {
+                state: 'drafted' as const,
+                title: answer.title,
+                blurb: answer.blurb,
+                model,
+                error: null,
+                attempts: 0,
+                hint: null,
+                by: null,
+                inputHash: hash,
+                at: now.toISOString(),
+              };
         const rows = await tx
           .insert(showcaseDrafts)
           .values({ prNumber: number, ...set })
@@ -668,7 +690,7 @@ export class ShowcaseDrafter {
             ),
           })
           .returning({ n: showcaseDrafts.prNumber });
-        kept += rows.length;
+        if (set.state === 'drafted') kept += rows.length;
       }
       if (calls) await recordUsage(tx, 'backfill', model, usage, now, calls);
       await tx
@@ -783,10 +805,12 @@ export class ShowcaseDrafter {
   private async waiting(now: Date, model: string, kept: boolean): Promise<DraftCandidate[]> {
     const { db } = this.o;
     const { candidates, told, marks, drafts } = await this.load({ kept });
-    // A draft of words the PR no longer has is never offered: gone until drafted again.
+    // A draft of words the PR no longer has is never offered: gone until drafted again. A failed one
+    // goes too, so an older release's PR leaves the kept round and waits for the next batch, as a
+    // dropped draft does, rather than being retried at full price every hour.
     const stale = candidates.flatMap((p) => {
       const d = drafts.get(p.number);
-      return d?.state === 'drafted' && d.inputHash !== draftHash(p, model) ? [{ n: p.number, hash: d.inputHash }] : [];
+      return d && d.inputHash !== draftHash(p, model) ? [{ n: p.number, hash: d.inputHash }] : [];
     });
     // Only the row as read: a redraft saved meanwhile is of the PR's words now.
     if (stale.length)

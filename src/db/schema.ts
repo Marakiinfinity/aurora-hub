@@ -547,9 +547,9 @@ export interface AgentSession {
   pr?: number | null;
   /** While waiting: a tool use to approve, a question, or a reply (its turn ended); null when the reporter can't tell. */
   waitingFor?: WaitingFor | null;
-  /** Its latest calls to the Hub's MCP tools (the desktop app's hook): the tool, and the issue or PR it named. */
+  /** Its latest calls to the Hub's MCP tools (the reporter's hook): the tool, and the issue or PR it named. */
   hub?: HubCall[];
-  /** The status line its agent last set with the Hub's `set_status` tool (the desktop app's hook). */
+  /** The status line its agent last set with the Hub's `set_status` tool (the reporter's hook). */
   status?: AgentStatus | null;
   /**
    * Its Remote Control session id (`session_…`) while connected (the desktop
@@ -589,7 +589,7 @@ export const agentReporters = pgTable(
     version: text('version'),
     /** Claude Code sessions in the main checkout (not in a task's worktree). */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
-    /** Claude Code's hook on that PC (the desktop app's report; null: not told). */
+    /** Claude Code's hook on that PC (null: not told, as by a script before version 10). */
     hook: text('hook', { enum: ['on', 'partial', 'off'] }),
     /** The agent rule files main changed since the main checkout left it (null: not told). */
     rulesBehind: jsonb('rules_behind').$type<string[]>(),

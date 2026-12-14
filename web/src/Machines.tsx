@@ -2,7 +2,7 @@
 // contributors: docs/reporter.md), each with its reporter and version, when
 // it last reported, and its tasks and Claude sessions, waiting ones first;
 // work at risk (commits on no remote, files left uncommitted) and what the
-// desktop app tells of its setup (Claude's hook, agent rules behind main).
+// reporter tells of its setup (Claude's hook, agent rules behind main).
 // Drawn from the Work in progress model (src/widgets/work.ts: you, as the
 // card has you) and the Hub status' reporters (their versions); no rule of
 // its own. With no reporter, how to set one up: nothing else needs one.
@@ -10,7 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
-import { reporterKind } from './format';
+import { linkHint, reporterKind, setupNotes } from './format';
 import { Reporter } from './Settings';
 import { OpenSession, useSessionLinks } from './sessionLinks';
 import { Since } from './time';
@@ -77,13 +77,13 @@ export function MachinesPage({ login }: { login?: string }) {
   const machines = me?.machines ?? [];
   const version = (machine: string) =>
     status?.reporters.find((r) => same(r.login) && r.machine === machine)?.version ?? null;
-  // Sessions on a desktop app's PC that reports, none of them with a link (once the links are read):
-  // how to get them, an update first for an app too old to send them.
+  // Sessions on a PC that reports, from the desktop app or the script, none of them with a link (once
+  // the links are read): how to get them, an update first for a reporter too old to send them.
   const online = (m: WorkMachine) => Date.now() - Date.parse(m.reportedAt) <= data.offlineMs;
-  const apps = machines.filter((m) => online(m) && version(m.machine)?.startsWith('app-'));
-  const appSessions = apps.flatMap((m) => sessionKeys.filter((k) => k.startsWith(`${m.machine}/`)));
-  const noLink = links.ready && appSessions.length > 0 && !sessionKeys.some((k) => links.link(...splitKey(k)));
-  const tooOld = apps.some((m) => !sendsLinks(version(m.machine)));
+  const reporting = machines.filter((m) => online(m) && version(m.machine));
+  const reportingSessions = reporting.flatMap((m) => sessionKeys.filter((k) => k.startsWith(`${m.machine}/`)));
+  const noLink = links.ready && reportingSessions.length > 0 && !sessionKeys.some((k) => links.link(...splitKey(k)));
+  const hint = linkHint(reporting.map((m) => version(m.machine)));
   return (
     <main className="page machines">
       <p className="page-lead">
@@ -104,10 +104,9 @@ export function MachinesPage({ login }: { login?: string }) {
         <>
           {noLink ? (
             <p className="muted machine-hint">
-              {tooOld ? `Update the desktop app to ${LINKS_FROM} or later, then turn` : 'Turn'} on{' '}
-              <b>Enable Remote Control for all sessions</b> in Claude Code (<code>/config</code>, v2.1.199 or later):
-              your sessions then open at claude.ai with <b>Open session</b>, here and on Today, and a waiting one from
-              the tray.
+              {hint.update ? `${hint.update}, then turn` : 'Turn'} on <b>Enable Remote Control for all sessions</b> in
+              Claude Code (<code>/config</code>, v2.1.199 or later): your sessions then open at claude.ai with{' '}
+              <b>Open session</b>, here and on Today{hint.tray ? ', and a waiting one from the tray' : ''}.
             </p>
           ) : null}
           {machines.map((m) => (
@@ -181,7 +180,7 @@ function Machine({
           </span>
         ) : null}
       </header>
-      <Setup m={m} />
+      <Setup m={m} version={version} />
       {tasks.length || main.length ? (
         <ul className="rows">
           {ordered.map((t) => (
@@ -212,17 +211,9 @@ function Machine({
   );
 }
 
-/** What the desktop app tells of the PC's setup, when something needs doing; nothing from the script. */
-function Setup({ m }: { m: WorkMachine }) {
-  const notes: string[] = [];
-  if (m.hook === 'off')
-    notes.push("Claude's hook is off: its sessions don't show here. Turn it on in the desktop app's settings.");
-  if (m.hook === 'partial')
-    notes.push("Claude's hook is only partly set (an older version's): restart the desktop app to set it again.");
-  if (m.rulesBehind?.length)
-    notes.push(
-      `The main checkout's agent rules are behind main (${m.rulesBehind.join(', ')}): agents started there follow the old ones until it is up to date with main.`,
-    );
+/** What the PC's reporter tells of its setup, when something needs doing (the script before version 10 tells nothing). */
+function Setup({ m, version }: { m: WorkMachine; version: string | null }) {
+  const notes = setupNotes(m, version);
   if (!notes.length) return null;
   return (
     <ul className="machine-setup">
@@ -318,15 +309,6 @@ function collisionText(c: Collision): string {
   const files = c.pathCount ? `changes ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too` : null;
   const what = [on, files].filter(Boolean).join(', and ') || 'is on the same work';
   return `${c.with}${where.length ? ` (${[...new Set(where)].join(', ')})` : ''} ${what}`;
-}
-
-/** The desktop app's first version to send a session's Remote Control id. */
-const LINKS_FROM = '0.3.0';
-/** Whether a desktop app's version (`app-0.3.0`) sends them. */
-function sendsLinks(v: string | null): boolean {
-  const [a = 0, b = 0, c = 0] = (v?.replace(/^app-/, '') ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
-  const [x = 0, y = 0, z = 0] = LINKS_FROM.split('.').map(Number);
-  return a !== x ? a > x : b !== y ? b > y : c >= z;
 }
 
 const splitKey = (k: string): [string, string] => {

@@ -1383,16 +1383,18 @@ minutes, its sessions then shown as last known, none waiting), how many
 Claude sessions wait for you, then its tasks, waiting
 ones first (what each waits on: an answer to Claude, its PR's state, a
 review, or no PR yet, with its branch, commits ahead and files changed) and
-the sessions in the main checkout. From the desktop app, also: a task's
+the sessions in the main checkout. From the desktop app (or the script from
+version 10), also: a task's
 [work at risk](reporter.md#work-at-risk) first on its line (commits on no
 remote, files left uncommitted), its agent rules behind main, and under the
-PC's name its Claude hook when off or partial and its main checkout's rules
+PC's name its Claude hook when off or partial (what to do in its reporter's
+words: the app's settings, or the script's `-InstallHook`) and its main checkout's rules
 behind main, and its latest calls to the Hub's MCP tools, newest first (_on
 the Hub: drafted on #904, read #904_). Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
 A session connected to Remote Control has **Open session** on its line (a
 task's: the session the line speaks of, the one waiting, else working, else
-the latest), not on a PC offline; when none of yours on a desktop app's PC
+the latest), not on a PC offline; when none of yours on a PC that reports
 has one, a line says how to connect them ([Open this
 session](reporter.md#open-this-session)). What a session waits on, from a
 PC where you ticked it in the desktop app, shows under its line, to allow,
