@@ -199,7 +199,8 @@ under a decision's row there, and `outside` the Contributors' view.
   leaves out ([Priorities](priorities.md)). No card draws
   it since Pulse: its counts are Pulse's You tile, and the Act now count of
   the sidebar, the tab and the app.
-- **`builds`**: `main`'s head and CI (failed checks named), the latest
+- **`builds`**: `main`'s head and CI (failed checks named; a red or running CI
+  with its rail, a green one a green dot and "CI green", no rail), the latest
   merge-queue runs, the PRs merged since the last nightly (what the next
   one will bring, of the latest 60 merges; with no nightly yet, those 60;
   the first ten shown, each opening its side panel; not narrowed by the
@@ -1312,7 +1313,7 @@ nothing to arrange, fold or hide.
 - **Releases**: the latest stable release, when, how many PRs it brought,
   and how many merged since, not released yet. To Releases.
 - **Pull requests**: how many in the pipeline, how many stuck and held, a
-  bar per lane. To Pull requests.
+  bar per lane, plain but for the lane of decisions in orange. To Pull requests.
 - **Merge queue**: how many PRs in it, as its card counts them (blocked
   ones in red), how long a passing batch usually takes, how many wait ready
   to merge, and the auto-merge requests apart. To Builds.
@@ -1326,7 +1327,8 @@ nothing to arrange, fold or hide.
   Pull requests.
 - **Crashes this week**: crashes reported in the last 7 days and their
   reports, the most reported, those waiting for the triage. To Crashes.
-- **Latest**: the five newest merges, new issues and releases. To Activity.
+- **Latest**: the five newest merges, new issues and releases, each with
+  its verb (Merged, Opened, Released) muted. To Activity.
 
 A tile whose model can't be read says so. A tile's link reads as what the
 tile says, numbers included. A tile the reader's access empties is left

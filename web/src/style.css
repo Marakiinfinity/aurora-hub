@@ -158,9 +158,14 @@ a:hover {
   color: var(--violet-light);
 }
 /* One focus ring for everything the keyboard reaches; a rule below may move its offset. */
-:where(a, button, summary, select, [tabindex]):focus-visible {
+:where(a, button, summary, select, [tabindex], input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--violet-light);
   outline-offset: 1px;
+}
+/* The browser's own grey reads under 4.5:1 on our surfaces: the muted ink, which passes in both themes. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 :where(button, .button, .icon-button, .chip, .nav-item, .row, .segmented label, .link-button, a) {
   transition:
@@ -1537,9 +1542,6 @@ fieldset.segmented {
 .card-head .fold:hover {
   color: var(--ink);
 }
-.card.folded .card-head {
-  opacity: 0.85;
-}
 .icon-button.active {
   background: var(--violet);
   color: var(--on-accent);
@@ -2701,7 +2703,6 @@ summary.fold:hover::before {
   align-self: center;
 }
 .tile-unit {
-  margin-left: calc(-1 * var(--sp-half));
   color: var(--muted);
   font-size: var(--fs-16);
   font-weight: 500;
@@ -2792,6 +2793,16 @@ summary.fold:hover::before {
 .fill-muted {
   background: var(--muted-dim);
 }
+/* Builds' main when its CI is green: the dot, then the words in ink. */
+.ci-green {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+/* A lane with no state of its own: plain, as a healthy row has no rail. */
+.fill-neutral {
+  background: var(--muted);
+}
 .stack-bar {
   display: flex;
   gap: var(--sp-half);
@@ -2843,16 +2854,7 @@ summary.fold:hover::before {
 .latest-kind {
   flex: none;
   width: 5em;
-  font-weight: 600;
-}
-.kind-merge {
-  color: var(--success);
-}
-.kind-release {
-  color: var(--teal);
-}
-.kind-issue {
-  color: var(--violet-light);
+  color: var(--muted);
 }
 
 /* My machines (web/src/Machines.tsx) */
@@ -2879,10 +2881,11 @@ summary.fold:hover::before {
   width: var(--sp-2);
   height: var(--sp-2);
   border-radius: 50%;
-  background: var(--teal);
+  /* A status dot: green is for these (docs/design.md); offline is said in words and dims it. */
+  background: var(--success);
 }
 .machine.offline .machine-dot {
-  background: var(--amber);
+  background: var(--muted-dim);
 }
 .machine-setup {
   margin: 0 0 var(--sp-2);
@@ -3105,20 +3108,7 @@ summary.fold:hover::before {
   font-size: var(--fs-12);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-.showcase-kind-title.kind-new {
-  color: var(--hl-green);
-}
-.showcase-kind-title.kind-breaking {
-  color: var(--warn);
-}
-.showcase-kind-title.kind-fixed {
-  color: var(--teal);
-}
-.showcase-kind-title.kind-performance {
-  color: var(--amber);
-}
-.showcase-kind-title.kind-other {
+  /* A part name, muted: no colour per section (colour means state, docs/design.md). */
   color: var(--muted);
 }
 /* An auto entry: made from its PR, not written yet. */
@@ -3207,20 +3197,13 @@ button.showcase-hl-note {
   gap: var(--sp-2);
   margin: var(--sp-2) 0 0;
 }
-.showcase-hl-edit input {
+.showcase-hl-edit .field {
   flex: 1;
   min-width: 220px;
-  height: 28px;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--surface-2);
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  color: var(--ink);
-  font: inherit;
 }
-.showcase-hl-edit input:focus {
-  border-color: var(--hl-green);
-  outline: 0;
+/* An entry is surface-0, as a field is: a field in it a step up, so it has an edge. */
+.showcase-entry .field {
+  background: var(--surface-1);
 }
 .showcase-hl-icon {
   flex: none;
@@ -4039,7 +4022,7 @@ a.person-link:hover {
   flex: 1;
 }
 .machine-line.offline .machine-dot {
-  background: var(--amber);
+  background: var(--muted-dim);
 }
 
 /* What changed since your last visit (web/src/changes.tsx) */
@@ -5388,7 +5371,9 @@ label.group-row {
   font-size: var(--fs-16);
 }
 .idea-score .icon-button.active {
-  color: var(--violet-light);
+  /* Your vote is the current choice: the violet wash, the arrow in ink, seen even once voting ends. */
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
+  color: var(--ink);
 }
 .idea-main {
   display: flex;
@@ -7119,6 +7104,34 @@ button.hp-opt:hover {
   :root .icon-button {
     min-width: 44px;
     justify-content: center;
+  }
+  :root .button {
+    min-width: 44px;
+    justify-content: center;
+  }
+  /* Releases', Showcase's and Ideas' small controls (checkpoint 5): a thumb's height, their look unchanged. */
+  .release-toggle,
+  .showcase-todo-item {
+    min-height: 44px;
+  }
+  .showcase-todo-item {
+    align-items: center;
+  }
+  .idea-actions .link-button,
+  .showcase-entry-prs a {
+    position: relative;
+  }
+  /* Taller only: side by side, they keep their own width. */
+  .idea-actions .link-button::after,
+  .showcase-entry-prs a::after {
+    content: "";
+    position: absolute;
+    inset: -12px -4px;
+  }
+  /* A checkbox takes no padding: drawn bigger, at the size WCAG asks at least. */
+  .showcase-entry-head input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
   }
 }
 

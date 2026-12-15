@@ -107,6 +107,13 @@ pressed chip is solid violet. A board Priority is a muted tag, Urgent in
 red, wherever it shows. Something working (an agent, a session) is said in
 ink: teal stays QA's and builds'. An undoable change says so with **Undo**
 for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first.
+Where a row's state is a fact rather than something to act on (merged, an
+idea's stage, where a Showcase entry came from, a section's name), it is a
+muted tag or a muted part name, with no colour of its own. One primary
+button at a time: an open form's submit; the button that opens a form is
+plain. An inline form takes focus into its first field and gives it back
+to what opened it once it closes (`web/src/useFormFocus.ts`); placeholders
+are in the muted ink.
 
 Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
 state colours) reads at 4.5:1 or more on the page and the cards, in both

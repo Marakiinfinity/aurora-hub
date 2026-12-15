@@ -312,7 +312,7 @@ The next release's heading is "Coming in the next release". With
 **Titles only**, each line is its title and its authors: `- **Cloud
 shadows** by @dana, @erin`.
 
-## Manually Highlighted
+## Manually highlighted
 
 A planner, a dev or a maintainer tells the community managers what to
 write about, by hand:
@@ -323,8 +323,8 @@ suggests for the release notes, it is the team's own pick (the owner's
 wish: manual picks over automated ones), for the community managers' posts.
 
 - It is worked into the card, in the issue and PR pages' highlight green:
-  the card's edge and a wash, a **★ Manually Highlighted** tag beside the
-  title (where a plan's violet Highlight would be), and the note under
+  the card's edge and a wash, a **★ Manually highlighted** tag beside the
+  title (where a plan's Highlight would be), and the note under
   the description, with who set it and when. The star turns green.
 - It is for every community manager, so nobody to pick; it comes first in
   their To do, and in their sidebar's count.

@@ -190,7 +190,8 @@ function Merged({ p }: { p: ReleasePr }) {
     ? { href: p.url, target: '_blank', rel: 'noreferrer' }
     : { href: prPath(p.number), onClick: open };
   return (
-    <li className="pr status-success">
+    // Merged is every row's state here: no rail, as a healthy row has none (docs/design.md).
+    <li className="pr">
       <div className="pr-head">
         <a className="pr-number" {...link}>
           #{p.number}

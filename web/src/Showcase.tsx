@@ -13,7 +13,7 @@
 // highlights and an order everyone sees once accepted, and the entries that
 // are one feature, each folded from here as by hand. A planner, a dev or a
 // maintainer highlights an entry of the next release or a roadmap item for
-// the community managers by hand ("Manually Highlighted", in the issue and
+// the community managers by hand ("Manually highlighted", in the issue and
 // PR pages' green): first in their To do, until its release is out. Titles
 // only, a reader's choice kept in this browser, leaves the blurbs out, on
 // the page and in the copy, as the Viewer's release notes on GitHub read.
@@ -77,6 +77,7 @@ import { follow, prPath } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { BuildsModel, ReleasePr } from './types';
+import { useFormFocus } from './useFormFocus';
 import { useWidget } from './widgets';
 
 /** The releases read first: the sidebar's To do count reads as many (src/http/pages.ts `SHOWCASE_FIRST`). */
@@ -574,9 +575,10 @@ function Group({
                       : `Accept all ${plural(toAccept.length, 'draft', 'drafts')}`}
                   </button>
                 ) : null}
+                {/* One primary at a time: an open form's submit. Opening one is a plain button. */}
                 <button
                   type="button"
-                  className="button primary"
+                  className="button"
                   disabled={pickedEntries.length < 2 || !!draft}
                   onClick={() => setDraft(foldOf(pickedEntries))}
                 >
@@ -766,19 +768,20 @@ function Entries({
                       </span>
                       <b className="showcase-entry-title">{title}</b>
                       {e.roadmap !== null ? (
+                        // Where an entry came from is a fact: muted tags, colour kept for state (docs/design.md).
                         <span
-                          className="tag tone-teal"
+                          className="tag tone-muted"
                           title={`On the roadmap as #${e.roadmap} until it shipped: its words`}
                         >
                           <IconMapRoute size={12} aria-hidden /> From the roadmap
                         </span>
                       ) : e.works !== null ? (
-                        <span className="tag tone-teal" title="In the works until it merged: its words">
+                        <span className="tag tone-muted" title="In the works until it merged: its words">
                           <IconHammer size={12} aria-hidden /> From In the works
                         </span>
                       ) : e.draft ? (
                         <span
-                          className="tag tone-teal"
+                          className="tag tone-muted"
                           title="Drafted from its PR: readers see its own words until you accept it"
                         >
                           Drafted
@@ -789,13 +792,13 @@ function Entries({
                         </span>
                       ) : null}
                       {e.highlight ? (
-                        <span className="tag tone-violet" title="One of this release's highlights">
+                        <span className="tag tone-muted" title="One of this release's highlights">
                           <IconStarFilled size={12} aria-hidden /> Highlight
                         </span>
                       ) : null}
                       <IdeaTag idea={e.idea} />
                       {e.held ? (
-                        <span className="tag tone-warn" title="Readers see it once its release is out">
+                        <span className="tag tone-muted" title="Readers see it once its release is out">
                           <IconLock size={12} aria-hidden /> Held until released
                         </span>
                       ) : null}
@@ -884,7 +887,7 @@ function Entries({
 }
 
 /** What a manual highlight reads as: picked by hand, unlike a plan's Highlight, which Claude suggests. */
-const MANUAL = 'Manually Highlighted';
+const MANUAL = 'Manually highlighted';
 
 /** Who set a highlight, as the page says it: you, or their name. */
 function useSetBy() {
@@ -925,7 +928,7 @@ interface CommunityState {
 
 /**
  * A highlight for the community managers, a planner's, a dev's or a
- * maintainer's (docs/showcase.md, "Manually Highlighted"), worked into its card rather than a box of its
+ * maintainer's (docs/showcase.md, "Manually highlighted"), worked into its card rather than a box of its
  * own: the card's edge and a wash in the issue and PR pages' green, the star
  * among the card's buttons (filled: remove it), a green tag beside the title
  * where a plan's violet Highlight would be, and its note under the
@@ -1077,11 +1080,12 @@ function CommunityEditor({
   onSave: (note: string) => void;
 }) {
   const [text, setText] = useState(note);
-  const box = useRef<HTMLInputElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  const self = useRef<HTMLFormElement>(null);
+  useFormFocus(self);
   const canSave = !busy && text.length <= MAX_HIGHLIGHT_NOTE;
   return (
     <form
+      ref={self}
       className="showcase-hl-edit"
       aria-label="Highlight manually"
       onSubmit={(ev) => {
@@ -1091,7 +1095,7 @@ function CommunityEditor({
     >
       <IconStarFilled size={14} className="showcase-hl-icon" aria-hidden />
       <input
-        ref={box}
+        className="field"
         aria-label="Note"
         placeholder="For the community managers: what to write about (optional)"
         maxLength={MAX_HIGHLIGHT_NOTE}
@@ -1373,11 +1377,21 @@ function HintForm({
   const [hint, setHint] = useState('');
   const [drafting, setDrafting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const self = useRef<HTMLFormElement>(null);
+  useFormFocus(self);
   return (
     <form
+      ref={self}
       id={id}
       className="showcase-hint"
       aria-label="Redraft with a hint"
+      // Escape closes it, as it does the highlight's line.
+      onKeyDown={(ev) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          onCancel();
+        }
+      }}
       onSubmit={async (ev) => {
         ev.preventDefault();
         setDrafting(true);
@@ -1428,9 +1442,12 @@ function EntryForm({
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
+  const self = useRef<HTMLFormElement>(null);
+  useFormFocus(self);
   const name = draft.at === null ? 'Fold into one entry' : draft.id === null ? 'Write the entry' : 'Edit the entry';
   return (
     <form
+      ref={self}
       className="card idea-form showcase-form"
       aria-label={name}
       onSubmit={(e) => {
@@ -1512,7 +1529,7 @@ const DROPPED_TITLE = 'readers no longer see it. Take it off, or keep it while y
 
 const STATUS_TAG: Record<RoadmapItem['status'], Tag> = {
   planned: null,
-  'in-progress': { label: 'In progress', tone: 'tone-success', title: 'Its issue is in progress on the board' },
+  'in-progress': { label: 'In progress', tone: 'tone-muted', title: 'Its issue is in progress on the board' },
   shared: {
     label: 'Shipped with another item',
     tone: 'tone-warn',
@@ -1585,7 +1602,7 @@ function IdeaTag({ idea }: { idea: ShowcaseEntry['idea'] }) {
   const to = `/ideas#idea-${idea.id}`;
   return (
     <a
-      className="tag tone-violet showcase-idea"
+      className="tag tone-muted showcase-idea"
       href={to}
       onClick={follow(to)}
       title={`From the Feature idea “${idea.title}”, voted ${idea.score > 0 ? '+' : ''}${idea.score}`}
@@ -1673,7 +1690,8 @@ function Picked({
             <span className="muted">{say.hint}</span>
             <button
               type="button"
-              className="button primary"
+              className="button"
+              id={`add-${say.anchor}`}
               onClick={() => setDraft({ issue: '', isNew: true, kind: 'new', title: '', blurb: '' })}
             >
               <IconPlus size={14} aria-hidden /> {say.add}
@@ -1795,6 +1813,9 @@ function RoadmapForm({
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
+  const self = useRef<HTMLFormElement>(null);
+  // Opened by Add, which the form replaces: back to Add, drawn again.
+  useFormFocus(self, `add-${PICKED[what].anchor}`);
   // The number typed now, for a title read after another was typed.
   const typed = useRef(d.issue);
   typed.current = d.issue;
@@ -1818,6 +1839,7 @@ function RoadmapForm({
   const valid = /^[1-9]\d{0,8}$/.test(d.issue) && !!d.title.trim();
   return (
     <form
+      ref={self}
       className="card idea-form showcase-form"
       aria-label={d.isNew ? say.form.add : say.form.edit}
       onSubmit={(e) => {

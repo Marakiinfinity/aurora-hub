@@ -33,14 +33,9 @@ import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
 import { useWidget } from './widgets';
 
-/** How a lane's bar is coloured: colour means state (docs/design.md). */
+/** How a lane's bar is coloured: colour means state (docs/design.md), so only the lane of decisions has one. */
 const LANE_TONE: Record<string, string> = {
-  waiting: 'danger',
-  review: 'violet',
   decision: 'warn',
-  ready: 'success',
-  queue: 'teal',
-  held: 'muted',
 };
 
 export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: { path: string; label: string } }) {
@@ -104,15 +99,17 @@ export function Tile({
   );
 }
 
-/** "4 PRs", "12 h": the number at full size, its unit beside it a step down. */
+/** "4 PRs", "12 h": the number at full size, its unit beside it a step down, a space between them read out too. */
 function Measure({ children }: { children: ReactNode }) {
-  const m = typeof children === 'string' ? /^([+−-]?[<>]?\s?[\d.,]+)\s(.+)$/.exec(children) : null;
+  // `{n} open` arrives as parts: read as one string, every count gets the same unit.
+  const parts = Array.isArray(children) ? children : [children];
+  const text = parts.every((c) => typeof c === 'string' || typeof c === 'number') ? parts.join('') : null;
+  const m = text ? /^([+−-]?[<>]?\s?[\d.,]+)\s(.+)$/.exec(text) : null;
   if (!m) return <>{children}</>;
   return (
-    <>
-      {m[1]}
-      <span className="tile-unit">{m[2]}</span>
-    </>
+    <span>
+      {m[1]} <span className="tile-unit">{m[2]}</span>
+    </span>
   );
 }
 
@@ -276,7 +273,7 @@ function PullsTile() {
                   <span>{l.label}</span>
                   <span className="tile-bar">
                     <span
-                      className={`tile-bar-fill fill-${LANE_TONE[l.id] ?? 'muted'}`}
+                      className={`tile-bar-fill fill-${LANE_TONE[l.id] ?? 'neutral'}`}
                       style={{ width: `${(n / most) * 100}%` }}
                     />
                   </span>
@@ -469,7 +466,7 @@ function LatestTile() {
         <span className="latest">
           {items.slice(0, 5).map((e) => (
             <span key={`${e.kind}-${'number' in e ? e.number : e.tag}`} className="latest-item">
-              <span className={`latest-kind kind-${e.kind}`}>{KIND[e.kind]}</span>
+              <span className="latest-kind">{KIND[e.kind]}</span>
               <span className="tile-clip">
                 {e.kind === 'release' ? e.title : `#${e.number} ${e.title}${e.author ? ` · ${e.author}` : ''}`}
               </span>

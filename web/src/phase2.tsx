@@ -38,7 +38,8 @@ function Release({ label, r }: { label: string; r: ReleaseView | null }) {
           {r.tag}
         </a>{' '}
         <span className="muted">
-          <Ago at={r.publishedAt} /> · {r.assets.length} files · {r.downloads.toLocaleString()} downloads
+          <Ago at={r.publishedAt} /> · {r.assets.length} {r.assets.length === 1 ? 'file' : 'files'} ·{' '}
+          {r.downloads.toLocaleString()} {r.downloads === 1 ? 'download' : 'downloads'}
         </span>
       </span>
     </div>
@@ -122,7 +123,8 @@ export function Builds() {
         <>
           {data.main ? (
             <div
-              className={`pr status-${data.main.ci.state === 'Fail' ? 'danger' : data.main.ci.state === 'Ok' ? 'success' : 'amber'}`}
+              // A green main has no rail and its CI isn't written as a tag: a green dot and the words in ink.
+              className={`pr${data.main.ci.state === 'Fail' ? ' status-danger' : data.main.ci.state === 'Ok' ? '' : ' status-amber'}`}
             >
               <div className="pr-head">
                 <span className="pr-number">{data.main.branch}</span>
@@ -137,7 +139,13 @@ export function Builds() {
                 </a>
               </div>
               <div className="pr-meta">
-                <span className={`tag tone-${ciTone[data.main.ci.state]}`}>{data.main.ci.label}</span>
+                {data.main.ci.state === 'Ok' ? (
+                  <span className="ci-green">
+                    <span className="dot tone-success" aria-hidden /> CI green
+                  </span>
+                ) : (
+                  <span className={`tag tone-${ciTone[data.main.ci.state]}`}>{data.main.ci.label}</span>
+                )}
                 {data.main.ci.running ? <span className="muted">{data.main.ci.running} running</span> : null}
                 {data.main.ci.failed.length ? (
                   <span className="tone-danger">{data.main.ci.failed.join(', ')}</span>

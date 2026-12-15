@@ -309,7 +309,7 @@ test('a planner highlights an entry manually, first in the community managers’
   const form = entry.getByRole('form', { name: 'Highlight manually' });
   await form.getByLabel('Note').fill('Worth a post before the release');
   await form.getByLabel('Note').press('Enter');
-  await expect(entry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(entry.locator('.tag.tone-hl')).toHaveText('Manually highlighted');
   const note = entry.locator('.showcase-hl-line');
   await expect(note).toContainText('“Worth a post before the release”');
   await expect(note).toContainText('you ·');
@@ -327,7 +327,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await expect(line).toContainText(title);
   await expect(line).toContainText(/Manually highlighted by .+: “Worth a post before the release”/);
   const cmEntry = cmPage.locator('#showcase-next .showcase-entry', { hasText: title });
-  await expect(cmEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(cmEntry.locator('.tag.tone-hl')).toHaveText('Manually highlighted');
   const cmNote = cmEntry.locator('.showcase-hl-line');
   await expect(cmNote).toContainText('“Worth a post before the release”');
   // Nothing to change but whether it is written.
@@ -351,7 +351,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await devPage.goto('/auth/login');
   await devPage.goto('/showcase');
   const devEntry = devPage.locator('#showcase-next .showcase-entry', { hasText: title });
-  await expect(devEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(devEntry.locator('.tag.tone-hl')).toHaveText('Manually highlighted');
   await expect(devEntry.getByRole('button', { name: 'Remove the manual highlight' })).toBeVisible();
   // Written, it reads; only an editor marks it.
   await expect(devEntry.locator('.showcase-hl-written')).toContainText(/Written by .+ · /);
@@ -369,7 +369,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await qaPage.goto('/auth/login');
   await qaPage.goto('/showcase');
   await expect(qaPage.locator('#showcase-next .showcase-entry').first()).toBeVisible();
-  await expect(qaPage.getByText('Manually Highlighted')).toHaveCount(0);
+  await expect(qaPage.getByText('Manually highlighted')).toHaveCount(0);
   await expect(qaPage.getByRole('button', { name: 'Highlight manually', exact: true })).toHaveCount(0);
   await qa.close();
 

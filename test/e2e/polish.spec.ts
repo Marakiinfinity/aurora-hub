@@ -230,3 +230,19 @@ test('Settings lets the Hub comment as you on GitHub, and stops it', async ({ pa
   await back.getByRole('button', { name: 'Stop commenting as me' }).click();
   await expect(back.getByText('Not allowed.')).toBeVisible();
 });
+
+test('a closed box or inline form gives focus back to what opened it', async ({ page }) => {
+  await signIn(page);
+  // Search, closed with Escape: back to its button, not the page's top.
+  const search = page.locator('header.bar').getByRole('button', { name: /^Search/ });
+  await search.click();
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).toBeFocused();
+  // Ideas' Propose: into its title, then back to Propose once cancelled.
+  await page.goto('/ideas');
+  await page.getByRole('button', { name: 'Propose an idea' }).click();
+  await expect(page.locator('form.idea-form input').first()).toBeFocused();
+  await page.locator('form.idea-form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Propose an idea' })).toBeFocused();
+});

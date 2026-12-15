@@ -8,21 +8,22 @@
 
 import { IconArrowBigDown, IconArrowBigUp, IconBrandGithubFilled } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { IdeaStage, IdeasAnswer, IdeaView, Similar } from './types';
 
+// Where an idea stands is a fact, not a state to act on: every stage muted (colour means state, docs/design.md).
 const STAGES: Record<IdeaStage, { text: string; tone: string }> = {
   voting: { text: 'Voting', tone: 'tone-muted' },
-  approved: { text: 'Approved', tone: 'tone-violet' },
+  approved: { text: 'Approved', tone: 'tone-muted' },
   declined: { text: 'Declined', tone: 'tone-muted' },
-  'issue-open': { text: 'Issue open', tone: 'tone-teal' },
-  'in-pr': { text: 'In a PR', tone: 'tone-amber' },
-  merged: { text: 'Merged', tone: 'tone-success' },
-  done: { text: 'Done', tone: 'tone-success' },
+  'issue-open': { text: 'Issue open', tone: 'tone-muted' },
+  'in-pr': { text: 'In a PR', tone: 'tone-muted' },
+  merged: { text: 'Merged', tone: 'tone-muted' },
+  done: { text: 'Done', tone: 'tone-muted' },
   closed: { text: 'Closed', tone: 'tone-muted' },
 };
 
@@ -216,16 +217,26 @@ function Propose({ areas, onPropose }: { areas: string[]; onPropose: (d: Draft) 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
+  // The form replaces the button: focus into its first field, and back to the button once it closes.
+  const formRef = useRef<HTMLFormElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) formRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+    else if (wasOpen.current) button.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   if (!open)
     return (
       <div>
-        <button className="button primary" type="button" onClick={() => setOpen(true)}>
+        <button ref={button} className="button primary" type="button" onClick={() => setOpen(true)}>
           Propose an idea
         </button>
       </div>
     );
   return (
     <form
+      ref={formRef}
       className="card idea-form"
       onSubmit={async (e) => {
         e.preventDefault();
@@ -444,12 +455,7 @@ function IdeaProgress({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswe
           <a href={p.url} target="_blank" rel="noreferrer">
             #{p.number}
           </a>{' '}
-          {p.title}{' '}
-          <span
-            className={`tag ${p.state === 'merged' ? 'tone-success' : p.state === 'open' ? 'tone-amber' : 'tone-muted'}`}
-          >
-            {p.state}
-          </span>
+          {p.title} <span className="tag tone-muted">{p.state}</span>
         </li>
       ))}
     </ul>

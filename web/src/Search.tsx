@@ -151,10 +151,13 @@ export function Search({
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOpen(true);
   }, []);
-  const close = () => {
-    setOpen(false);
-    if (opener.current?.isConnected) opener.current.focus();
-  };
+  const close = () => setOpen(false);
+  // Once the box is gone: while the modal is open, the page under it is inert and takes no focus.
+  useEffect(() => {
+    if (open || !opener.current) return;
+    if (opener.current.isConnected) opener.current.focus();
+    opener.current = null;
+  }, [open]);
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
       const k = e.key.toLowerCase();
