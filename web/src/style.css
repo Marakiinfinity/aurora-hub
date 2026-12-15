@@ -5095,7 +5095,8 @@ label.group-row {
 }
 .team-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 132px 84px auto;
+  /* The last column says "Signed in 19 min ago" whole: its words, not only a time. */
+  grid-template-columns: auto minmax(0, 1fr) 132px 168px auto;
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
