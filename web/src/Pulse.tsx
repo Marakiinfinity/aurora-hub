@@ -5,6 +5,7 @@
 // card was; the PR tiles (PRs, the merge queue, contributors) follow whom the
 // sidebar offers Pull requests (web/src/nav.ts). It replaces the dashboard.
 
+import { IconCircleDot, IconGitMerge, IconTag } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { dueText } from './format';
@@ -31,7 +32,7 @@ import type {
 } from './types';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
-import { useWidget } from './widgets';
+import { Pending, useWidget } from './widgets';
 
 /** How a lane's bar is coloured: colour means state (docs/design.md), so only the lane of decisions has one. */
 const LANE_TONE: Record<string, string> = {
@@ -125,14 +126,17 @@ export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) 
       <Measure>{children}</Measure>
     </span>
   );
-/** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */
+/** An issue in Triage longer than this is slow: its age turns amber. */
+const TRIAGE_SLOW_MS = 24 * 3_600_000;
+/** "28 Nov": a day, in the reader's own words for it. */
+const day = (at: string | null) =>
+  at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'not dated';
+/** The board's columns, a shade each in column order (style.css .stack-0 to .stack-6): seven, the board's own count. */
 const STACK_COLOURS = 7;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** While a model loads, or when it can't be read: a tile never waits forever in silence. */
-function Waiting({ error }: { error: unknown }) {
-  return <span className="muted">{error ? 'Could not be read: reload the page' : 'Loading…'}</span>;
-}
+const Waiting = ({ error }: { error: unknown }) => <Pending error={error} compact />;
 
 /**
  * You: My queue's counts (decision 3: the `me` widget is this tile), to your
@@ -199,7 +203,7 @@ function BuildsTile() {
           <span>
             {data.nightly ? (
               <>
-                Nightly {data.nightly.tag} · <Ago at={data.nightly.publishedAt} />
+                Last nightly {day(data.nightly.publishedAt)} · <Since at={data.nightly.publishedAt} />
               </>
             ) : (
               'No nightly yet'
@@ -333,7 +337,8 @@ function BoardTile() {
           <span className="tile-line">
             <Big>{total} open</Big>
             {oldest ? (
-              <span className="tone-amber">
+              // Amber means slow: an issue in Triage for over a day; before that, a fact.
+              <span className={Date.now() - Date.parse(oldest) > TRIAGE_SLOW_MS ? 'tone-amber' : 'muted'}>
                 Triage oldest <Ago at={oldest} />
               </span>
             ) : null}
@@ -375,8 +380,9 @@ function MilestonesTile() {
             <b>{next.title}</b>
             {next.dueOn ? <span className={next.overdue ? 'tone-danger' : 'muted'}>{dueText(next.dueOn)}</span> : null}
           </span>
-          <span className="tile-bar">
-            <span className="tile-bar-fill fill-violet" style={{ width: `${next.percent}%` }} />
+          {/* How far it is, as Epics and milestones draws it: a quiet fill; red only when overdue. */}
+          <span className={`meter${next.overdue ? ' meter-overdue' : ''}`} aria-hidden>
+            <span style={{ width: `${next.percent}%` }} />
           </span>
           <span>
             {next.closedIssues} of {next.openIssues + next.closedIssues} done · {next.openIssues} open
@@ -451,6 +457,8 @@ function CrashesTile() {
 }
 
 const KIND = { merge: 'Merged', issue: 'Opened', release: 'Released' } as const;
+/** On a phone the verb is its icon, so the title gets the room; the word stays for a screen reader. */
+const KIND_ICON = { merge: IconGitMerge, issue: IconCircleDot, release: IconTag } as const;
 
 function LatestTile() {
   const { data, error } = useWidget<ActivityModel>('activity');
@@ -466,7 +474,13 @@ function LatestTile() {
         <span className="latest">
           {items.slice(0, 5).map((e) => (
             <span key={`${e.kind}-${'number' in e ? e.number : e.tag}`} className="latest-item">
-              <span className="latest-kind">{KIND[e.kind]}</span>
+              <span className="latest-kind">
+                {(() => {
+                  const Icon = KIND_ICON[e.kind];
+                  return <Icon size={14} className="latest-icon" aria-hidden />;
+                })()}
+                <span className="latest-verb">{KIND[e.kind]}</span>
+              </span>
               <span className="tile-clip">
                 {e.kind === 'release' ? e.title : `#${e.number} ${e.title}${e.author ? ` · ${e.author}` : ''}`}
               </span>

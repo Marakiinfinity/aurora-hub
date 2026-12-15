@@ -1,10 +1,9 @@
-import { IconActivity, IconClockFilled, IconFlag, IconHammer, IconMapPin, IconPointFilled } from '@tabler/icons-react';
+import { IconActivity, IconClock, IconFlag, IconHammer, IconMapPin, IconPointFilled } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { seesOf } from './nav';
-import { useOpenPr } from './PrPanel';
 import { closedOf, dueDate } from './progress';
-import { epicPath, milestonePath, prPath } from './route';
+import { epicPath, milestonePath } from './route';
 import { Ago, Since } from './time';
 import type {
   Access,
@@ -67,7 +66,7 @@ function Runners({ data }: { data: RunnersModel | null }) {
             const late = age(w.since) > VERY_LATE_MS ? 'danger' : age(w.since) > LATE_MS ? 'amber' : 'muted';
             return (
               <li key={w.labels.join(',')}>
-                <IconClockFilled size={14} className={`tone-${late}`} />
+                <IconClock size={14} className={`tone-${late}`} />
                 <a className="issue-title" href={w.url ?? '#'} target="_blank" rel="noreferrer">
                   {w.count} job{w.count === 1 ? '' : 's'} waiting for {w.labels.join(', ')}
                 </a>
@@ -112,7 +111,6 @@ function Runners({ data }: { data: RunnersModel | null }) {
 
 export function Builds() {
   const { data, error } = useWidget<BuildsModel>('builds');
-  const openPr = useOpenPr();
   const { data: me } = useQuery<{ access: Access | null }>({ queryKey: ['me'], enabled: false });
   const seesPrs = seesOf(me?.access).prs;
   return (
@@ -127,7 +125,7 @@ export function Builds() {
               className={`pr${data.main.ci.state === 'Fail' ? ' status-danger' : data.main.ci.state === 'Ok' ? '' : ' status-amber'}`}
             >
               <div className="pr-head">
-                <span className="pr-number">{data.main.branch}</span>
+                <span className="branch-name">{data.main.branch}</span>
                 <a
                   className="pr-title"
                   href={data.main.url}
@@ -184,19 +182,22 @@ export function Builds() {
             <>
               <h3>{data.nightly ? 'Merged since the nightly' : 'Merged lately'}</h3>
               {data.landed?.length ? (
-                <ul className="issues landed">
+                <ul className="rows landed">
                   {data.landed.slice(0, 10).map((m) => (
-                    <li key={m.number}>
-                      <a className="issue-title" href={prPath(m.number)} onClick={openPr(m.number)}>
-                        #{m.number} {m.title}
-                      </a>
-                      <span className="muted">{m.author ?? 'ghost'}</span>
-                      <span className="ago">
-                        <Ago at={m.at} />
-                      </span>
-                    </li>
+                    <WorkRow
+                      key={m.number}
+                      kind="pr"
+                      prState="merged"
+                      title={m.title}
+                      number={m.number}
+                      person={m.author ?? null}
+                      since={m.at}
+                      sinceTitle="Merged"
+                    />
                   ))}
-                  {data.landed.length > 10 ? <li className="muted">and {data.landed.length - 10} more</li> : null}
+                  {data.landed.length > 10 ? (
+                    <li className="muted more-rows">and {data.landed.length - 10} more</li>
+                  ) : null}
                 </ul>
               ) : (
                 <p className="empty">{data.nightly ? 'Nothing merged since.' : 'Nothing merged lately.'}</p>

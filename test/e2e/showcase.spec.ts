@@ -48,7 +48,7 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/showcase$/);
   const next = page.locator('#showcase-next');
-  const fixes = next.getByRole('region', { name: '🐛 Fixes' });
+  const fixes = next.getByRole('region', { name: 'Fixes' });
   const entry = (title: string) => fixes.locator('.showcase-entry', { hasText: title });
 
   // Both PRs merged since v0.9.0 have their auto entry, the fix type under Fixes.
@@ -72,6 +72,8 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await entry('Tabs keep their order').getByRole('checkbox').check();
   await next.getByRole('button', { name: 'Fold together' }).click();
   const fold = next.getByRole('form', { name: 'Fold into one entry' });
+  // It says what it folds, by their titles.
+  await expect(fold).toContainText('Fold 2 entries into one: Clouds cast their shadows again, Tabs keep their order');
   await expect(fold.getByLabel('Title')).toHaveValue('Clouds cast their shadows again');
   await expect(fold.locator('.chip')).toHaveText(['#61', '#60']);
   await fold.getByLabel('Title').fill('Sharper skies and steadier chat');
@@ -101,6 +103,9 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await v090.getByRole('button', { name: 'v0.9.0' }).click();
   await v090.locator('.showcase-entry', { hasText: 'Screen layout' }).getByRole('button', { name: 'Hide' }).click();
   await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
+  // Undone in a click for a few seconds, no question before.
+  await expect(v090.getByRole('status').filter({ hasText: 'now under Left out' })).toBeVisible();
+  await expect(v090.getByRole('button', { name: 'Undo' })).toBeVisible();
   await v090.locator('details.showcase-leftout summary').click();
   await v090.locator('details.showcase-leftout li', { hasText: '#59' }).getByRole('button', { name: 'Show' }).click();
   // By its PR: a redraft and an accept change its words.
@@ -195,7 +200,7 @@ test('a community manager puts an issue on the roadmap in their words, a dev rea
   await add.getByLabel('Title').fill('A clearer map tooltip');
   await add.getByLabel('Blurb').fill('The map says what it means.');
   await add.getByRole('button', { name: 'Save' }).click();
-  const item = roadmap.getByRole('region', { name: '🐛 Fixes' }).locator('.showcase-entry');
+  const item = roadmap.getByRole('region', { name: 'Fixes' }).locator('.showcase-entry');
   await expect(item).toContainText('A clearer map tooltip');
   await expect(item.getByRole('link', { name: '#930' })).toBeVisible();
 
@@ -210,9 +215,9 @@ test('a community manager puts an issue on the roadmap in their words, a dev rea
   await expect(devRoadmap.getByRole('button', { name: 'Add an issue' })).toHaveCount(0);
   await dev.close();
 
-  // Taken off.
-  page.once('dialog', (d) => void d.accept());
+  // Taken off, once asked in place.
   await item.getByRole('button', { name: 'Take it off' }).click();
+  await item.getByRole('alert').getByRole('button', { name: 'Take it off' }).click();
   await expect(roadmap.getByText('Nothing on it yet.')).toBeVisible();
 });
 
@@ -256,9 +261,9 @@ test('a community manager puts an open PR In the works in their words, a dev rea
   await expect(devPage.getByText('Spatial audio for voice chat').first()).toBeVisible();
   await dev.close();
 
-  // Taken out.
-  page.once('dialog', (d) => void d.accept());
+  // Taken out, once asked in place.
   await item.getByRole('button', { name: 'Take it off' }).click();
+  await item.getByRole('alert').getByRole('button', { name: 'Take it off' }).click();
   await expect(works.locator('.showcase-entry', { hasText: 'A tidier inventory' })).toHaveCount(0);
 });
 
@@ -397,8 +402,8 @@ test('a community manager accepts the drafts ticked, then all the release’s le
     next.locator('.showcase-entry', { has: page.getByRole('link', { name: `#${n}`, exact: true }) });
 
   // The entry the test before folded, deleted: #60 and #61 auto again, then drafted with a hint.
-  page.once('dialog', (d) => void d.accept());
   await byPr(61).getByRole('button', { name: 'Delete' }).click();
+  await byPr(61).getByRole('alert').getByRole('button', { name: 'Delete' }).click();
   await expect(next.locator('.showcase-entry.auto')).toHaveCount(2);
   for (const n of [60, 61]) {
     await byPr(n).getByRole('button', { name: 'Redraft with a hint' }).click();
@@ -408,7 +413,7 @@ test('a community manager accepts the drafts ticked, then all the release’s le
     await expect(byPr(n)).toContainText(`Redrafted: take ${n}.`);
   }
   const accept = next.locator('.showcase-fold-bar').getByRole('button', { name: /^Accept/ });
-  await expect(accept).toHaveText('Accept all 2 drafts');
+  await expect(accept).toHaveText('Accept all 2 drafts…');
   // An entry's form open: what is typed in it would be lost, so not while it is.
   await byPr(61).getByRole('button', { name: 'Edit' }).click();
   await expect(accept).toBeDisabled();
@@ -424,15 +429,14 @@ test('a community manager accepts the drafts ticked, then all the release’s le
   await expect(byPr(61)).toContainText('Drafted');
 
   // None ticked: all the release's left, once confirmed; turned down, nothing changes.
-  await expect(accept).toHaveText('Accept all 1 draft');
-  page.once('dialog', (d) => void d.dismiss());
+  await expect(accept).toHaveText('Accept all 1 draft…');
   await accept.click();
+  const asked = next.getByRole('alert');
+  await expect(asked).toContainText('Accept all 1 draft of this release? Readers see their words.');
+  await asked.getByRole('button', { name: 'Cancel' }).click();
   await expect(byPr(61)).toContainText('Drafted');
-  page.once('dialog', (d) => {
-    expect(d.message()).toBe('Accept all 1 draft of this release? Readers see their words.');
-    void d.accept();
-  });
   await accept.click();
+  await next.getByRole('alert').getByRole('button', { name: 'Accept all' }).click();
   await expect(byPr(61)).not.toContainText('Drafted');
   await expect(byPr(61)).toContainText('Redrafted: take 61.');
   await expect(next.locator('.showcase-entry.auto')).toHaveCount(0);

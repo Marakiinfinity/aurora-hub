@@ -93,7 +93,21 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
-export function Pending({ error }: { error: unknown }) {
+export function Pending({ error, compact = false }: { error: unknown; compact?: boolean }) {
+  // A tile's few words (Pulse): the same, on one short line.
+  if (compact) {
+    if (!error) return <span className="muted">Loading…</span>;
+    if (/^4\d\d$/.test(error instanceof Error ? error.message : ''))
+      return <span className="tone-danger">Not shown to you here.</span>;
+    return (
+      <span className="tone-danger pending-failed">
+        This didn't load.{' '}
+        <button type="button" className="link-button" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </span>
+    );
+  }
   if (!error) return loading;
   // A refusal (View as someone, a card outside the reader's access, someone who no longer signs in)
   // doesn't mend with a reload: any 4xx, as useWidget stops asking again on one.

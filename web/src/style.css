@@ -749,6 +749,9 @@ code {
   height: 100%;
   background: var(--muted);
 }
+.meter-overdue span {
+  background: var(--danger);
+}
 /* Settings dialog */
 .dialog {
   width: min(560px, calc(100vw - 24px));
@@ -2651,10 +2654,9 @@ summary.fold:hover::before {
   outline: 2px solid var(--violet-light);
   outline-offset: 2px;
 }
-@media (min-width: 1000px) {
-  .tile.wide {
-    grid-column: span 2;
-  }
+/* Latest takes its whole row: no empty cell beside it, whatever the columns. */
+.tile.wide {
+  grid-column: 1 / -1;
 }
 .tile-head {
   display: flex;
@@ -2756,7 +2758,8 @@ summary.fold:hover::before {
 }
 .lane-bar {
   display: grid;
-  grid-template-columns: minmax(0, 9em) 1fr 2em;
+  /* "Waiting on the author" on one line. */
+  grid-template-columns: minmax(0, 11em) 1fr 2em;
   align-items: center;
   gap: var(--sp-2);
 }
@@ -2810,26 +2813,28 @@ summary.fold:hover::before {
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
+/* A part of a whole, in order: one hue in shades, the first the strongest (colour means state, and
+   a column or a stage is none). The legend says which is which, in words and counts. */
 .stack-0 {
-  background: var(--amber);
+  background: var(--ink);
 }
 .stack-1 {
-  background: var(--indigo);
+  background: color-mix(in srgb, var(--ink) 78%, var(--surface-2));
 }
 .stack-2 {
-  background: var(--violet);
+  background: color-mix(in srgb, var(--ink) 60%, var(--surface-2));
 }
 .stack-3 {
-  background: var(--teal);
+  background: color-mix(in srgb, var(--ink) 45%, var(--surface-2));
 }
 .stack-4 {
-  background: var(--warn);
+  background: color-mix(in srgb, var(--ink) 33%, var(--surface-2));
 }
 .stack-5 {
-  background: var(--success);
+  background: color-mix(in srgb, var(--ink) 24%, var(--surface-2));
 }
 .stack-6 {
-  background: var(--muted-dim);
+  background: color-mix(in srgb, var(--ink) 16%, var(--surface-2));
 }
 .swatch {
   display: inline-block;
@@ -2853,8 +2858,28 @@ summary.fold:hover::before {
 }
 .latest-kind {
   flex: none;
-  width: 5em;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: 6.5em;
   color: var(--muted);
+}
+.latest-icon {
+  flex: none;
+  align-self: center;
+}
+@media (max-width: 600px) {
+  .latest-kind {
+    width: auto;
+  }
+  .latest-verb {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* My machines (web/src/Machines.tsx) */
@@ -2898,8 +2923,19 @@ summary.fold:hover::before {
   font-size: var(--fs-16);
 }
 .machine-add summary {
-  color: var(--violet-light);
   cursor: pointer;
+}
+/* No PC yet: the set-up reads at the reading width, as a form does. */
+.page.machines.none {
+  max-width: 920px;
+}
+/* The desktop app's download, on its own line under the choice, its words under it. */
+.reporter-app {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
 }
 
 /* A QA's Test bench (web/src/Bench.tsx): the builds, then the issues by where the fix is. */
@@ -3023,6 +3059,18 @@ summary.fold:hover::before {
 /* Releases (web/src/Releases.tsx) */
 .release .card-head .release-when {
   font-size: var(--fs-12);
+}
+/* A release (and a Showcase section) is a section of its page: its title at 16/600, as every page's. */
+:where(.release) .card-head h2 {
+  font-size: var(--fs-16);
+}
+/* Builds: the branch, a name in code, muted as a row's number. */
+.branch-name {
+  color: var(--muted);
+  font: var(--fs-13) var(--font-mono);
+}
+.card-page-lead {
+  margin: 0;
 }
 /* A phone's release head (Releases, the Showcase): its title and buttons on the
    first line, when and how many under them, not squeezed into columns beside it. */
@@ -3355,25 +3403,30 @@ button.showcase-hl-note {
 .showcase-pr {
   color: var(--muted);
 }
-.showcase-leftout .pr {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.showcase .showcase-leftout li .pr-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .showcase-hide {
   font-size: var(--fs-12);
 }
 .showcase-leftout summary {
-  cursor: pointer;
-  color: var(--muted);
   font-size: var(--fs-13);
+}
+.showcase-leftout-lead {
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-13);
+}
+/* A form written in the list is drawn as an entry: the same ground and edge, in line with them. */
+.showcase .card.showcase-form {
+  padding: var(--sp-3);
+  border-left: 2px solid var(--surface-2);
+  background: var(--surface-0);
+}
+.showcase-form .field {
+  background: var(--surface-1);
+}
+/* What a fold folds, said on the form. */
+.showcase-form-what {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .showcase-form-row {
   display: flex;
@@ -5447,10 +5500,46 @@ label.group-row {
 }
 .idea-area-choice {
   cursor: pointer;
+  font-weight: 600;
 }
+/* A picked area: a pressed chip, solid violet (docs/design.md). */
 .idea-area-choice.picked {
   background: var(--violet);
   color: var(--on-accent);
+}
+/* Voting over: the score alone, where the arrows were. */
+.idea-score.settled {
+  justify-content: center;
+  color: var(--muted);
+}
+/* An idea's author's changes on the left, a planner's call on the right. */
+.idea-own,
+.idea-plan {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.idea-plan {
+  margin-left: auto;
+}
+.idea-why {
+  font-size: var(--fs-12);
+}
+/* Asking first, in place (web/src/ConfirmLine.tsx): what will happen, then the two buttons. */
+.confirm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+.confirm-line > span {
+  flex: 1 1 16rem;
 }
 .idea-area-box {
   position: absolute;
@@ -6762,6 +6851,12 @@ button.hp-opt:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-1) var(--sp-2);
+}
+.showcase-todo-item a {
+  text-decoration: none;
+}
+.showcase-todo-list li.showcase-todo-item a:hover {
+  text-decoration: underline;
 }
 .showcase-todo-written {
   margin-left: auto;

@@ -366,6 +366,11 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+/** A card page's lead line, where its cards don't say it themselves (People's card does, alone). */
+const CARD_PAGE_LEADS: Record<string, string> = {
+  '/builds': "main's CI, the nightly and the release, the merge queue and the runners.",
+};
+
 /** The card pages of columns and long rows, in the wide frame (docs/design.md, "Pages"); the others read at 920 px. */
 const WIDE_CARD_PAGES = new Set(['/board', '/people', '/builds']);
 
@@ -382,6 +387,7 @@ function CardPage({ path, cards, filter }: { path: string; cards: string[]; filt
   }, [page]);
   return (
     <main className={`card-page${WIDE_CARD_PAGES.has(path) ? ' wide' : ''}`}>
+      {CARD_PAGE_LEADS[path] && ids.length ? <p className="page-lead card-page-lead">{CARD_PAGE_LEADS[path]}</p> : null}
       {/* The PRs' filter, on the pages whose cards list PRs (People, Builds), for whoever sees PRs. */}
       {filter && ids.length ? <CardsFilterBar key={path} /> : null}
       {ids.length ? (

@@ -62,7 +62,9 @@ folded to its line until opened.
 
 The sections of the Viewer's release notes (its `.github/release.yml`), in
 their order: **⚠️ Breaking changes**, **✨ New features**, **🐛 Fixes**,
-**⚡ Performance** and **Other changes** (the owner's choice). Maintenance
+**⚡ Performance** and **Other changes** (the owner's choice). The page
+and its pickers name them in words alone; Copy as Markdown keeps the
+emoji, as the Viewer's notes read. Maintenance
 and docs are left out (below). In a section, the entry with the newest
 merge comes first.
 
@@ -122,8 +124,8 @@ auto entry, with Claude Haiku 5.5 (the owner's choice):
 - **Accept in a batch**: a release of two entries or more, with drafts, has **Accept N drafts** in
   the bar of Fold together. With entries ticked, it accepts the drafts of
   those (a ticked entry with no draft is left as it is); with none
-  ticked, **Accept all N drafts** accepts every draft of the release, once
-  the editor confirms. Each draft becomes its own written entry, of the
+  ticked, **Accept all N drafts…** accepts every draft of the release, once
+  the editor confirms on the line that takes the bar's place. Each draft becomes its own written entry, of the
   words the page showed, as one Accept makes it: one another editor wrote
   meanwhile, or no longer merged, is left out and said, the others
   accepted all the same. Not while a form is open (an entry's or a fold's),
@@ -271,8 +273,9 @@ PRs whose title's type is internal (`refactor`, `test`, `ci`, `build`,
 `chore`, `docs`, `revert`, `style`), and those of the `tooling` area
 whatever their type (`feat(tooling): …`, the owner's choice), have no
 entry unless an editor shows them. An editor can also **Hide** any auto
-entry a user wouldn't notice. **Left out**, folded, lists them all;
-**Show** gives one its auto entry back. Bots' PRs are never there, as on
+entry a user wouldn't notice, with **Undo** for 8 seconds rather than a
+question first. **Left out**, folded, lists them all, each in the one row
+with why (internal or hidden); **Show** gives one its auto entry back. Bots' PRs are never there, as on
 Releases.
 
 ## Titles only
@@ -392,7 +395,7 @@ type, and a blurb), changes them, or takes it out.
 
 - In a section, the first picked comes first.
 - **Merged**: the item leaves the list, and the PR's entry, under its
-  release, takes its words, marked **From In the works**, whatever its type
+  release, takes its words, marked **Was in the works**, whatever its type
   (an internal one shows too: it was picked). Its words win over a draft,
   and the Hub drafts none for it; a written entry telling of the PR, a
   hide, or a roadmap item whose issue the PR names win over them. Editing

@@ -5,7 +5,7 @@ import {
   IconCopyFilled,
   IconDeviceDesktopFilled,
   IconDownload,
-  IconKeyFilled,
+  IconKey,
   IconMoonFilled,
   IconPlus,
   IconSunFilled,
@@ -688,7 +688,7 @@ function Tokens() {
         <ul className="tokens">
           {tokens.map((t) => (
             <li key={t.id}>
-              <IconKeyFilled size={16} className="muted" />
+              <IconKey size={16} className="muted" />
               <div className="token-main">
                 <div className="token-head">
                   <span className="token-name">{t.name}</span>
@@ -823,7 +823,7 @@ export function Reporter() {
             )
           }
         >
-          <IconKeyFilled size={16} />
+          <IconKey size={16} />
           Create a report token
         </button>
       )}
@@ -840,7 +840,8 @@ export function Reporter() {
         ))}
       </fieldset>
       {way === 'app' ? (
-        <>
+        // Under the choice, on a line of its own, with the words that go with it.
+        <div className="reporter-app">
           <a className="button" href={DESKTOP_RELEASES} target="_blank" rel="noreferrer">
             <IconDownload size={16} />
             Download the desktop app
@@ -851,7 +852,7 @@ export function Reporter() {
             session, adds the Claude Code hook if you want it, and tells you on that PC when a session waits for you. It
             stops a script set up before it.
           </p>
-        </>
+        </div>
       ) : (
         <>
           <p className="hint">It asks for the token and your Aurora folder, and starts with your session:</p>

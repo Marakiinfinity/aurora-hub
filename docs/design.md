@@ -82,7 +82,8 @@ The bar names the page: a page never repeats it as a title. It opens on one
 muted lead line (`.page-lead`: counts, or what the page is for), with its
 tools on the right of it (View as, a search). Every page is centred beside
 the sidebar: 920 px wide to read, 1180 px for the pages of columns and tiles
-(Today, Pulse, Pull requests, the Control room, My machines).
+(Today, Pulse, Pull requests, the Control room, My machines once a PC
+reports).
 
 Until its first read, a card says `Loading…`; when the read fails, why, in
 red (`Pending` in `web/src/widgets.tsx`), never `Loading…` for ever. An
@@ -106,7 +107,13 @@ sits on the one violet wash (20% violet on the card's level, in ink); a
 pressed chip is solid violet. A board Priority is a muted tag, Urgent in
 red, wherever it shows. Something working (an agent, a session) is said in
 ink: teal stays QA's and builds'. An undoable change says so with **Undo**
-for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first.
+for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first. One
+that can't be undone (words lost, a write to GitHub) asks on a line in its
+place, what will happen and two buttons (`web/src/ConfirmLine.tsx`), not
+the browser's own dialog (Ideas and the Showcase so far; the other pages
+still use it). A change that didn't go through says so where it
+was asked, under its idea, release or form (`web/src/FailedLine.tsx`), not
+at the top of the page.
 Where a row's state is a fact rather than something to act on (merged, an
 idea's stage, where a Showcase entry came from, a section's name), it is a
 muted tag or a muted part name, with no colour of its own. One primary

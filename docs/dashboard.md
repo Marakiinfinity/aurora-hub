@@ -203,7 +203,7 @@ under a decision's row there, and `outside` the Contributors' view.
   with its rail, a green one a green dot and "CI green", no rail), the latest
   merge-queue runs, the PRs merged since the last nightly (what the next
   one will bring, of the latest 60 merges; with no nightly yet, those 60;
-  the first ten shown, each opening its side panel; not narrowed by the
+  the first ten shown, in the one row, each opening its side panel; not narrowed by the
   shared filter, and left out for a reader whose access shows no PRs), the
   latest nightly and stable release with downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
@@ -1308,7 +1308,7 @@ nothing to arrange, fold or hide.
 - **You**: your Act now, Up next and In flight counts (the `me` widget),
   opening your home (`homeOf` in `web/src/nav.ts`): the Control room,
   Today, the Test bench or Contribute.
-- **main and builds**: `main`'s CI, the nightly and when, what merged since,
+- **main and builds**: `main`'s CI, the nightly (its day, and how long ago), what merged since,
   the self-hosted runners busy and queued. To Builds.
 - **Releases**: the latest stable release, when, how many PRs it brought,
   and how many merged since, not released yet. To Releases.
@@ -1317,8 +1317,10 @@ nothing to arrange, fold or hide.
 - **Merge queue**: how many PRs in it, as its card counts them (blocked
   ones in red), how long a passing batch usually takes, how many wait ready
   to merge, and the auto-merge requests apart. To Builds.
-- **Board**: open issues per column, a bar with a colour per column and
-  its swatch in the legend, Triage's oldest. To the Board.
+- **Board**: open issues per column, a bar with a shade of ink per column
+  (the order of the board, no colour: a column is no state) and its swatch
+  in the legend, Triage's oldest, in amber once it has waited over 24 hours.
+  To the Board.
 - **Milestones**: the next due open milestone, done of all, due in or
   overdue by how many days (overdue once its whole due day has passed, as
   the card says). To Epics and milestones.
@@ -1328,9 +1330,10 @@ nothing to arrange, fold or hide.
 - **Crashes this week**: crashes reported in the last 7 days and their
   reports, the most reported, those waiting for the triage. To Crashes.
 - **Latest**: the five newest merges, new issues and releases, each with
-  its verb (Merged, Opened, Released) muted. To Activity.
+  its icon and its verb (Merged, Opened, Released) muted; on a phone, the
+  icon alone, the verb kept for a screen reader. To Activity.
 
-A tile whose model can't be read says so. A tile's link reads as what the
+A tile whose model can't be read says so, with Reload, as a page does. A tile's link reads as what the
 tile says, numbers included. A tile the reader's access empties is left
 out, as a card was: a QA alone or a contributor alone, under their usual
 rule, gets builds, the releases (everyone's), the board, milestones,
@@ -1415,10 +1418,10 @@ its side panel.
 **Releases** (`/releases`, under Team; `web/src/Releases.tsx`, the rule
 `src/widgets/releases.ts`) lists what each stable release brought, the
 newest first: the PRs merged between it and the stable release before it.
-On top, **Not released yet**: the PRs merged since the latest. Each PR
-says what it is (its row opens its side panel), when it merged, who made
-it and who merged it, each name to their page; "merged by unknown" for a
-PR the Hub read before it kept who merged.
+On top, **Not released yet**: the PRs merged since the latest. Each PR is
+the one row: what it is (its title opens its side panel), when it merged,
+who made it (the avatar) and who merged it, each name to their page;
+"merged by someone unknown" for a PR the Hub read before it kept who merged.
 
 - **Stable releases only** (the owner's choice): a release GitHub doesn't
   mark as a prerelease and whose tag is a plain version (`v0.9.14`,

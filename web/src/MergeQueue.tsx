@@ -57,7 +57,7 @@ export function MergeQueue() {
         <p className="empty">The merge queue is empty.</p>
       ) : (
         <>
-          <ul className="prs">
+          <ul className="rows">
             {data.items.map((i) => (
               <PrRow key={i.pr.number} pr={i.pr}>
                 <div className="pr-meta queue-times">

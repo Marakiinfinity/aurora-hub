@@ -49,6 +49,8 @@ export interface RowProps {
   number?: number | null;
   /** GitHub's address: a modified click goes there. */
   url?: string | null;
+  /** False: no side panel (the reader's access hides it there), a click goes to GitHub. */
+  panel?: boolean;
   rail?: Tone | null;
   /** What to do, or what it waits on: a few words. */
   reason?: { text: string; tone?: Tone | null } | null;
@@ -161,7 +163,7 @@ export function WorkRow(p: RowProps) {
   const n = p.number ?? null;
   // A PR or an issue opens its side panel; the rest goes to GitHub, when there is an address.
   const open =
-    n == null
+    n == null || p.panel === false
       ? undefined
       : p.kind === 'pr'
         ? openPr(n)
@@ -169,7 +171,8 @@ export function WorkRow(p: RowProps) {
           ? openIssue(n)
           : undefined;
   // GitHub's page, for a modified click and for rows with no panel; the Hub's own page of a PR when that is all there is.
-  const href = p.url ?? (n != null && p.kind === 'pr' ? prPath(n) : undefined);
+  const href =
+    p.panel === false ? (p.url ?? undefined) : (p.url ?? (n != null && p.kind === 'pr' ? prPath(n) : undefined));
   const external = !!href && /^https?:/.test(href);
   const title = p.page ? (
     <a
