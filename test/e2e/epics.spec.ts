@@ -22,8 +22,9 @@ test('an epic shows its progress on the Epics card, and its sub-issue carries it
 
   await page.goto('/people');
   const work = card(page, 'Work in progress');
-  const unassigned = work.locator('h3', { hasText: 'nobody assigned' });
-  await expect(unassigned).toHaveText(/In progress, nobody assigned \(1\)/);
-  await expect(work.locator('.issues li', { hasText: 'HUD scaling' }).locator('.epic-of')).toHaveText('1.0 HUDs');
-  await expect(work.locator('.issues li', { hasText: '#903' })).toHaveCount(0);
+  // Alone on the People page: its parts are h2s under the bar's h1, the count after the name.
+  const unassigned = work.getByRole('heading', { level: 2, name: /nobody assigned/ });
+  await expect(unassigned).toHaveText(/In progress, nobody assigned\s*1/);
+  await expect(work.locator('.row', { hasText: 'HUD scaling' }).locator('.tag', { hasText: '1.0 HUDs' })).toBeVisible();
+  await expect(work.locator('.row', { hasText: '#903' })).toHaveCount(0);
 });

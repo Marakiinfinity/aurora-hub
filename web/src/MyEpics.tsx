@@ -126,13 +126,7 @@ function EpicRow({
                         </span>
                         <span className="my-epic-issue-meta">
                           {i.priority ? (
-                            <span
-                              className={
-                                i.priority === 'Urgent' ? 'tone-danger' : i.priority === 'High' ? 'tone-warn' : ''
-                              }
-                            >
-                              {i.priority} ·{' '}
-                            </span>
+                            <span className={i.priority === 'Urgent' ? 'tone-danger' : ''}>{i.priority} · </span>
                           ) : null}
                           waiting <Ago at={i.since} />
                         </span>

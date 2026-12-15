@@ -127,7 +127,8 @@ offered someone by hand is in their Up next too, switch or not, with
 ## Reviewers
 
 By default everyone gets PRs to review in Up next. Once a planner names
-**reviewers** (in a person's sheet, the **Reviewer** switch), only reviewers
+**reviewers** (in a person's sheet, the **Reviewer** switch, which asks
+first for the first reviewer), only reviewers
 are suggested PRs to review; someone who isn't one sees "No PRs suggested
 to review: the planners named the reviewers" instead. A review already
 under way, a re-review, and a maintainer's moves are left as they are.
@@ -286,11 +287,13 @@ the foot of the sidebar, Today's order line or the Control room):
   Focus, then these). Everyone on the roster is listed, and anyone else with
   some, so a planner can set them before someone's first visit and clear a
   leaver's.
-- **Highlighted**, a card above the Priorities: how many, how many for you
-  and for everyone. It opens the list, newest first and grouped by day
-  (Today, Yesterday, Earlier this week, Older), with tabs **All**, **For
-  You**, **For everyone** and **For others**; each with its note, whom it
-  is for, who set it and when, and a bin to remove it.
+- **Highlighted**, a tile above the Priorities on the People tab: how many
+  (its green rail once there are some), how many for you and for everyone.
+  It opens the list, newest first and grouped by day (Today, Yesterday,
+  Earlier this week, Older), with filters **All**, **For you**, **For
+  everyone** and **For others**; each with its note, whom it is for, who set
+  it and when, and a bin to remove it, with **Undo** for 8 seconds, as the
+  star's.
 - **Reviewers**: a person's row says **Reviewer**, with their duty and this
   week's count on a meter ("Goal 12 of 20"); their sheet turns
   **Reviewer** on, sets the [review duty](#review-duty) (with this week's

@@ -114,8 +114,8 @@ textColor: "{colors.muted}"
 rounded: "{rounded.radius}"
 padding: "4px 12px"
 segmented-option-active:
-backgroundColor: "{colors.violet}"
-textColor: "{colors.on-accent}"
+backgroundColor: "#261b51"
+textColor: "{colors.ink}"
 tag:
 backgroundColor: "{colors.surface-0}"
 typography: "{typography.label}"
@@ -343,8 +343,8 @@ icon button is the same slab, square (8 px padding), with a visible name.
 
 Small set-in choices. A chip is set into the page's level (2 by 8 px, 12 px
 muted text, its count in ink); the current chip is violet with white text. A
-segmented switch is a Polar Night trough with 2 px gaps; the active option is
-violet. Both filter what a list shows.
+segmented switch is a Polar Night trough with 2 px gaps; the active option
+sits on the violet wash, in ink, as the sidebar's current page and a tab do. Both filter what a list shows.
 
 ### Tags
 

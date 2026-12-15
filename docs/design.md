@@ -101,6 +101,12 @@ amber for slow, or waiting on you; teal for QA and builds; green only for a
 status dot: a healthy row shows no colour, a healthy tile's value is in
 ink after a green dot (`Big` in `web/src/Pulse.tsx`), and the Hub's state is
 green only when updates arrive and GitHub is read (`web/src/Status.tsx`).
+The current choice (the sidebar's page, a tab, a span, a segmented option)
+sits on the one violet wash (20% violet on the card's level, in ink); a
+pressed chip is solid violet. A board Priority is a muted tag, Urgent in
+red, wherever it shows. Something working (an agent, a session) is said in
+ink: teal stays QA's and builds'. An undoable change says so with **Undo**
+for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first.
 
 Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
 state colours) reads at 4.5:1 or more on the page and the cards, in both

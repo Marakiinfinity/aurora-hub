@@ -11,7 +11,7 @@ import {
   IconSearch,
   IconStar,
   IconStarFilled,
-  IconTrashFilled,
+  IconTrash,
   IconUserCheck,
   IconUsers,
   IconX,
@@ -35,6 +35,7 @@ import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
+import { UndoLine } from './UndoLine';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
 import { useWidget } from './widgets';
@@ -398,7 +399,7 @@ function HighlightPopup({
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            <IconTrashFilled size={15} />
+            <IconTrash size={15} />
             Remove
           </button>
         ) : null}
@@ -430,9 +431,23 @@ export function HighlightedCard({ me }: { me: string }) {
     queryKey: ['highlights'],
     queryFn: () => api<HighlightsAnswer>('/api/highlights'),
   });
+  // Just taken off the list: Undo for a few seconds, as the star's bar offers.
+  const [removed, setRemoved] = useState<HighlightsAnswer['highlights'][number] | null>(null);
   const remove = useMutation({
-    mutationFn: (n: number) => api<null>(`/api/highlights/${n}`, { method: 'DELETE' }),
-    onSuccess: () => highlightChanged(qc),
+    mutationFn: (h: HighlightsAnswer['highlights'][number]) =>
+      api<null>(`/api/highlights/${h.number}`, { method: 'DELETE' }).then(() => h),
+    onSuccess: (h) => {
+      setRemoved(h);
+      return highlightChanged(qc);
+    },
+  });
+  const restore = useMutation({
+    mutationFn: (h: HighlightsAnswer['highlights'][number]) =>
+      put(`/api/highlights/${h.number}`, { note: h.note, for: h.for }),
+    onSuccess: () => {
+      setRemoved(null);
+      return highlightChanged(qc);
+    },
   });
   useEffect(() => {
     const d = ref.current;
@@ -456,7 +471,8 @@ export function HighlightedCard({ me }: { me: string }) {
     <>
       <button
         type="button"
-        className="card team-tile team-tile-green"
+        // Its rail only when it says something: green once something is highlighted.
+        className={`card team-tile${list.length ? ' team-tile-green' : ''}`}
         aria-haspopup="dialog"
         onClick={() => {
           setTab('all');
@@ -540,9 +556,9 @@ export function HighlightedCard({ me }: { me: string }) {
                           title="Remove the highlight"
                           aria-label={`Remove the highlight of #${h.number}`}
                           disabled={remove.isPending}
-                          onClick={() => remove.mutate(h.number)}
+                          onClick={() => remove.mutate(h)}
                         >
-                          <IconTrashFilled size={16} />
+                          <IconTrash size={16} />
                         </button>
                       </li>
                     ))}
@@ -554,7 +570,18 @@ export function HighlightedCard({ me }: { me: string }) {
                   Nothing highlighted. The star at the end of a row of Today, Pull requests or the Board highlights it.
                 </p>
               )}
-              {remove.error ? <p className="hint tone-danger">{remove.error.message}</p> : null}
+              {removed ? (
+                <UndoLine
+                  key={removed.number}
+                  text={`Highlight of #${removed.number} removed.`}
+                  busy={restore.isPending}
+                  onUndo={() => restore.mutate(removed)}
+                  onGone={() => setRemoved(null)}
+                />
+              ) : null}
+              {(remove.error ?? restore.error) ? (
+                <p className="hint tone-danger">{(remove.error ?? restore.error)?.message}</p>
+              ) : null}
             </div>
           </div>
         ) : null}

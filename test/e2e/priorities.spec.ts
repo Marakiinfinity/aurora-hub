@@ -217,6 +217,11 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
   await expect(outside).toContainText('Review it');
   const someone = await panel('someone');
   await expect(someone).not.toBeChecked();
+  // The first reviewer changes everyone's Up next: the Hub asks first.
+  page.once('dialog', async (d) => {
+    expect(d.message()).toContain('Only reviewers will get PRs to review');
+    await d.accept();
+  });
   await someone.click();
   await expect(someone).toBeChecked();
   await expect(page.locator('.team-row[title="@someone"]').locator('.team-reviewer')).toHaveText('Reviewer');
@@ -267,6 +272,8 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   // A reviewer without a duty: Up next as before, one list.
   await open();
   const reviewer = page.getByRole('switch', { name: 'tester reviews PRs' });
+  // When tester is the first reviewer, the Hub asks first.
+  page.once('dialog', (d) => d.accept());
   await reviewer.click();
   await expect(duty.getByLabel('Off')).toBeChecked();
   await page.goto('/today');
@@ -526,6 +533,11 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await popup.getByRole('button', { name: /^Save/ }).click();
   await page.goto('/plan/team');
   await card.click();
+  await expect(listed.filter({ hasText: '#930' })).toContainText('For everyone');
+  // The bin takes it off with Undo for a few seconds, as the star's bar does.
+  await listing.getByRole('button', { name: 'Remove the highlight of #930' }).click();
+  const undo = listing.getByRole('status').filter({ hasText: 'Highlight of #930 removed.' });
+  await undo.getByRole('button', { name: 'Undo' }).click();
   await expect(listed.filter({ hasText: '#930' })).toContainText('For everyone');
   await listing.getByRole('button', { name: 'Remove the highlight of #930' }).click();
   await listing.getByRole('button', { name: 'Remove the highlight of #45' }).click();

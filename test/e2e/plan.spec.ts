@@ -85,3 +85,15 @@ test("the Team page is the planners', not a dev's", async ({ page, context }) =>
     await expect(page.getByRole('region', { name: 'Team' })).toContainText('The Team page is for the planners.');
   }
 });
+
+test('under 1100 px the Control room opens on Needs you, its seven figures folded into one line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/auth/login?next=/plan');
+  const fold = page.locator('.plan-flow-fold');
+  await expect(fold.locator('summary')).toContainText('to ship');
+  await expect(fold.locator('.tile').first()).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Needs you' })).toBeInViewport();
+  await fold.locator('summary').click();
+  await expect(fold.locator('.tile')).toHaveCount(7);
+  await expect(fold.locator('.tile').first()).toBeVisible();
+});

@@ -5,7 +5,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { ControlRoomPage } from './ControlRoom';
+import { ControlRoomPage, ViewAsAnother } from './ControlRoom';
 import { HOMES, homeOf, NAV, navRoles } from './nav';
 import { ContributePage, QaPage } from './Pages';
 import { PulsePage } from './Pulse';
@@ -14,6 +14,7 @@ import { follow, signIn } from './route';
 import { TodayPage } from './Today';
 import { setPageTitle } from './title';
 import { ViewAsProvider, type Viewed } from './viewAs';
+import { Pending } from './widgets';
 
 /** Their whole home, whichever of your roles you picked under the logo. */
 const WHOLE = { view: 'all', hats: [] } as const;
@@ -42,17 +43,22 @@ export function ViewAsPage({ login }: { login: string }) {
   if (!data)
     return (
       <main className="page">
-        <p className="empty">
-          {error?.message === '403'
-            ? 'View as is for the planners.'
-            : error?.message === '404'
-              ? `${login} doesn't sign in to the Hub.`
-              : error?.message === '503'
-                ? "Who signs in can't be read from GitHub now: try again in a minute."
-                : error
-                  ? 'Could not read whom to view as: reload the page.'
-                  : 'Loading…'}
-        </p>
+        {error?.message === '403' ? (
+          <p className="empty">View as is for the planners.</p>
+        ) : error?.message === '404' ? (
+          // A dead end otherwise: the way back, and someone else to view as.
+          <div className="view-as-out">
+            <p className="empty">{login} doesn't sign in to the Hub.</p>
+            <ViewAsAnother />
+            <a href={HOMES.planner} onClick={follow(HOMES.planner)}>
+              Back to the Control room
+            </a>
+          </div>
+        ) : error?.message === '503' ? (
+          <p className="empty">Who signs in can't be read from GitHub now: try again in a minute.</p>
+        ) : (
+          <Pending error={error} />
+        )}
       </main>
     );
   const roles = navRoles(data.roles, data.access);

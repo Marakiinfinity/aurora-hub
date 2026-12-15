@@ -336,9 +336,14 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
 /api/plan`, `src/widgets/control-room.ts`), for the planners only;
-it reads the whole snapshot, which a planner sees anyway.
+it reads the whole snapshot, which a planner sees anyway. It opens on
+**Needs you**, with Team load beside it, then the Triage inbox, the seven
+flow tiles and Steering.
 
-- **Seven cards**, three a row, each opening the page behind it:
+- **Flow**, seven tiles, four a row (two on a narrower screen, one on a
+  phone; the first, with its stages' bar, two wide, so the grid has no
+  hole), each opening the page behind it. Under 1100 px they fold into one
+  line of their figures under the lead, which opens them:
   - **Where the time goes** (Pull requests): the PRs merged in the last 30
     days, from opened to done (merged with no QA issue, or merged and every
     QA issue it waits on had its QA's say after the merge: their comment,
@@ -415,15 +420,17 @@ it reads the whole snapshot, which a planner sees anyway.
   assign it or set its Priority (the Hub only reads), whom it is offered to
   already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
-- **Steering**: the Team page (the Team Focus; who signs in, everyone's
-  assigned labels and epics), Offers (how many issues are offered, and
-  claimed) and Access (the Team page's access tab), each a page under
-  `/plan/...`.
-- **View as**, at the top: pick a person and **View**, and `/plan/as/<login>` shows their
+- **Steering**, three tiles: the Team page (**Set the Team Focus**, or the
+  Focus as it holds; who signs in, everyone's assigned labels and epics),
+  Offers (how many issues are offered, and claimed) and Access (the Team
+  page's access tab), each a page under `/plan/...`.
+- **View as**, at the top: pick a person (by the name shown, a nickname
+  with its login, and their roles) and **View**, and `/plan/as/<login>` shows their
   home (the one their roles lead them to: Today, the Test bench,
   Contribute, a planner's Control room, or Pulse when their access empties
   it) with their data, as their access scopes it, under a bar saying whose
-  it is. It is read only: no Claim, Release, Offer or Withdraw, since a
+  it is, which stays in sight as the page scrolls. Someone who doesn't sign
+  in gets the way back and the picker. It is read only: no Claim, Release, Offer or Withdraw, since a
   write would be the planner's own, never theirs (`src/http/viewer.ts`).
   The one exception is the planner's star, which is meant as the planner's
   own: a highlight set from someone's queue, starting on them
@@ -433,7 +440,8 @@ it reads the whole snapshot, which a planner sees anyway.
   change marks. Whom: anyone on a sign-in team or the sign-in logins, with
   their roles now, and the planners; someone taken off can no longer be
   viewed.
-- **Team load**, in a narrow column beside: what each person has on now,
+- **Team load**, in a narrow column beside (under 1100 px below Needs you,
+  its tables no wider than 480 px): what each person has on now,
   in three tables, the most first, each piece of work counted once: an
   issue under its assignee (a claim counts) until an open PR closes it or
   refers to it, then under that PR's author, then under its QA once in
@@ -447,7 +455,7 @@ it reads the whole snapshot, which a planner sees anyway.
   "12 of 20" with a [review duty](priorities.md#review-duty) that has a
   number. **Contributors** (Issues, PRs, Total): who signs in as one, and
   outside authors of open PRs, only those with work on, eight shown, then
-  how many more and all of them on Offers.
+  how many more, and **See them on Offers**.
 
 **Today** (`/today`, first in the sidebar; widget `today`, built for each
 signed-in person) is a focus page on your [work](#your-work-one-engine) by
@@ -910,6 +918,9 @@ closes.
   assignment stays). The QA's next Pass waits here again.
 - **Answered in the last 7 days**: who answered what, newest first.
 
+With no Pass waiting, the lead line is the page's one line: "Nothing to
+close: a QA's Pass shows here until a planner answers it".
+
 An answer goes to the issue's latest report only: a newer one from its QA
 (a Fail) comes first. With `writes.issues` off the page lists the queue
 alone, to close on GitHub; a note or a send-back needs the planner's leave
@@ -1018,9 +1029,11 @@ whose asking.
     good once they have contributed: GitHub calls them a contributor on one
     of their PRs, or the Hub has a merged PR of theirs. The slots count the
     PRs their access shows: all of their own under the contributor rule.
-- **For a planner**: everyone with the `contributor` role (from their
+- **For a planner** (Offers): a lead line ("1 contributor · 0 offered · 0
+  claimed"), then everyone with the `contributor` role (from their
   sign-in teams or logins), and whoever has a planner's offer or a claim,
-  each with what is offered to them, an **Offer** picker (the open issues on
+  each a section named by their avatar and name, counting all of their
+  issues and PRs, with what is offered to them, an **Offer** picker (the open issues on
   the board nobody is assigned or claimed, epics and bots' issues left out),
   **Withdraw** for any planner's pick, their claims (**Claimed**, each with
   **Release**), the issues assigned to them on GitHub and their open PRs.
@@ -1472,11 +1485,13 @@ agents** under Me for a contributor; `web/src/AgentLanes.tsx`) draws a lane per
 PC that runs a reporter, the people with the latest activity first:
 its Claude sessions over the last 24 hours, 7 days or 14 days (24 hours
 first), the right end now. A lane takes the most urgent state of its PC's
-sessions: amber waiting for its human, teal working, grey idle, a faint bar
+sessions: amber waiting for its human, ink working (teal is QA's and
+builds'), grey idle, a faint bar
 on with no session shown, and nothing where it didn't report. Hovering a
 stretch gives its times and where its sessions ran (each task, its branch,
 its state and how many sessions). Beside each PC, its state now and its time
-working and waiting over the span. The PRs its person opened and merged in
+working, waiting and idle over the span. The span picker sits on the lead's
+right. The PRs its person opened and merged in
 the span are marks on the lane: on the PC whose task had the PR's branch, or
 else on their PC last active (PRs closed unmerged are left out). The team
 sees everyone's PCs, anyone else only their own; the PRs are those they see.

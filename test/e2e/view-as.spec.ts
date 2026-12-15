@@ -75,6 +75,15 @@ test('View as is the planners’, from the Control room', async ({ page, browser
   await dev.close();
 });
 
+test("View as someone who doesn't sign in: the way back and the picker, by name and roles", async ({ page }) => {
+  await page.goto('/auth/login?next=/plan/as/nobody-here');
+  await expect(page.getByText("nobody-here doesn't sign in to the Hub.")).toBeVisible();
+  // The picker says each person's roles in words.
+  await expect(page.getByLabel('View as').locator('option', { hasText: 'someone' })).toHaveText('someone · Dev');
+  await page.getByRole('link', { name: 'Back to the Control room' }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+});
+
 test('a planner’s star stays under View as, to nudge the person viewed', async ({ page, browser }) => {
   await page.goto('/auth/login?next=/plan/as/someone');
   await expect(page.getByRole('status').filter({ hasText: 'Viewing as someone' })).toBeVisible();

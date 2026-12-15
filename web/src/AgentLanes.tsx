@@ -45,10 +45,12 @@ export function duration(ms: number): string {
 const placeText = (p: SpanPlace) =>
   `${p.name || 'main checkout'}${p.branch ? ` (${p.branch})` : ''}: ${p.state}${p.sessions > 1 ? `, ${p.sessions} sessions` : ''}`;
 
-/** Its time working and waiting over the span, from the server's totals. */
+/** Its time working, waiting and idle over the span, from the server's totals. */
 function summary(lane: Lane): string {
   const t = lane.totals;
-  const parts = (['working', 'waiting'] as const).filter((s) => t[s] >= 60_000).map((s) => `${duration(t[s])} ${s}`);
+  const parts = (['working', 'waiting', 'idle'] as const)
+    .filter((s) => t[s] >= 60_000)
+    .map((s) => `${duration(t[s])} ${s}`);
   return parts.length ? parts.join(' · ') : 'no work';
 }
 
@@ -172,7 +174,7 @@ export function AgentsPage() {
   return (
     <main className="page agents-page">
       <div className="agents-head">
-        <p className="muted agents-lead">
+        <p className="page-lead agents-lead">
           {data.team ? "The team's PCs" : 'Your PCs'} that run a reporter, their Claude sessions over the last{' '}
           {spanText}
           {lanes.length

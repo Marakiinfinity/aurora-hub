@@ -13,12 +13,11 @@ import {
   IconArrowUp,
   IconEyeCheck,
   IconGitPullRequest,
-  IconListNumbers,
   IconMinus,
-  IconPencilFilled,
+  IconPencil,
   IconPlus,
   IconTargetArrow,
-  IconTrashFilled,
+  IconTrash,
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,16 +37,15 @@ import { signIn } from './route';
 import { Switch } from './Switch';
 import { Ago } from './time';
 import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
-import { AvatarDot } from './WorkRow';
-
-const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
+import { AvatarDot, Tag, WorkRow } from './WorkRow';
 
 /** The board Priority and the Focus item or Area that placed an item, as tags. */
 export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> & { review?: boolean } }) {
   return (
     <>
       {why.priority ? (
-        <span className={`tag tone-${PRIORITY_TONE[why.priority] ?? 'muted'}`} title="Board Priority">
+        // One way everywhere: muted, Urgent in red (as Today's).
+        <span className={`tag tone-${why.priority === 'Urgent' ? 'danger' : 'muted'}`} title="Board Priority">
           {why.priority}
         </span>
       ) : null}
@@ -198,7 +196,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
               aria-label={`${data.focus ? (data.ended ? 'Renew' : 'Edit') : 'Set'} the Team Focus`}
               onClick={() => setEditingFocus(true)}
             >
-              <IconPencilFilled size={16} />
+              <IconPencil size={16} />
               {data.focus ? (data.ended ? 'Renew' : 'Edit') : 'Set'}
             </button>
             {data.focus ? (
@@ -216,7 +214,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
                     clearFocus.mutate();
                 }}
               >
-                <IconTrashFilled size={16} />
+                <IconTrash size={16} />
               </button>
             ) : null}
           </span>
@@ -304,7 +302,18 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
             checked={!!mine}
             disabled={busy}
             label={`${login} reviews PRs`}
-            onChange={(v) => p.reviewer.mutate({ login, reviews: v, contributors: [] })}
+            onChange={(v) => {
+              // The first reviewer changes everyone's Today: only reviewers get PRs to review from then on.
+              if (
+                v &&
+                !data.reviewers.length &&
+                !confirm(
+                  `Only reviewers will get PRs to review: everyone else stops seeing them until they're named too. Name ${login} the first reviewer?`,
+                )
+              )
+                return;
+              p.reviewer.mutate({ login, reviews: v, contributors: [] });
+            }}
           />
         </label>
         {mine ? (
@@ -628,7 +637,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
                 aria-label={any ? `Edit ${login}'s assigned labels and epics` : `Assign labels and epics to ${login}`}
                 onClick={() => setEditing(true)}
               >
-                <IconPencilFilled size={16} />
+                <IconPencil size={16} />
                 {any ? 'Edit' : 'Assign'}
               </button>
               {any ? (
@@ -641,7 +650,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
                     if (confirm(`Remove ${login}'s assigned labels and epics?`)) p.removeAreas.mutate(login);
                   }}
                 >
-                  <IconTrashFilled size={16} />
+                  <IconTrash size={16} />
                 </button>
               ) : null}
             </span>
@@ -1080,31 +1089,43 @@ function Preview({
   });
   return (
     <div className="preview">
-      <h3>
-        <IconListNumbers size={14} /> Preview, {what}
-      </h3>
+      <h3>Preview</h3>
+      <p className="muted preview-rule">
+        The order {what}: PRs ready for a review and board issues in Todo, epics left out.
+      </p>
       {!data ? (
         <p className="muted">Loading…</p>
       ) : (
         <>
-          <p className="hint">PRs ready for a review and board issues in Todo, epics left out</p>
           {data.up.length ? (
-            <ol className="preview-list">
+            <ul className="rows preview-list">
               {data.up.map((u) => {
                 const { number, url, title } = u.kind === 'pr' ? u.pr : u.issue;
                 return (
-                  <li key={`${u.kind}-${number}`}>
-                    <a className="pr-number" href={url} target="_blank" rel="noreferrer">
-                      #{number}
-                    </a>
-                    <span className="issue-title" title={title}>
-                      {title}
-                    </span>
-                    <Why why={u.why} kind={u.kind} />
-                  </li>
+                  <WorkRow
+                    key={`${u.kind}-${number}`}
+                    kind={u.kind}
+                    title={title}
+                    number={number}
+                    url={url}
+                    tags={[
+                      u.why.priority ? (
+                        <Tag key="p" tone={u.why.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority">
+                          {u.why.priority}
+                        </Tag>
+                      ) : null,
+                      u.why.label ? (
+                        <Tag key="l" title="The Team Focus or their assigned labels and epics">
+                          {u.why.label}
+                        </Tag>
+                      ) : null,
+                    ].filter(Boolean)}
+                    since={u.why.since}
+                    sinceTitle="Waiting since"
+                  />
                 );
               })}
-            </ol>
+            </ul>
           ) : (
             <p className="muted">None.</p>
           )}

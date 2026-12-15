@@ -29,7 +29,7 @@ test('a planner sets what the QAs see', async ({ page }) => {
   // Grouped by highest role: qa-ann with the QAs, not signed in yet.
   const qaGroup = pane.getByRole('list', { name: 'QA', exact: true });
   await expect(qaGroup.locator('.team-row', { hasText: 'qa-ann' })).toContainText('QA');
-  await expect(qaGroup.locator('.team-row', { hasText: 'qa-ann' })).toContainText('Not yet');
+  await expect(qaGroup.locator('.team-row', { hasText: 'qa-ann' })).toContainText('Never signed in');
   await pane.getByRole('link', { name: 'Access', exact: true }).click();
   await expect(page).toHaveURL(/\/plan\/team\/access$/);
   // The fixed roles, in order, the planner's locked.
@@ -255,7 +255,8 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   // A planner's Contribute is their Offers, under the Control room.
   await page.goto('/contribute');
   await expect(page).toHaveURL(/\/plan\/offers$/);
-  const theirSection = page.locator('section', { has: page.locator('h2', { hasText: /^Cleo$/ }) });
+  // Each contributor's section is named by their avatar and name.
+  const theirSection = page.locator('section', { has: page.getByRole('heading', { name: 'Cleo', exact: true }) });
   await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
   await expect(theirSection).toContainText('offered by tester');
@@ -316,4 +317,17 @@ test("the Access tab fits a phone: its table scrolls in its box, the page doesn'
   await expect(page.locator('.plan-table')).toBeVisible();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(wide).toBe(0);
+});
+
+test('an Access change says Saved, with Undo for a few seconds', async ({ page }) => {
+  await page.goto('/auth/login?next=/plan/team/access');
+  const pane = page.getByRole('region', { name: 'Team' });
+  const level = pane.getByLabel('Maintainer: QA');
+  const was = await level.inputValue();
+  await level.selectOption(was === 'none' ? 'mine' : 'none');
+  const saved = pane.getByRole('status').filter({ hasText: 'Saved: what the Maintainer role sees.' });
+  await expect(saved).toBeVisible();
+  await saved.getByRole('button', { name: 'Undo' }).click();
+  await expect(level).toHaveValue(was);
+  await expect(saved).toBeHidden();
 });

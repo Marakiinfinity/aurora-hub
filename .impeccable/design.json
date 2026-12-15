@@ -283,7 +283,7 @@
       "refersTo": "segmented",
       "description": "A choice of two or three, in a set-in trough.",
       "html": "<div class=\"ds-seg\"><span class=\"ds-seg-opt ds-on\">Everyone</span><span class=\"ds-seg-opt\">Mine</span></div>",
-      "css": ".ds-seg{display:inline-flex;gap:2px;padding:2px;border-radius:3px;background:var(--surface-0,#080b1d);font:14px/1.45 Inter,system-ui,sans-serif}.ds-seg-opt{padding:4px 12px;border-radius:3px;color:var(--muted,#9aa6c6);cursor:pointer}.ds-seg-opt:hover{color:var(--ink,#e8edfb)}.ds-seg-opt.ds-on{background:var(--violet,#7c3aed);color:#fff}"
+      "css": ".ds-seg{display:inline-flex;gap:2px;padding:2px;border-radius:3px;background:var(--surface-0,#080b1d);font:14px/1.45 Inter,system-ui,sans-serif}.ds-seg-opt{padding:4px 12px;border-radius:3px;color:var(--muted,#9aa6c6);cursor:pointer}.ds-seg-opt:hover{color:var(--ink,#e8edfb)}.ds-seg-opt.ds-on{background:#261b51;color:var(--ink,#e8edfb)}"
     },
     {
       "name": "Field",

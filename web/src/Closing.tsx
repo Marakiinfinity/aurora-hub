@@ -15,6 +15,7 @@ import { openSettingsAt } from './Settings';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { ClosingAnswer, ClosingDecided, ClosingItem } from './types';
+import { Pending } from './widgets';
 
 const CLOSING = '/api/plan/closing';
 
@@ -44,13 +45,11 @@ export function ClosingPage() {
   if (!data)
     return (
       <main className="page plan">
-        <p className="empty">
-          {error?.message === '403'
-            ? 'The closing queue is for the planners.'
-            : error
-              ? 'Could not read the closing queue: reload the page.'
-              : 'Loading…'}
-        </p>
+        {error?.message === '403' ? (
+          <p className="empty">The closing queue is for the planners.</p>
+        ) : (
+          <Pending error={error} />
+        )}
       </main>
     );
   return (
@@ -58,15 +57,18 @@ export function ClosingPage() {
       <header className="plan-head">
         <div>
           <p className="page-lead plan-lead">
+            {/* Empty, the lead is the page's one line: no card saying it again. */}
             {data.items.length
               ? `${plural(data.items.length, 'Pass', 'Passes')} from QA waiting for you, the oldest first`
-              : 'No Pass from QA waiting for you'}
+              : "Nothing to close: a QA's Pass shows here until a planner answers it"}
             {data.recent.length ? ` · ${data.recent.length} answered in the last 7 days` : ''}
           </p>
         </div>
       </header>
       {data.posting === 'off' ? (
-        <p className="hint">This Hub writes nothing on issues (writes.issues): close them on GitHub.</p>
+        <p className="hint">
+          This Hub writes nothing on issues: close them on GitHub, or ask whoever runs the Hub to turn on issue writes.
+        </p>
       ) : data.posting === 'grant' ? (
         <p className="hint">
           Accept closes the issue as the Hub, after the QA's report. A note or a send-back is posted as you, once you
@@ -81,23 +83,21 @@ export function ClosingPage() {
           back on GitHub.
         </p>
       ) : null}
-      <section className="card">
-        <div className="card-head">
-          <h2>Waiting for a planner</h2>
-          <span className="count">{data.items.length}</span>
-        </div>
-        <div className="card-body">
-          {data.items.length ? (
+      {data.items.length ? (
+        <section className="card">
+          <div className="card-head">
+            <h2>Waiting for a planner</h2>
+            <span className="count">{data.items.length}</span>
+          </div>
+          <div className="card-body">
             <ul className="rows closing-rows">
               {data.items.map((i) => (
                 <ClosingRow key={i.number} item={i} posting={data.posting} board={data.board} />
               ))}
             </ul>
-          ) : (
-            <p className="empty">Nothing to close: a QA's Pass shows here until a planner answers it.</p>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      ) : null}
       {data.recent.length ? (
         <section className="card">
           <div className="card-head">

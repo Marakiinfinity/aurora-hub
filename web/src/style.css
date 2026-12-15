@@ -257,7 +257,9 @@ code {
   max-height: none;
   overflow: visible;
 }
-.card-body h3 {
+/* A part's name in a card; a lone card's (the People page's) are h2s, as the page's h1 is the bar's. */
+.card-body h3,
+.card-body .card-part {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -615,6 +617,10 @@ code {
 .tone-teal {
   color: var(--teal);
 }
+/* Working, said in ink: not a state to see to, and teal is QA's and builds'. */
+.tone-ink {
+  color: var(--ink);
+}
 .tone-violet {
   color: var(--violet-light);
 }
@@ -837,9 +843,11 @@ code {
 .segmented label:hover {
   color: var(--ink);
 }
+/* The current choice: the sidebar's violet wash, the one look of a current tab or span
+   everywhere (docs/design.md, "Colour"). */
 .segmented label.active {
-  background: var(--violet);
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
+  color: var(--ink);
 }
 .token-form {
   display: flex;
@@ -1313,7 +1321,7 @@ fieldset.segmented {
   border-radius: var(--radius);
   background: var(--surface-2);
 }
-.needs-you h3 {
+.needs-you :is(h2, h3) {
   margin: var(--sp-1) var(--sp-3) var(--sp-half);
   color: var(--amber);
 }
@@ -1679,29 +1687,32 @@ fieldset.segmented {
   margin-top: var(--sp-2);
 }
 .preview h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
+  margin-bottom: 0;
 }
-.priorities .preview-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-half) 0;
+.preview-rule {
+  margin: 0 0 var(--sp-2);
   font-size: var(--fs-13);
 }
-.priorities .preview-list li .issue-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The one row, compact: a preview of an order, many rows in a sheet. */
+.preview-list .row {
+  padding-top: var(--sp-1);
+  padding-bottom: var(--sp-1);
 }
 .preview .hint {
   margin: var(--sp-3) 0 var(--sp-1);
 }
 
 /* The Team page's access parts (web/src/Access.tsx). */
+.access-how {
+  margin: 0 0 var(--sp-3);
+}
+.access-how-head {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.access-how .hint {
+  margin-top: var(--sp-2);
+}
 .access ul {
   margin: 0;
   padding: 0;
@@ -1820,6 +1831,16 @@ details[open] > summary.fold::before {
 }
 summary.fold:hover::before {
   border-color: var(--ink);
+}
+
+/* Just changed, with Undo for a few seconds (web/src/UndoLine.tsx). */
+.undo-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-13);
 }
 
 /* Search (web/src/Search.tsx) */
@@ -4237,31 +4258,48 @@ a.person-link:hover {
 .plan-head .page-lead {
   margin: 0;
 }
-/* The seven cards: four a row, two on a narrower screen (the odd one out as wide as the
-   row), one on a phone, where they come after what needs you. */
+/* The seven figures: four a row, two on a narrower screen, the first (with its stages' bar)
+   two wide, so the grid has no hole; one a row on a phone. Under 1100 px they fold into one
+   line (ControlRoom.tsx), as Needs you comes first. */
 .plan-cards {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.plan-cards > .tile:first-child {
+  grid-column: span 2;
 }
 @media (max-width: 1280px) {
   .plan-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .plan-cards > .tile:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
 }
 @media (max-width: 600px) {
-  /* A phone: two a row, each its name, its value and one line (the tile opens the rest), so
-     Needs you comes a screen sooner; the order stays the page's, for the keyboard and readers. */
-  .plan-cards .tile {
-    padding: var(--sp-3);
+  .plan-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .plan-cards .tile > :nth-child(n + 4) {
-    display: none;
+  .plan-cards > .tile:first-child {
+    grid-column: auto;
   }
-  .plan-cards .tile-go {
-    display: none;
-  }
+}
+.plan-flow-head {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: var(--fs-13);
+}
+.plan-flow-line {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plan-flow-fold > .plan-cards {
+  margin-top: var(--sp-3);
+}
+.plan-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-half);
 }
 /* Needs you and the rest, with Team load in a narrow column beside it. */
 .plan-grid {
@@ -4307,26 +4345,18 @@ a.person-link:hover {
   gap: var(--sp-2);
   margin-top: var(--sp-2);
 }
+/* Steering: three tiles, three a row (one on a phone), each its move first. */
 .plan-steer {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--sp-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.plan-steer-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--surface-2);
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+@media (max-width: 600px) {
+  .plan-steer {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-.plan-steer-item:hover {
-  border-color: var(--violet);
+.plan-steer-lead {
+  font-size: var(--fs-14);
+  font-weight: 600;
 }
 .plan-load {
   padding: var(--sp-3);
@@ -4385,6 +4415,8 @@ a.person-link:hover {
   font-weight: 400;
 }
 .plan-load-table {
+  /* Full width under 1100 px: its figures stay near the names. */
+  max-width: 480px;
   table-layout: fixed;
 }
 .plan-load-cell {
@@ -4430,6 +4462,10 @@ a.person-link:hover {
 
 /* A planner's View as (web/src/ViewAsPage.tsx): whose home this is, read only, and the way back. */
 .view-as-bar {
+  /* In sight while their page scrolls: under the Hub's bar, over the page's own sticky heads. */
+  position: sticky;
+  top: 52px;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4440,8 +4476,15 @@ a.person-link:hover {
   background: var(--surface-1);
   font-size: var(--fs-13);
 }
-.view-as-bar a {
+.view-as-bar a,
+.view-as-out a {
   color: var(--violet-light);
+}
+.view-as-out {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
 }
 .plan-head {
   display: flex;
@@ -4800,7 +4843,8 @@ li.my-pr:focus-visible {
   gap: var(--sp-1);
   padding: var(--sp-3) var(--sp-4);
   border: 0;
-  border-left: 3px solid var(--violet);
+  /* A rail only when it says something (green: something is highlighted). */
+  border-left: 3px solid transparent;
   color: var(--ink);
   font: inherit;
   text-align: left;
@@ -5000,14 +5044,11 @@ label.group-row {
 .tab-link:hover {
   color: var(--ink);
 }
-.tab-link.active {
-  background: var(--violet);
-  color: var(--on-accent);
-}
+.tab-link.active,
 .segmented.quiet .tab-link.active,
 .segmented.quiet label.active,
 .segmented.quiet button.active {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
   color: var(--ink);
 }
 .segmented button {
@@ -5037,30 +5078,9 @@ label.group-row {
   font-variant-numeric: tabular-nums;
 }
 .team-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-4);
-}
-.team-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-4);
+  padding: 0;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-13);
-  cursor: pointer;
-}
-.team-chip:hover {
-  color: var(--ink);
-}
-.team-chip.active {
-  background: var(--surface-2);
-  color: var(--ink);
 }
 .team-group {
   margin-bottom: var(--sp-4);
@@ -5088,7 +5108,8 @@ label.group-row {
   cursor: pointer;
 }
 .team-row:hover {
-  background: var(--surface-2);
+  /* As every row on a card: set in (docs/design.md, "The row"). */
+  background: var(--surface-0);
 }
 .team-row:focus-visible {
   outline: 2px solid var(--violet-light);
@@ -5146,9 +5167,6 @@ label.group-row {
 .team-week .meter {
   margin: var(--sp-1) 0 0;
 }
-.meter span.full {
-  background: var(--amber);
-}
 @media (max-width: 860px) {
   /* Narrow: the name line (wrapping its tags) and the status line, then last seen; the weekly reviews are in the sheet. */
   .team-row {
@@ -5185,7 +5203,7 @@ label.group-row {
   gap: var(--sp-2);
   margin: 0 0 var(--sp-1);
   font-size: var(--fs-20);
-  font-weight: 700;
+  font-weight: 600;
 }
 .sheet-seen {
   margin: var(--sp-1) 0 0;
@@ -6785,13 +6803,23 @@ button.hp-opt:hover {
    nothing where it didn't report. */
 .agents-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-3);
 }
+/* The lead as every page's, the span on its right. */
 .agents-lead {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+}
+.agents-head > .segmented {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .agents-head {
+    flex-wrap: wrap;
+  }
 }
 .lane-legend {
   display: flex;
@@ -6867,7 +6895,8 @@ button.hp-opt:hover {
   min-width: 1px;
 }
 .lane-working {
-  background: var(--teal);
+  /* Working in ink: teal is QA's and builds' (docs/design.md, "Colour"). */
+  background: var(--ink);
 }
 .lane-waiting {
   background: var(--amber);
@@ -7079,7 +7108,6 @@ button.hp-opt:hover {
       .page-head > .icon-button,
       .row-end .button,
       .chips-menu,
-      .team-chip,
       .tab-link,
       .button,
       .icon-button,
@@ -7091,4 +7119,36 @@ button.hp-opt:hover {
     min-width: 44px;
     justify-content: center;
   }
+}
+
+/* Offers (web/src/Pages.tsx ContributePage, a planner's): each contributor's section named by their avatar and name. */
+.offers-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.their-detail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+/* People (web/src/work.tsx): the lead line, and a heading's count after it, muted. */
+.work-lead {
+  margin: var(--sp-3) var(--sp-4) var(--sp-1);
+}
+.count-after {
+  margin-left: var(--sp-1);
+  color: var(--muted-dim);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* A task's issues, the one row under the task: the page's type, set in a step. */
+.pr .rows.nested {
+  margin: var(--sp-1) 0 0;
+  font: var(--fs-13) var(--font-ui);
+}
+.pr .rows.nested .row {
+  padding-left: 0;
 }
