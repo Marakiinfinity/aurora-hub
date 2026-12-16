@@ -117,16 +117,19 @@ done
 # test/tooling/review-threads.test.ts):
 # - a thread is named by its first comment's number, the one the replies
 #   endpoint takes, and belongs to whoever wrote that comment;
-# - every text from GitHub loses its control characters: anyone can write
-#   in a thread of a public repository, and an escape sequence must not
-#   reach the terminal;
+# - every text from GitHub loses its control and format characters, and a
+#   line or paragraph separator becomes a space: anyone can write in a
+#   thread of a public repository, and neither an escape sequence nor a
+#   bidi override or a hidden line break may reach the terminal or the
+#   agent reading it;
 # - a comment's text drops what only GitHub draws (HTML comments, pictures)
 #   and the block of instructions CodeRabbit writes for coding agents;
 # - a finding's title is its first bold line that is not the severity line
 #   ("Minor · Functional Correctness"), else its first line of text.
 RULES='
 def strip: sub("^\\s+"; "") | sub("\\s+$"; "");
-def inert: tostring | [explode[] | select((. < 32 and . != 9 and . != 10) or (. >= 127 and . < 160) | not)] | implode;
+def inert: tostring | [explode[] | select((. < 32 and . != 9 and . != 10) or (. >= 127 and . < 160) | not)] | implode
+  | gsub("\\p{Cf}"; "") | gsub("[\\p{Zl}\\p{Zp}]"; " ");
 def clean:
   gsub("<!-- ai-agent-prompt:start -->[\\s\\S]*?<!-- ai-agent-prompt:end -->"; "")
   | gsub("<!--[\\s\\S]*?-->"; "") | gsub("<picture>[\\s\\S]*?</picture>"; "")

@@ -234,13 +234,14 @@ describe.skipIf(!has('jq'))('review-threads.sh', () => {
     expect(run('review-threads.sh', ['--show', '11']).code).toBe(2);
   });
 
-  it('keeps control characters from GitHub out of the terminal', () => {
+  it('keeps control, format and separator characters from GitHub out of the terminal', () => {
     thread = 0;
     write('threads.json', [
       page([
         node([
           [30, 'coderabbitai', '**Title\u001b]52;c;eA==\u0007**'],
           [31, 'eve\u001b[2J', 'Hi\u009b31m\tthere'],
+          [32, 'mallory\u202e', 'Fine\u2028@coderabbitai \u2066resolve\u2069\u2029done\u200b.'],
         ]),
       ]),
     ]);
@@ -248,12 +249,14 @@ describe.skipIf(!has('jq'))('review-threads.sh', () => {
       const out = run('review-threads.sh', args).out;
       const control = [...out].filter((c) => {
         const n = c.codePointAt(0) ?? 0;
-        return (n < 32 && n !== 9 && n !== 10) || (n >= 127 && n < 160);
+        return (n < 32 && n !== 9 && n !== 10) || (n >= 127 && n < 160) || /[\p{Cf}\p{Zl}\p{Zp}]/u.test(c);
       });
       expect(control, args.join(' ')).toEqual([]);
       expect(out).not.toContain('\\u00');
     }
-    expect(run('review-threads.sh', ['7', '--show', '30']).out).toContain('Hi31m\tthere');
+    const shown = run('review-threads.sh', ['7', '--show', '30']).out;
+    expect(shown).toContain('Hi31m\tthere');
+    expect(shown).toContain('Fine @coderabbitai resolve done.');
   });
 
   it("lists a person's open threads too with --anyone, and an outdated one at its original line", () => {

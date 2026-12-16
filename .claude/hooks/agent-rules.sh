@@ -195,10 +195,27 @@ re_main='(^|[[:space:]:])(refs/heads/)?main([[:space:]]|$)|(^|[[:space:]])--(all
 re_screenshots='(^|[[:space:]/:])pr-screenshots([[:space:]]|$)'
 re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
 # gh's own options around pr merge: -R <repo>, --repo <repo>, --repo=<repo>.
-# Turning an auto-merge off is no merge.
 re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*'
 re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)'
-re_merge_off='(^|[[:space:]])--disable-auto([[:space:]]|$)'
+re_quoted='"[^"]*"|'"'"'[^'"'"']*'"'"
+# Turning an auto-merge off is no merge, but only --disable-auto as an option
+# of its own: inside a quoted value (--subject "fix --disable-auto") or as
+# the value of an option that takes one (--subject --disable-auto), gh still
+# merges.
+merge_off() {
+    local rest=$1 word prev= IFS=$' \t'
+    while [[ $rest =~ $re_quoted ]]; do rest=${rest/"${BASH_REMATCH[0]}"/ value }; done
+    for word in $rest; do
+        if [[ $word == --disable-auto ]]; then
+            case $prev in
+                -b | --body | -F | --body-file | -t | --subject | -A | --author-email | --match-head-commit | -R | --repo) ;;
+                *) return 0 ;;
+            esac
+        fi
+        prev=$word
+    done
+    return 1
+}
 # The REST merge is a PUT on pulls/<n>/merge (a query string may follow); a
 # GET there only asks whether it merged. gh api sends GET unless a method
 # flag names another (the last one wins, -iX is -i -X), or a field or
@@ -246,7 +263,7 @@ for part in $text; do
                 refuse 'that prints gh'"'"'s token: an agent never reads one (AGENTS.md, rule 1). gh auth status tells whether gh is signed in.'
             fi
             merge=
-            if [[ $args =~ $re_gh_merge && ! $args =~ $re_merge_off ]]; then merge=yes; fi
+            if [[ $args =~ $re_gh_merge ]] && ! merge_off "$args"; then merge=yes; fi
             shopt -s nocasematch
             if [[ $args =~ $re_api_merge ]]; then
                 rest=$args
