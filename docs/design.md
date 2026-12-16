@@ -134,13 +134,14 @@ colour has a meaning, and there are more meanings than trouble.
   same lightness at every hue (OKLCH) so the white initial reads on all.
 
 The hues (`--blue`, `--pink`, `--gold`, `--periwinkle`, `--sky`) are never
-a state. A healthy row still has no rail, and a list writes only what
+a state, but for one: sky blue is something working. A healthy row still has no rail, and a list writes only what
 needs a hand (no "CI OK" on every row): the colour goes on what invites and
 what went well, not on noise. The current choice (the sidebar's page, a tab, a span, a segmented option)
 sits on the one violet wash (20% violet on the card's level, in ink); a
 pressed chip is solid violet. A board Priority is a muted tag, Urgent in
-red, wherever it shows. Something working (an agent, a session) is said in
-ink: teal stays QA's and builds'. An undoable change says so with **Undo**
+red, wherever it shows. Something working (an agent, a session, a reporter
+reporting) is sky blue (`.tone-sky`, the Agents lanes): alive, asking
+nothing; teal stays QA's and builds', amber what waits for someone. An undoable change says so with **Undo**
 for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first. One
 that can't be undone (words lost, a write to GitHub) asks on a line in its
 place, what will happen and two buttons (`web/src/ConfirmLine.tsx`), not

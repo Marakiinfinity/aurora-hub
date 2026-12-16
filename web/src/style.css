@@ -648,9 +648,9 @@ code {
 .tone-teal {
   color: var(--teal);
 }
-/* Working, said in ink: not a state to see to, and teal is QA's and builds'. */
-.tone-ink {
-  color: var(--ink);
+/* Working: sky blue, alive without asking anything (teal is QA's and builds', amber waits for someone). */
+.tone-sky {
+  color: var(--sky);
 }
 .tone-violet {
   color: var(--violet-light);
@@ -7200,8 +7200,8 @@ button.hp-opt:hover {
   min-width: 1px;
 }
 .lane-working {
-  /* Working in ink: teal is QA's and builds' (docs/design.md, "Colour"). */
-  background: var(--ink);
+  /* Working in sky blue, as everywhere a session works (docs/design.md, "Colour"). */
+  background: var(--sky);
 }
 .lane-waiting {
   background: var(--amber);

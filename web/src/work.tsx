@@ -167,7 +167,7 @@ function Person({
               no reporter
             </span>
           ) : online.length ? (
-            <span className="tone-ink" title={online.map((m) => m.machine).join(', ')}>
+            <span className="tone-sky" title={online.map((m) => m.machine).join(', ')}>
               <IconDeviceDesktopFilled size={13} /> reporting
             </span>
           ) : (
@@ -287,8 +287,8 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
   const openPr = useOpenPr();
   const offline = since(now, task.reportedAt) >= model.offlineMs;
   const active = !offline && since(now, task.lastActivityAt) < model.activeMs;
-  // Working in ink: teal is QA's and builds' (docs/design.md, "Colour"); a rail only for a state to see to.
-  const state = offline ? 'amber' : active ? 'ink' : 'muted';
+  // Working in sky blue (docs/design.md, "Colour"); a rail only for a state to see to.
+  const state = offline ? 'amber' : active ? 'sky' : 'muted';
   return (
     <li className={`pr${state === 'amber' ? ' status-amber' : ''}`}>
       <div className="pr-head">
@@ -409,7 +409,7 @@ function Issues({ items, nested }: { items: WorkIssue[]; nested?: boolean }) {
 }
 
 const SESSION = {
-  working: { tone: 'ink', label: () => 'working' },
+  working: { tone: 'sky', label: () => 'working' },
   waiting: { tone: 'amber', label: (login: string) => `waiting for ${login}` },
   idle: { tone: 'muted', label: () => 'idle' },
 } as const;

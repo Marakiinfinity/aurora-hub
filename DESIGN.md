@@ -247,7 +247,7 @@ good news and five hues for places and data, each tied to its meaning; the light
 
 ### Hues (places and data, never a state)
 
-- **Sky Blue** (#7cb7fb), **Aurora Pink** (#f49ac8), **Lantern Gold** (#f8c57a), **Periwinkle** (#a5b4fc), **Clear Sky** (#38bdf8): the sidebar zones (Me violet, Team blue, Project pink, the planners' Team page gold), the Pulse and Control room tiles' topics, a chart's series.
+- **Sky Blue** (#7cb7fb), **Aurora Pink** (#f49ac8), **Lantern Gold** (#f8c57a), **Periwinkle** (#a5b4fc), **Clear Sky** (#38bdf8): the sidebar zones (Me violet, Team blue, Project pink, the planners' Team page gold), the Pulse and Control room tiles' topics, a chart's series. Clear Sky is also the one state among them: something working (an agent's session, a reporter reporting).
 
 ### State
 

@@ -1520,8 +1520,7 @@ agents** under Me for a contributor; `web/src/AgentLanes.tsx`) draws a lane per
 PC that runs a reporter, the people with the latest activity first:
 its Claude sessions over the last 24 hours, 7 days or 14 days (24 hours
 first), the right end now. A lane takes the most urgent state of its PC's
-sessions: amber waiting for its human, ink working (teal is QA's and
-builds'), grey idle, a faint bar
+sessions: amber waiting for its human, sky blue working, grey idle, a faint bar
 on with no session shown, and nothing where it didn't report. Hovering a
 stretch gives its times and where its sessions ran (each task, its branch,
 its state and how many sessions). Beside each PC, its state now and its time
