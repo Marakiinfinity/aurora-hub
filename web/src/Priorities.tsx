@@ -121,6 +121,9 @@ export function focusLine(data: PrioritiesAnswer): string {
   return until.length ? `${end[0]?.toUpperCase()}${end.slice(1)} · ${mode}` : `No end set · ${mode}`;
 }
 
+/** The key of a reviewer's save, which a duty sheet listens for (`ReviewDutyField`). */
+const REVIEWER_SAVE = 'priorities-reviewer';
+
 /** The steering data, and its saves: each awaits the page holding the change. */
 export function usePriorities() {
   const qc = useQueryClient();
@@ -142,6 +145,7 @@ export function usePriorities() {
     ...on,
   });
   const reviewer = useMutation({
+    mutationKey: [REVIEWER_SAVE],
     mutationFn: ({
       login,
       reviews,
@@ -471,13 +475,26 @@ function ReviewDutyField({
   );
   // Another save of this reviewer during the pause (the Reviewer switch turned off, a contributor removed) drops
   // the step: saved after it, the step would make them a reviewer again. Their own saves start once it settled.
-  useEffect(() => {
-    if (busy && stepping.current) {
-      clearTimeout(stepping.current);
-      stepping.current = null;
-      setTyped(null);
-    }
-  }, [busy]);
+  // Heard from the mutation cache as the save starts: a pending state seen only in a render could come and go
+  // between two renders, and the step outlived it.
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      qc.getMutationCache().subscribe((e) => {
+        if (
+          e.type === 'updated' &&
+          e.action.type === 'pending' &&
+          e.mutation.options.mutationKey?.[0] === REVIEWER_SAVE &&
+          (e.mutation.state.variables as { login?: string } | undefined)?.login === login &&
+          stepping.current
+        ) {
+          clearTimeout(stepping.current);
+          stepping.current = null;
+          setTyped(null);
+        }
+      }),
+    [qc, login],
+  );
   // A click on the mode already on still saves a count typed for it.
   const choose = (k: DutyKind) => {
     choosing.current = false;

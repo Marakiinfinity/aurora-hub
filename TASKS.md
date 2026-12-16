@@ -464,6 +464,7 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - Check once public: the settings of `docs/maintaining.md` applied (the three rulesets, fork approval, code security), and a pull request touching `desktop/` shows `desktop-check`.
 - ✅ Three flaky browser tests made steady (No issue, [PR #214](https://github.com/Marakiinfinity/aurora-hub/pull/214); task `e2e-flakes`, 2026-12-16), found when PR #213's e2e job failed twice on races unrelated to it:
   - A reviewer's weekly duty dropped a count typed right after picking Goal or Limit: the field stayed enabled until the save's pending state reached the sheet, a timer later, and the save's success then cleared what was typed. The sheet is now busy from the click, and a save clears only the count it sent.
+  - A count stepped and then the Reviewer switch turned off could make them a reviewer again: the sheet dropped the waiting step only if it rendered the switch's save as pending, and on CI that save was over before the next render. The sheet now hears the save start from the mutation cache.
   - Contribute's "Offered to you" was folded after the planner's offer, so whether the fold counted it depended on the websocket: the test folds it before the offer.
   - A route still reading the server when its test ended failed the next test (`route.fetch: Test ended`): `review-starts`, `starts` and `qa-assign` let their routes go after each test.
   - ⬜ Later: every spec shares one fixture server, so one failing test can fail the next ones in its file on the state it left.

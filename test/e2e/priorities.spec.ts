@@ -407,7 +407,12 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   await open();
   await hold();
   await page.getByRole('button', { name: 'One more' }).click();
+  // Its save done while the clock is held: the step goes even when the page never rendered the save as pending.
+  const off = page.waitForResponse(
+    (r) => r.request().method() === 'PUT' && r.url().includes('/api/priorities/reviewers/'),
+  );
   await reviewer.click();
+  expect((await off).status()).toBe(204);
   await page.clock.resume();
   await expect(reviewer).not.toBeChecked();
   await expect(duty).toHaveCount(0);
