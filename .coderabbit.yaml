@@ -26,10 +26,10 @@ chat:
   # It answers in its threads without being mentioned: the agents' replies
   # are a conversation with it.
   auto_reply: true
-  # Only on an organisation's repositories: outside contributors couldn't
-  # drive it from comments (commands, learnings). This repository is a
-  # person's, where it has no effect yet; it holds once it moves to one.
-  allow_non_org_members: false
+  # Contributors talk with it too: they answer its findings on their own
+  # pull requests (docs/reviewing.md, "CodeRabbit"). What it learns from
+  # anyone waits for a maintainer's approval (knowledge_base below).
+  allow_non_org_members: true
 
 reviews:
   profile: chill
@@ -226,6 +226,10 @@ reviews:
 knowledge_base:
   learnings:
     scope: local
+    # A learning steers every later review, and anyone can teach one in a
+    # thread: the maintainers have 7 days to approve or reject it in
+    # CodeRabbit's dashboard before it applies on its own.
+    approval_delay: 7
   code_guidelines:
     enabled: true
     filePatterns:

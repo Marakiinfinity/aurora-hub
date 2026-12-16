@@ -217,7 +217,9 @@ scripts/review-threads.sh 42 --reply 4900227363 .scratch/reply.md   # answers in
 - Nobody closes its threads in its place (`@coderabbitai resolve`, Resolve
   on GitHub): when it holds to a finding the author is sure is wrong, the
   maintainer decides.
-- An outside contributor answers it too; when they leave its threads,
+- An outside contributor answers it too, and can ask it things in
+  comments; what anyone teaches it waits 7 days for a maintainer's
+  approval (docs/maintaining.md, "CodeRabbit"). When they leave its threads,
   the reviewer holds the conversation, and a real finding goes into the
   `## Changes requested` comment.
 - Each push starts a new review, which can open new threads.

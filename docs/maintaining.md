@@ -67,6 +67,13 @@ review. "Require conversation resolution" above makes its threads hold the
 merge; `scripts/merge-pr.sh` also waits for its review of the head
 ([Reviewing](reviewing.md#coderabbit)).
 
+Anyone can talk with it in a thread, outside contributors included, and
+what they say can teach it a learning that steers every later review. A
+new learning waits 7 days (`knowledge_base.learnings.approval_delay`):
+a maintainer approves or rejects it in CodeRabbit's dashboard
+(Learnings) in that time, else it applies on its own. Reject one that
+states a one-off preference or loosens a rule of AGENTS.md.
+
 ## Settings › Rules › Rulesets: release tags
 
 New tag ruleset, target the tags `v*` and `desktop-v*`, enforcement Active:
