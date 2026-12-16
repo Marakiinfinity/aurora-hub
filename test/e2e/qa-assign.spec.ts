@@ -36,12 +36,12 @@ test('a planner names the QA of a QA page row with none named', async ({ page })
   const sent = await picks(page, 922);
   await page.goto('/auth/login?next=%2Fqa');
   await page.getByRole('radio', { name: 'team' }).check();
-  const row = page.locator('li.pr', { hasText: 'Inventory search' });
+  const row = page.locator('li.row', { hasText: 'Inventory search' });
   const picker = row.getByRole('combobox');
   await expect(picker).toHaveValue('');
   await expect(picker.locator('option')).toHaveText(['Name a QA…', ...OPTIONS]);
   // Only rows with none named have one.
-  await expect(page.locator('li.pr', { hasText: 'Chat tabs keep their order' }).getByRole('combobox')).toHaveCount(0);
+  await expect(page.locator('li.row', { hasText: 'Chat tabs keep their order' }).getByRole('combobox')).toHaveCount(0);
 
   await picker.selectOption('qa-ben');
   await expect(row.getByText('Naming qa-ben on GitHub…')).toBeVisible();

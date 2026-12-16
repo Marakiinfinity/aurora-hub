@@ -688,6 +688,8 @@ with its Status still Waiting Review (the Aurora Viewer's procedure: the
 testers still check it) is on the bench too, as an open one is: given to
 them, closed as completed in the last 120 days.
 
+- **The lead line**: how many are ready to test, not in a build yet and
+  coming their way.
 - **The latest builds**: the latest nightly, with its downloads and how many
   of the reader's ready fixes it carries, and the latest stable release.
 - **Ready to test**: their To test (in Waiting Review, given to them, not
@@ -713,14 +715,20 @@ them, closed as completed in the last 120 days.
   only.
 - **Not in a build yet**: the fix merged after the latest nightly and the
   latest stable release, not answered by them; it moves to Ready to test by
-  itself once the next nightly is published.
+  itself once the next nightly is published. Its words wait, muted: "Fix
+  merged" is green.
 - **Coming your way**: given to them, the fix still open; or, in a build or
   with no PR, not in Waiting Review yet (Done left out).
 - Beside them: the crash signatures reported since the latest nightly (the
-  last week's without one), the most reported first, new ones said so, and
-  how many of their issues were done in the last 30 days. The crashes follow
-  their issues level like any crash ([Access](access.md)): with none, the
-  panel is empty.
+  last week's without one), the most reported first, a new one said so in
+  red ("No new crash since the nightly", with a green check, when there is
+  none), and how many of their issues were done in the last 30 days: in
+  green with thanks, and how many of them this week (from the Team tab's
+  done list, closed in the last 7 days); at none, where their first test
+  will be. **How the bench sorts** folds each section's rule away. The
+  crashes follow their issues level like any crash ([Access](access.md)).
+  A Ready to test or Not in a build yet list that is empty says so with a
+  green check.
 
 A QA sees the PRs that close an issue given to them, whatever their PRs
 level, on the bench only and only as it shows them ([Access](access.md)).
@@ -737,9 +745,14 @@ anyone else whose QA access shows the issue reads its runs, the steps each
 run copied included, but not the fix, shown to the QA given it only
 ([Access](access.md)).
 
+- Before a test starts, **The steps** fold shows the fix PR's steps, so a
+  QA reads them without starting one (a write). An issue outside the
+  reader's QA work says so, with the way back to the Test bench.
 - **Start test** copies the fix PR's How to test steps, as the bench shows
   them, into a run: a checklist where each step is **Passed**, **Failed**,
-  **Blocked** or **Skipped** (picked again, it is taken back), with a note.
+  **Blocked** or **Skipped** (picked again, it is taken back), with a note;
+  the one picked is a soft wash of its colour, the step's rail saying it
+  too (Skipped muted).
   When the PR gives none, the steps the Hub drafted
   ([below](#drafted-test-steps)). With no steps at all, the run has the
   build, the environment and the notes alone.
@@ -771,8 +784,8 @@ run copied included, but not the fix, shown to the QA given it only
   over** drops it, unposted, and keeps it in the issue's **Runs**, with its
   results; Start test then begins a new one, empty. Its confirmation says
   that nothing is posted and that a report is how a test ends (testers took
-  the footer's buttons for the way to finish). **Back to my tests** goes back
-  to the bench; everything is already saved. A test stays on the bench while it is under
+  the footer's buttons for the way to finish). **Back to the Test bench** goes
+  back to it; everything is already saved. A test stays on the bench while it is under
   way, under Coming once the tester has commented on the issue. Once the
   issue is no longer given to them (closed, or the board names another QA),
   the bench lists it under **Tests left under way**, and its page shows it
@@ -814,13 +827,14 @@ run copied included, but not the fix, shown to the QA given it only
 
 **Team**, every QA's issues:
 
-- **The summary**: how many open issues are given to a QA, how many of those
-  have none named on the board, and how many were done in the last 30 days
-  and in all. With a QA chosen, theirs first.
+- **The lead line**: how many open issues are given to a QA, how many of
+  those have none named on the board (orange), and how many were done in the
+  last 30 days and in all. With a QA chosen, theirs.
 - **QAs**: each login the board names on an issue, with the open issues given
   to them, those done in the last 30 days and in all, and when they last had
   one done; the busiest lately first. A QA's filter button narrows the page
-  to their issues.
+  to their issues. On a phone, the name, Testing and Done in 30 days; the
+  rest in the row's tooltip.
 - **Open**: the open issues by QA, those with none named first, then each
   QA's, the furthest along the board first (those off the board last). An
   issue with a QA named but without the label is shown, says so, and is
@@ -828,7 +842,9 @@ run copied included, but not the fix, shown to the QA given it only
   named has a **Name a QA** picker: the board's QA options, set on GitHub
   as in the issue panel ([writes](writes.md#a-planners-qa)); the row says
   "Naming …" until GitHub has it.
-- **Done in the last 30 days**: latest first, with their QA (the latest 300).
+- **Done in the last 30 days**: latest first, with their QA's avatar (the
+  latest 300), Done in green. Each row is the Hub's one row: its board
+  Status a tag, who works on it, "No QA named" in orange.
 
 "In all" goes as far back as GitHub has labelled issues: the Hub reads every
 `qa-assigned` issue, open and closed, the first time, then those changed
@@ -991,7 +1007,9 @@ on the claim** says when too. The Team page's history lists each write, at
 whose asking.
 
 - **For a contributor** (`src/widgets/your-prs.ts`, `web/src/YourPrs.tsx`),
-  in their words, with no team-only term:
+  in their words, with no team-only term, greeted by their name ("Hi
+  Cleo"), with a line of where their work stands; its sections share one
+  open style:
   - **Your pull requests**: every open PR of theirs, grouped by whose move
     it is: **Needs you** (red CI, changes asked, a conflict), **With the
     team** (in review, runs to approve, reviewed, approved, in the merge
@@ -1007,7 +1025,9 @@ whose asking.
     requested`; a team member's, not the author's own, nor a bot's; logins are public on
     GitHub), and a track of five steps (Opened,
     Checks, Review, Ready, Merged): the steps done in green, the next one
-    amber when it is theirs, violet when the team's, grey when in line.
+    amber when it is theirs, violet when the team's, grey when in line; the
+    next one stands taller and its name is bold, so it needs no colour to be
+    told apart.
   - **The description is a chip**, not a checklist: only a PR carrying
     `needs-description` shows "Description: n parts missing", which opens
     the parts the check's rules still find; a complete one shows nothing.
@@ -1020,16 +1040,17 @@ whose asking.
     the longest waiting), with why it is offered (who offered it, when; or
     the label it matched), and **Claim**; it folds to its title and its
     count (kept in this browser), and opens again when something new is
-    offered. **Claimed by you**: their claims, oldest first, each with
-    **Never mind**. **Assigned to you**, when there is any: the open issues
+    offered; with none, how offers arrive and the Board's Todo meanwhile.
+    **Claimed by you**: their claims, oldest first, each with **Never
+    mind**, then Undo for 8 seconds (claimed again). **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
     them or referring to them (`Refs #n`) that their access shows.
   - Beside them: **Your epics**, as on Today, for a contributor with epics
     in their areas; **Your review slots** (an outside contributor's: how many
     of their PRs are reviewed, of the limit, and which wait in line), **My
     machines**, and a **First time here?** guide (building the viewer,
-    claiming, the PR title and description, the slots) that folds away for
-    good once they have contributed: GitHub calls them a contributor on one
+    claiming, the PR title and description, the slots), first on a narrow
+    screen, that folds away for good once they have contributed: GitHub calls them a contributor on one
     of their PRs, or the Hub has a merged PR of theirs. The slots count the
     PRs their access shows: all of their own under the contributor rule.
 - **For a planner** (Offers): a lead line ("1 contributor · 0 offered · 0
@@ -1038,8 +1059,12 @@ whose asking.
   each a section named by their avatar and name, counting all of their
   issues and PRs, with what is offered to them, an **Offer** picker (the open issues on
   the board nobody is assigned or claimed, epics and bots' issues left out),
-  **Withdraw** for any planner's pick, their claims (**Claimed**, each with
-  **Release**), the issues assigned to them on GitHub and their open PRs.
+  **Withdraw** for any planner's pick (then Undo for 8 seconds), their
+  claims (**Claimed**, each with **Release**, which asks first: undoing it
+  would make the claim the planner's), the issues assigned to them on GitHub
+  and their open PRs, without the hat or avatar in their own section. **How
+  offers work** folds the rule away. A change that didn't go through says
+  so under its row or form.
   Offers, withdrawals, claims and releases are in the
   [Team page](access.md#the-team-page)'s access history, which only the
   planners read: an offer widens what someone sees, a claim narrows what

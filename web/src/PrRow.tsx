@@ -15,13 +15,24 @@ export function PrTags({ pr }: { pr: PrView }) {
 
 export { PrRow };
 
-export function PrList({ items, empty, dim }: { items: PrView[]; empty: string; dim?: boolean }) {
+export function PrList({
+  items,
+  empty,
+  dim,
+  theirs,
+}: {
+  items: PrView[];
+  empty: string;
+  dim?: boolean;
+  /** One author's own list: their avatar and hat left out (PrRow `theirs`). */
+  theirs?: boolean;
+}) {
   if (!items.length) return <p className="empty">{empty}</p>;
   return (
     <>
       <ul className="rows">
         {items.map((pr) => (
-          <PrRow key={pr.number} pr={pr} dim={dim} />
+          <PrRow key={pr.number} pr={pr} dim={dim} theirs={theirs} />
         ))}
       </ul>
       <LensLeftOut prs={items} />

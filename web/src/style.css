@@ -797,6 +797,10 @@ code {
   padding: 0 0 var(--sp-4);
 }
 .dialog-head {
+  /* It stays at the top while a long dialog scrolls: its title and Close in reach. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   padding: var(--sp-3) var(--sp-4);
@@ -811,7 +815,25 @@ code {
 .setting {
   padding: var(--sp-1) var(--sp-4) 0;
 }
-.setting h3 {
+/* Settings' parts (You, This device…): a name in ink over its sections; a part with none for this
+   reader hides. */
+.setting-part {
+  padding-top: var(--sp-2);
+}
+.setting-part + .setting-part {
+  margin-top: var(--sp-3);
+  border-top: 1px solid var(--surface-2);
+}
+.setting-part:not(:has(.setting)) {
+  display: none;
+}
+.setting-part-title {
+  margin: var(--sp-3) var(--sp-4) 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--ink);
+}
+.setting :is(h3, h4) {
   margin: var(--sp-4) 0 var(--sp-2);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -833,6 +855,9 @@ code {
 /* A hint in a tone (an error, a warning, "Copied."): `.hint` comes after the tones and would grey it. */
 .hint.tone-danger {
   color: var(--danger);
+}
+.hint.tone-amber {
+  color: var(--amber);
 }
 .hint.tone-warn {
   color: var(--warn);
@@ -1572,8 +1597,13 @@ fieldset.segmented {
 }
 
 /* Folding a page's section to its title (web/src/Pages.tsx). */
-.card-head .fold {
+.card-head .fold,
+.your-prs-head .fold {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   margin: 0 calc(-1 * var(--sp-half)) 0 calc(-1 * var(--sp-2));
   padding: var(--sp-half);
   border: 0;
@@ -1582,7 +1612,8 @@ fieldset.segmented {
   color: var(--muted);
   cursor: pointer;
 }
-.card-head .fold:hover {
+.card-head .fold:hover,
+.your-prs-head .fold:hover {
   color: var(--ink);
 }
 .icon-button.active {
@@ -1748,15 +1779,30 @@ fieldset.segmented {
 }
 
 /* The Team page's access parts (web/src/Access.tsx). */
-.access-how {
+/* A "How … works" fold: the explanation stays one click away (Access, the bench, Offers, Settings). */
+.access-how,
+.how-fold {
   margin: 0 0 var(--sp-3);
 }
-.access-how-head {
+.access-how-head,
+.how-fold-head {
+  min-height: 24px;
   color: var(--muted);
   font-size: var(--fs-13);
 }
-.access-how .hint {
+.access-how .hint,
+.how-fold .hint {
   margin-top: var(--sp-2);
+}
+.how-fold dl {
+  margin-bottom: 0;
+}
+.how-fold dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.how-fold dd {
+  margin: 0 0 var(--sp-1);
 }
 .access ul {
   margin: 0;
@@ -1854,6 +1900,7 @@ summary.fold {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  min-height: 24px;
   list-style: none;
   cursor: pointer;
 }
@@ -3035,9 +3082,6 @@ summary.fold:hover::before {
   flex-direction: column;
   gap: var(--sp-4);
 }
-.bench-lead {
-  margin: 0;
-}
 .bench-builds {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -3055,6 +3099,11 @@ summary.fold:hover::before {
 .bench-tag {
   font-size: var(--fs-16);
   font-weight: 600;
+}
+/* A build's name is a link to its release: underlined on hover. */
+a.bench-tag:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .bench-downloads {
   display: flex;
@@ -3078,9 +3127,6 @@ summary.fold:hover::before {
   flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
-}
-.bench-hint {
-  font-size: var(--fs-12);
 }
 .bench-side {
   display: flex;
@@ -3107,13 +3153,23 @@ summary.fold:hover::before {
   margin: var(--sp-1) 0 0;
   font-size: var(--fs-12);
 }
-/* Start test / Continue test: one line, the links wrap under it on a phone. */
+/* Start test / Continue test: one line, the links wrap under it on a phone; the Hub's own button size. */
 .bench-test-link {
+  font-size: var(--fs-14);
   white-space: nowrap;
 }
-.bench-note {
-  margin: 0;
-  font-size: var(--fs-12);
+/* The bench's links reach 24 px, the least WCAG asks of a target. */
+.bench-links a {
+  /* Inline-block, not flex: the words and the age inside keep their spaces. */
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
+/* A Ready row's line 2 names the build that carries the fix: on a phone it wraps, never cut. */
+@media (max-width: 600px) {
+  .bench .row-detail {
+    white-space: normal;
+  }
 }
 
 /* Person, epic and milestone pages (web/src/Pages.tsx) */
@@ -3619,6 +3675,10 @@ button.showcase-hl-note {
   }
   .qa-people td:last-child {
     padding: 0 var(--sp-1);
+  }
+  /* Done in all and Last done: in the row's tooltip, the three that matter on screen. */
+  .qa-people .qa-more {
+    display: none;
   }
 }
 /* A name is a link: dotted, so it shows without a colour of its own. */
@@ -4267,6 +4327,13 @@ a.person-link:hover {
   .contribute-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* One column: the side's panels join it, and the first-time guide, while it shows, comes first. */
+  .contribute-grid > .your-side {
+    display: contents;
+  }
+  .your-guide-panel {
+    order: -1;
+  }
 }
 .contribute-main,
 .your-side,
@@ -4340,6 +4407,17 @@ a.person-link:hover {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--sp-1);
+}
+.track-bar {
+  align-items: center;
+}
+/* The next step stands taller than the rest, whatever its colour. */
+.track-step:is(.now-team, .now-you, .now-line) {
+  height: 9px;
+}
+.track-labels .track-now {
+  color: var(--ink);
+  font-weight: 600;
 }
 .track-step {
   box-sizing: border-box;
@@ -6599,6 +6677,12 @@ button.hp-opt:hover {
   gap: var(--sp-1);
   margin: 0;
 }
+/* Each part but the last ends with its separator: a wrapped line starts with a part, never a dot. */
+.test-lead > :not(:last-child)::after {
+  content: " ·";
+  color: var(--muted);
+  font-weight: 400;
+}
 .test-start,
 .test-form,
 .test-history {
@@ -6733,22 +6817,26 @@ button.hp-opt:hover {
   grid-column: 1 / -1;
   font-size: var(--fs-13);
 }
-/* Each result in its own colour once picked, the text on it readable on both themes. */
+/* Each result in its own colour once picked: a soft wash, an edge and the words in that colour; the
+   step's rail says it too, so it needn't be the loudest thing on the page. */
+.test-results label.active:is(.passed, .failed, .blocked, .skipped) {
+  --result: var(--muted);
+  background: color-mix(in srgb, var(--result) var(--result-wash, 16%), transparent);
+  box-shadow: inset 0 0 0 1px var(--result);
+  color: var(--result);
+}
 .test-results label.active.passed {
-  background: var(--success);
-  color: var(--surface-0);
+  --result: var(--success);
 }
 .test-results label.active.failed {
-  background: var(--danger);
-  color: var(--surface-0);
+  --result: var(--danger);
 }
 .test-results label.active.blocked {
-  background: var(--warn);
-  color: var(--surface-0);
+  --result: var(--warn);
 }
-.test-results label.active.skipped {
-  background: var(--muted-dim);
-  color: var(--surface-0);
+/* On white a 16% wash takes the red and amber words under 4.5:1; 12% keeps them over it. */
+:root[data-theme="light"] .test-results {
+  --result-wash: 12%;
 }
 .test-foot {
   display: flex;
@@ -6798,6 +6886,9 @@ button.hp-opt:hover {
 .test-result.blocked {
   color: var(--warn);
 }
+.test-result.skipped {
+  color: var(--muted);
+}
 .test-history-notes {
   white-space: pre-wrap;
 }
@@ -6814,7 +6905,9 @@ button.hp-opt:hover {
 }
 .test-report-title {
   margin: 0;
-  font-size: var(--fs-14);
+  /* Where the test ends: a section title's size. */
+  font-size: var(--fs-16);
+  font-weight: 600;
 }
 /* How the test ends when the page can't post it yet (no leave, or reports off): a callout, not a footnote. */
 .test-report-callout {
@@ -7028,6 +7121,10 @@ button.hp-opt:hover {
   .agents-head {
     flex-wrap: wrap;
   }
+  /* The lead takes the line; the span switch goes under it. */
+  .agents-lead {
+    flex-basis: 100%;
+  }
 }
 .lane-legend {
   display: flex;
@@ -7166,6 +7263,16 @@ button.hp-opt:hover {
   position: absolute;
   right: 0;
   white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .lane-tick-near {
+    display: none;
+  }
+}
+.lane-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 @media (max-width: 720px) {
   .lane-row {
@@ -7359,7 +7466,8 @@ button.hp-opt:hover {
   /* Checkpoint 6: the Test bench's links and folds, a card's fold, the test's and Settings' fields. */
   .bench-links a,
   .bench-steps > summary,
-  .card-head .fold {
+  .card-head .fold,
+  .your-prs-head .fold {
     position: relative;
   }
   .bench-links a::after,
@@ -7368,7 +7476,8 @@ button.hp-opt:hover {
     position: absolute;
     inset: -12px -4px;
   }
-  .card-head .fold::after {
+  .card-head .fold::after,
+  .your-prs-head .fold::after {
     content: "";
     position: absolute;
     inset: -13px;
@@ -7401,6 +7510,31 @@ button.hp-opt:hover {
 /* People (web/src/work.tsx): the lead line, and a heading's count after it, muted. */
 .work-lead {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
+}
+.work-lead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+}
+.work-lead-row .work-lead {
+  flex: 1 1 280px;
+}
+.card.alone .work-lead-row .filter-bar {
+  flex: 1 1 420px;
+  margin: var(--sp-2) var(--sp-4) 0;
+}
+/* A person's heading: their avatar and name, the size of the rows' titles (not a card part's caps). */
+.person-head > .person-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
 }
 .count-after {
   margin-left: var(--sp-1);

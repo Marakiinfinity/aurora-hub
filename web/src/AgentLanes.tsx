@@ -13,6 +13,7 @@ import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
 import { setPageTitle } from './title';
 import type { Lane, LaneSegment, LaneState, LanesModel, SpanPlace } from './types';
+import { AvatarDot } from './WorkRow';
 import { Pending } from './widgets';
 
 const SPANS = [
@@ -120,11 +121,15 @@ export function ticksOf(since: number, now: number, days: number): number[] {
 function Axis({ since, now, days }: { since: number; now: number; days: number }) {
   return (
     <div className="lane-axis" aria-hidden="true">
-      {ticksOf(since, now, days).map((t) => (
-        <span key={t} className="lane-tick" style={{ left: `${((t - since) / (now - since)) * 100}%` }}>
-          {days === 1 ? hour(t) : day(t)}
-        </span>
-      ))}
+      {ticksOf(since, now, days).map((t) => {
+        const at = (t - since) / (now - since);
+        // A tick close to "now" steps aside on a phone, where it would run into it (style.css).
+        return (
+          <span key={t} className={`lane-tick${at > 0.86 ? ' lane-tick-near' : ''}`} style={{ left: `${at * 100}%` }}>
+            {days === 1 ? hour(t) : day(t)}
+          </span>
+        );
+      })}
       <span className="lane-axis-now">now</span>
     </div>
   );
@@ -201,7 +206,7 @@ export function AgentsPage() {
         </li>
       </ul>
       {lanes.length ? (
-        <section className="card lanes">
+        <section className="card lanes" aria-label="Lanes, one per PC">
           <div className="lane-row lane-row-axis">
             <span />
             <Axis since={since} now={now} days={data.days} />
@@ -211,7 +216,12 @@ export function AgentsPage() {
             p.lanes.map((lane, i) => (
               <div key={`${p.login}/${lane.machine}`} className={`lane-row${i === 0 ? ' lane-first' : ''}`}>
                 <div className="lane-label">
-                  {i === 0 ? <PersonLink login={p.login} /> : null}
+                  {i === 0 ? (
+                    <span className="lane-who">
+                      <AvatarDot login={p.login} />
+                      <PersonLink login={p.login} />
+                    </span>
+                  ) : null}
                   <span className="lane-machine">
                     {lane.machine} <span className="muted">· {nowText(lane)}</span>
                   </span>

@@ -90,7 +90,11 @@ reports).
 Until its first read, a card says `Loading…`; when the read fails, why, in
 red (`Pending` in `web/src/widgets.tsx`), never `Loading…` for ever. An
 empty list says so in muted words. What folds shows one chevron before its
-summary (`summary.fold`), turned down when open.
+summary (`summary.fold`), turned down when open. A rule or an explanation
+longer than a line goes in a **How … works** fold (`.how-fold`: How levels
+work, How the bench sorts, How offers work, Settings' How it works) under a
+one-line hint. Settings reads in four parts: You, This device, Agents and
+tokens, The Hub; its header stays at the top as it scrolls.
 
 An address that is no page answers a browser with a page in the sign-in
 pages' look that says so and leads to the start page; an API call keeps

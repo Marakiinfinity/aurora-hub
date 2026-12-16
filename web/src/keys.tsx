@@ -162,7 +162,7 @@ export function Shortcuts() {
   const [on, setOn] = useState(lettersOn);
   return (
     <section className="setting" aria-labelledby="keys-label" id="keyboard">
-      <h3 id="keys-label">Keyboard</h3>
+      <h4 id="keys-label">Keyboard</h4>
       <label className="keys-switch">
         <input
           type="checkbox"

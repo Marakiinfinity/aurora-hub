@@ -270,7 +270,7 @@ export function Tag({
   className,
   children,
 }: {
-  tone?: Tone | 'muted';
+  tone?: ReasonTone;
   title?: string;
   className?: string;
   children: ReactNode;
@@ -323,7 +323,18 @@ export function prReason(pr: PrView): RowProps['reason'] {
 }
 
 /** A PR in any list: the cards, the side panel's lists. */
-export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
+export function PrRow({
+  pr,
+  children,
+  dim,
+  theirs,
+}: {
+  pr: PrView;
+  children?: ReactNode;
+  dim?: boolean;
+  /** In a section of the author's own (Offers): no avatar and no Contributor hat, it's all them. */
+  theirs?: boolean;
+}) {
   // The shared filter (lens.tsx): a PR it leaves out isn't drawn.
   if (!useLens().matches(pr)) return null;
   const reason = prReason(pr);
@@ -341,7 +352,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
         {agents}
       </Tag>,
     );
-  if (pr.outside) tags.push(<Tag key="outside">Contributor</Tag>);
+  if (pr.outside && !theirs) tags.push(<Tag key="outside">Contributor</Tag>);
   return (
     <WorkRow
       kind="pr"
@@ -354,7 +365,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
       // A conflict under another reason still needs a rebase.
       detail={pr.conflicting && reason?.text !== 'Conflicts with main' ? 'needs a rebase' : null}
       tags={tags}
-      person={pr.author}
+      person={theirs ? null : pr.author}
       since={pr.updatedAt}
       sinceTitle="Last updated"
       dim={dim}

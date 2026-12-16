@@ -47,8 +47,8 @@ test('a QA carries on a test, takes the new steps, saves as they go, and drops i
   await expect(again.getByRole('textbox', { name: 'Notes' })).toHaveValue('Tried twice.');
   await expect(again.getByRole('textbox', { name: 'Environment' })).toHaveValue('Windows 11, Aditi beta grid');
 
-  // Back to my tests leads to the bench; Start over says it posts nothing before it drops the test.
-  await expect(again.getByRole('link', { name: 'Back to my tests' })).toHaveAttribute('href', '/qa');
+  // Back to the Test bench leads to the bench; Start over says it posts nothing before it drops the test.
+  await expect(again.getByRole('link', { name: 'Back to the Test bench' })).toHaveAttribute('href', '/qa');
   await again.getByRole('button', { name: 'Start over' }).click();
   // It asks on a line in place, saying it posts nothing.
   await expect(page.getByRole('alert')).toContainText('Nothing is posted');

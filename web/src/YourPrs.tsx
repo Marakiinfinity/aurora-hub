@@ -154,9 +154,12 @@ export function Track({ done, now, broken }: { done: number; now: ExplainedPr['t
           />
         ))}
       </div>
+      {/* The next step's name in ink and bold: done and next differ by more than their hue. */}
       <div className="track-labels" aria-hidden>
-        {TRACK.map((s) => (
-          <span key={s}>{s}</span>
+        {TRACK.map((s, i) => (
+          <span key={s} className={i === done && now ? 'track-now' : undefined}>
+            {s}
+          </span>
         ))}
       </div>
     </div>
@@ -218,7 +221,7 @@ export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }
         )}
       </section>
       {yours.merged ? null : (
-        <section className="side-panel" aria-labelledby="your-guide">
+        <section className="side-panel your-guide-panel" aria-labelledby="your-guide">
           <h3 id="your-guide">First time here?</h3>
           <ol className="your-guide">
             <li>

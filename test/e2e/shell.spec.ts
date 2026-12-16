@@ -154,3 +154,15 @@ test("the phone's menu closes from its own button, and search offers what was la
   await tabs.getByRole('button', { name: 'Search' }).click();
   await expect(box.getByRole('group', { name: 'Recent' }).getByRole('option')).toHaveText([/Board/]);
 });
+
+test('Settings closed with Escape opens again at the next click', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/auth/login?next=/today');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+});

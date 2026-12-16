@@ -273,7 +273,7 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   const drafts = settings.locator('#showcase-drafts');
-  await expect(drafts.getByRole('heading', { name: 'Showcase drafts' })).toBeVisible();
+  await expect(drafts.getByRole('heading', { name: 'Drafts by the Hub' })).toBeVisible();
   // This month's drafts, redrafts and plans, and last month's backfill at half price.
   const months = drafts.getByRole('table');
   await expect(months).toHaveCount(2);
@@ -294,7 +294,7 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
   await expect(
     dev.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'API tokens' }),
   ).toBeVisible();
-  await expect(dev.getByRole('heading', { name: 'Showcase drafts' })).toHaveCount(0);
+  await expect(dev.getByRole('heading', { name: 'Drafts by the Hub' })).toHaveCount(0);
   await theirs.close();
 });
 

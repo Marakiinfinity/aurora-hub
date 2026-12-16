@@ -46,6 +46,8 @@ export function useWidget<T>(id: WidgetId) {
 
 /** Whether a card is alone on its page (web/src/main.tsx CardPage). */
 export const CardAlone = createContext(false);
+/** A page's PR filter, for a card alone that sets it beside its own lead line (People): null elsewhere. */
+export const CardFilter = createContext<ReactNode>(null);
 
 export function Card({
   title,

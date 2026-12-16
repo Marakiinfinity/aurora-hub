@@ -56,7 +56,7 @@ import { setActCount, setPageTitle, usePageTitle } from './title';
 import type { Access, MeModel, SessionUser, TodayModel, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { ViewAsPage } from './ViewAsPage';
-import { CardAlone, useWidget } from './widgets';
+import { CardAlone, CardFilter, useWidget } from './widgets';
 import { Work } from './work';
 import './style.css';
 import { paletteActions } from './actions';
@@ -374,6 +374,9 @@ const CARD_PAGE_LEADS: Record<string, string> = {
 /** The card pages of columns and long rows, in the wide frame (docs/design.md, "Pages"); the others read at 920 px. */
 const WIDE_CARD_PAGES = new Set(['/board', '/people', '/builds']);
 
+/** The card pages whose one card draws the filter beside its own lead line. */
+const FILTER_BY_LEAD = new Set(['/people']);
+
 /** A card's own page (web/src/nav.ts): its cards one above the other, those their access leaves something in. */
 function CardPage({ path, cards, filter }: { path: string; cards: string[]; filter: boolean }) {
   const page = CARD_PAGES[path];
@@ -388,14 +391,17 @@ function CardPage({ path, cards, filter }: { path: string; cards: string[]; filt
   return (
     <main className={`card-page${WIDE_CARD_PAGES.has(path) ? ' wide' : ''}`}>
       {CARD_PAGE_LEADS[path] && ids.length ? <p className="page-lead card-page-lead">{CARD_PAGE_LEADS[path]}</p> : null}
-      {/* The PRs' filter, on the pages whose cards list PRs (People, Builds), for whoever sees PRs. */}
-      {filter && ids.length ? <CardsFilterBar key={path} /> : null}
+      {/* The PRs' filter, on the pages whose cards list PRs (People, Builds), for whoever sees PRs. On
+          People the card puts it beside its lead line: the lead first, its tool to the right. */}
+      {filter && ids.length && !FILTER_BY_LEAD.has(path) ? <CardsFilterBar key={path} /> : null}
       {ids.length ? (
         <CardAlone.Provider value={alone}>
-          {ids.map((id) => {
-            const Card = CARDS[id]?.Component;
-            return Card ? <Card key={id} /> : null;
-          })}
+          <CardFilter.Provider value={filter && FILTER_BY_LEAD.has(path) ? <CardsFilterBar key={path} /> : null}>
+            {ids.map((id) => {
+              const Card = CARDS[id]?.Component;
+              return Card ? <Card key={id} /> : null;
+            })}
+          </CardFilter.Provider>
         </CardAlone.Provider>
       ) : (
         <p className="empty">Your access leaves nothing on this page.</p>

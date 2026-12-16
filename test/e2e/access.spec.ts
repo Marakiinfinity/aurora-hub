@@ -272,7 +272,15 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.locator('li', { hasText: 'Weather menu' })).toContainText('Start it');
   await page.reload();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
+  // A planner's Release asks first: it can't be undone as theirs.
   await theirSection.getByRole('button', { name: 'Release #902' }).click();
+  await theirSection.getByRole('alert').getByRole('button', { name: 'Release' }).click();
+  await expect(theirSection).toContainText('offered by tester');
+  // A withdrawal says so, with Undo for a few seconds.
+  await theirSection.getByRole('button', { name: 'Withdraw #902' }).click();
+  await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
+  await expect(theirSection.getByRole('status')).toContainText('Withdrawn: #902');
+  await theirSection.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect(theirSection).toContainText('offered by tester');
   await theirSection.getByRole('button', { name: 'Withdraw #902' }).click();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');

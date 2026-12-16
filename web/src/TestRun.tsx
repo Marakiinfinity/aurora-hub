@@ -104,7 +104,17 @@ export function TestRunPage({ number }: { number: number }) {
   return (
     <Shell lead={`Test #${number}`} github={data?.issue.url}>
       {!data ? (
-        <Status error={error} what="this test" invalid="That address names no issue." />
+        (error as Error | null)?.message === '404' ? (
+          // The server answers 404 for an issue outside the reader's QA work: say so, and the way back.
+          <p className="empty">
+            This test isn't in your QA work: it's someone else's, or the issue isn't a QA one.{' '}
+            <a className="prose-link" href="/qa" onClick={follow('/qa')}>
+              Back to the Test bench
+            </a>
+          </p>
+        ) : (
+          <Status error={error} what="this test" invalid="That address names no issue." />
+        )
       ) : (
         <TestBody n={number} data={data} queryKey={key} />
       )}
@@ -142,29 +152,35 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
     });
   return (
     <div className="test-run">
+      {/* Each part ends with its own separator, so a wrapped line never starts with one (style.css .test-lead). */}
       <p className="test-lead">
         <strong>{issue.title}</strong>
+        {issue.status ? <span className="muted">{issue.status}</span> : null}
         <span className="muted">
-          {issue.status ? ` · ${issue.status}` : ''}
-          {issue.qa ? ' · given to ' : ' · no QA named'}
-          {issue.qa ? <PersonLink login={issue.qa} /> : null}
-          {fix ? (
+          {issue.qa ? (
             <>
-              {' · fixed by '}
-              <a href={fix.url} target="_blank" rel="noreferrer">
-                PR #{fix.number}
-              </a>
-              {fix.mergedAt ? (
-                <>
-                  {', merged '}
-                  <Since at={fix.mergedAt} />
-                </>
-              ) : (
-                ', still open'
-              )}
+              given to <PersonLink login={issue.qa} />
             </>
-          ) : null}
+          ) : (
+            'no QA named'
+          )}
         </span>
+        {fix ? (
+          <span className="muted">
+            {'fixed by '}
+            <a href={fix.url} target="_blank" rel="noreferrer">
+              PR #{fix.number}
+            </a>
+            {fix.mergedAt ? (
+              <>
+                {', merged '}
+                <Since at={fix.mergedAt} />
+              </>
+            ) : (
+              ', still open'
+            )}
+          </span>
+        ) : null}
       </p>
       {message ? (
         <p className="test-error" role="alert">
@@ -184,9 +200,24 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
                 : fix?.notApplicable
                   ? `PR #${fix.number} has no steps: “${fix.notApplicable}”. Follow the issue.`
                   : data.drafting
-                    ? 'No steps yet: have the Hub draft them above, or follow the issue and note what you did.'
+                    ? // The drafting card above says there are none: this one only offers the other way.
+                      'Or start without steps: follow the issue and note what you did.'
                     : 'No steps from a fix PR: follow the issue, and note what you did.'}
           </p>
+          {fix?.steps.length ? (
+            // Read them before starting: starting is a write.
+            <details className="bench-steps">
+              <summary className="fold">The steps</summary>
+              <ol>
+                {fix.steps.map((s) => (
+                  <li key={s.number}>
+                    <span>{s.step}</span>
+                    {s.expect ? <span className="bench-expect">Expect: {s.expect}</span> : null}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
           <p className="test-start-text muted">
             Each result is saved as you go: you can carry on from another device.
             {data.builds[0] ? ` It starts on ${data.builds[0].tag}.` : ''}
@@ -663,7 +694,7 @@ function RunForm({
         ) : null}
         <span className="spacer" />
         <a className="button" href="/qa" onClick={follow('/qa')} title="Your results are saved: carry on any time">
-          Back to my tests
+          Back to the Test bench
         </a>
         <button
           type="button"

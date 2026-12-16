@@ -356,15 +356,25 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
           some. A role without a rule sees only its own. Planners see everything.
         </p>
       </details>
-      <div className="plan-table-wrap">
+      {/* It scrolls sideways on a phone: a named stop for the keyboard, so the arrows can scroll it. */}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to be scrolled by keyboard */}
+      <section className="plan-table-wrap" tabIndex={0} aria-label="Each role's access">
         <table className="plan-table access-table">
           <thead>
             <tr>
-              <th className="plan-cell">Role</th>
-              <th className="plan-cell">PRs</th>
-              <th className="plan-cell">Issues</th>
-              <th className="plan-cell">QA</th>
-              <th className="plan-cell">
+              <th scope="col" className="plan-cell">
+                Role
+              </th>
+              <th scope="col" className="plan-cell">
+                PRs
+              </th>
+              <th scope="col" className="plan-cell">
+                Issues
+              </th>
+              <th scope="col" className="plan-cell">
+                QA
+              </th>
+              <th scope="col" className="plan-cell">
                 <span className="visually-hidden">Labels</span>
               </th>
             </tr>
@@ -382,7 +392,7 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
       {undo ? (
         <UndoLine
           key={undo.id}

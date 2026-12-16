@@ -21,8 +21,8 @@ import type {
   WorkSession,
   WorkTask,
 } from './types';
-import { Tag, WorkRow } from './WorkRow';
-import { Card, CardAlone, Pending, useWidget } from './widgets';
+import { AvatarDot, Tag, WorkRow } from './WorkRow';
+import { Card, CardAlone, CardFilter, Pending, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
 function useNow() {
@@ -61,6 +61,7 @@ export function Work() {
   const prs = data?.people.reduce((n, p) => n + p.prs.length, 0) ?? 0;
   // Alone on the People page, under the bar's h1: its parts are h2s, and a lead line says what is in it.
   const alone = useContext(CardAlone);
+  const filterBar = useContext(CardFilter);
   const H = alone ? 'h2' : 'h3';
   return (
     <Card
@@ -75,23 +76,34 @@ export function Work() {
       ) : (
         <>
           {alone ? (
-            <p className="page-lead work-lead">
-              {[
-                `${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} at work`,
-                `${prs} open PR${prs === 1 ? '' : 's'}`,
-                `${tasks} agent task${tasks === 1 ? '' : 's'}`,
-                data.unassigned.total ? `${data.unassigned.total} in progress with nobody assigned` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
+            // The lead line first, its tool (the PRs' filter) to its right (docs/design.md, "Pages").
+            <div className="work-lead-row">
+              <p className="page-lead work-lead">
+                {[
+                  `${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} at work`,
+                  `${prs} open PR${prs === 1 ? '' : 's'}`,
+                  `${tasks} agent task${tasks === 1 ? '' : 's'}`,
+                  data.unassigned.total ? `${data.unassigned.total} in progress with nobody assigned` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {filterBar}
+            </div>
           ) : null}
           <NeedsYou model={data} now={now} mine={mine} heading={H} />
           {data.people.length === 0 ? (
             <p className="empty">No open PR, In progress issue or reporter on the team.</p>
           ) : (
             people.map((p) => (
-              <Person key={p.login} person={p} model={data} now={now} me={p.login.toLowerCase() === mine} />
+              <Person
+                key={p.login}
+                person={p}
+                model={data}
+                now={now}
+                me={p.login.toLowerCase() === mine}
+                heading={alone ? 'h3' : 'h4'}
+              />
             ))
           )}
           {data.unassigned.total ? (
@@ -117,14 +129,28 @@ export function Work() {
   );
 }
 
-function Person({ person, model, now, me }: { person: WorkPerson; model: WorkModel; now: number; me: boolean }) {
+function Person({
+  person,
+  model,
+  now,
+  me,
+  heading: H,
+}: {
+  person: WorkPerson;
+  model: WorkModel;
+  now: number;
+  me: boolean;
+  /** A heading under the card's parts: their group has a place in the page's outline. */
+  heading: 'h3' | 'h4';
+}) {
   const online = person.machines.filter((m) => since(now, m.reportedAt) < model.offlineMs);
   return (
     <div className={me ? 'person me' : 'person'}>
       <div className="person-head">
-        <b>
+        <H className="person-name">
+          <AvatarDot login={person.login} />
           <PersonLink login={person.login} />
-        </b>
+        </H>
         {me ? <span className="tag tone-muted">you</span> : null}
         <span className="muted">
           {[
@@ -214,13 +240,13 @@ function GithubList({ person }: { person: WorkPerson }) {
   const prs = person.github.flatMap((x) => (x.kind === 'pr' ? [x.pr] : []));
   return (
     <>
-      <GithubRows items={shown} />
+      <GithubRows items={shown} login={person.login} />
       {rest.length ? (
         <details className="older-tasks">
           <summary className="fold">
             {rest.length} more PR{rest.length > 1 ? 's' : ''} or issue{rest.length > 1 ? 's' : ''}
           </summary>
-          <GithubRows items={rest} />
+          <GithubRows items={rest} login={person.login} />
         </details>
       ) : null}
       {prs.length ? <LensLeftOut prs={prs} /> : null}
@@ -229,7 +255,7 @@ function GithubList({ person }: { person: WorkPerson }) {
 }
 
 /** PRs and issues in their order: each run of one kind in its own list, styled as that kind. */
-function GithubRows({ items }: { items: WorkGithubItem[] }) {
+function GithubRows({ items, login }: { items: WorkGithubItem[]; login: string }) {
   const runs: WorkGithubItem[][] = [];
   for (const x of items) {
     const last = runs.at(-1);
@@ -242,7 +268,12 @@ function GithubRows({ items }: { items: WorkGithubItem[] }) {
       {runs.map((run) =>
         run[0].kind === 'pr' ? (
           <ul key={key(run[0])} className="prs">
-            {run.flatMap((x) => (x.kind === 'pr' ? [<PrRow key={x.pr.number} pr={x.pr} />] : []))}
+            {/* Under their own heading: their own PRs drop the avatar and hat, it's all them. */}
+            {run.flatMap((x) =>
+              x.kind === 'pr'
+                ? [<PrRow key={x.pr.number} pr={x.pr} theirs={x.pr.author?.toLowerCase() === login.toLowerCase()} />]
+                : [],
+            )}
           </ul>
         ) : (
           <Issues key={key(run[0])} items={run.flatMap((x) => (x.kind === 'issue' ? [x.issue] : []))} />
