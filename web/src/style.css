@@ -888,6 +888,10 @@ code {
   gap: var(--sp-2);
   margin-bottom: var(--sp-3);
 }
+/* A word beside the form's button (On., a cost) sits on its centre line. */
+.token-form > span {
+  align-self: center;
+}
 /* Offers' issue picker: it gives way on a phone, the Offer button stays in sight. */
 .offer-form select {
   flex: 1 1 0;
