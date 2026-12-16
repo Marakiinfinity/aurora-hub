@@ -7524,6 +7524,10 @@ button.hp-opt:hover {
   flex: 1 1 420px;
   margin: var(--sp-2) var(--sp-4) 0;
 }
+/* Nothing after the field here: its spacer would leave an empty strip in the box. */
+.work-lead-row .filter-row > .spacer:last-child {
+  display: none;
+}
 /* A person's heading: their avatar and name, the size of the rows' titles (not a card part's caps). */
 .person-head > .person-name {
   display: inline-flex;
