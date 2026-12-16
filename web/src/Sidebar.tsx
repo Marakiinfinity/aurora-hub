@@ -281,7 +281,7 @@ export function Sidebar(p: ShellProps) {
       <RailRoles {...p.roleView} />
       <nav className="side-nav" aria-label="Pages">
         {p.zones.map((z) => (
-          <div key={z.id} className="nav-zone">
+          <div key={z.id} className={`nav-zone zone-${z.id}`}>
             <span className="zone-label" id={`${id}-${z.id}`}>
               {z.label}
             </span>
@@ -298,7 +298,7 @@ export function Sidebar(p: ShellProps) {
       <div className="side-foot">
         {p.planner ? (
           <a
-            className="nav-item"
+            className="nav-item zone-plan"
             href={TEAM_PATH}
             onClick={follow(TEAM_PATH)}
             aria-label="Team: who signs in, the Team Focus, who sees what"
@@ -371,6 +371,7 @@ export function TabBar(p: ShellProps) {
             <a
               key={pg.id}
               href={pg.path}
+              className={`zone-${pg.zone}`}
               aria-current={pg.id === p.current ? 'page' : undefined}
               onClick={follow(pg.path)}
             >

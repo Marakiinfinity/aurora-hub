@@ -77,8 +77,8 @@ export function MergeQueue() {
                       ) : i.run.failed ? (
                         <span className="tone-danger">CI failed ({i.run.failed})</span>
                       ) : (
-                        // Healthy is not shouted: muted, as on every other row.
-                        <span className="muted">CI passed</span>
+                        // Good news, in green.
+                        <span className="tone-success">CI passed</span>
                       )}
                     </a>
                   ) : null}

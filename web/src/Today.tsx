@@ -5,7 +5,7 @@
 // your PRs through the pipeline, your machines and main. The rows are shared
 // with a person's page: the same items, drawn the same way.
 
-import { IconAlertTriangleFilled, IconInfoCircle, IconListNumbers } from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconCircleCheck, IconInfoCircle, IconListNumbers } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
@@ -214,13 +214,16 @@ export function TodayPage() {
           ) : null}
           {first ? null : (
             // Nothing waits on them: said warmly, where the next action would be.
-            <p className="next-clear">You're clear for now.</p>
+            <p className="next-clear">
+              <IconCircleCheck size={20} className="clear-check" aria-hidden /> All clear: nothing waits on you.
+            </p>
           )}
           <Stage
             id="act"
             label="Act now"
             note={first ? (rest.length ? `${rest.length} more` : null) : null}
             empty={first ? 'Nothing else waits on you now.' : 'Nothing waits on you now.'}
+            clear
           >
             {rest.length ? (
               <WorkList
@@ -438,6 +441,7 @@ function Stage({
   label,
   note,
   empty,
+  clear = false,
   tools,
   children,
 }: {
@@ -445,6 +449,8 @@ function Stage({
   label: string;
   note?: string | null;
   empty: string;
+  /** Empty is good news: a green check before its words. */
+  clear?: boolean;
   tools?: ReactNode;
   children: ReactNode;
 }) {
@@ -453,7 +459,15 @@ function Stage({
     return (
       // Still a heading when empty: the page's outline doesn't change with the data.
       <section className="stage-empty" aria-labelledby={`today-${id}`}>
-        <h2 id={`today-${id}`}>{label}</h2> <span className="muted">{empty}</span>
+        <h2 id={`today-${id}`}>{label}</h2>{' '}
+        {clear ? (
+          <span className="stage-clear">
+            <IconCircleCheck size={16} className="clear-check" aria-hidden />
+            {empty}
+          </span>
+        ) : (
+          <span className="muted">{empty}</span>
+        )}
         <span className="spacer" />
         {tools}
       </section>
@@ -621,7 +635,7 @@ function DoneToday({ done }: { done: TodayModel['done'] }) {
   const reviewed = done.reviewed.filter((r) => today(r.at)).length;
   const merged = done.merged.filter((m) => today(m.at)).length;
   return (
-    <section className="side-panel" aria-labelledby="done-today">
+    <section className={`side-panel${reviewed + merged ? ' done-some' : ''}`} aria-labelledby="done-today">
       <h3 id="done-today">Done today</h3>
       {reviewed + merged === 0 ? (
         <p className="muted">Nothing yet today.</p>
@@ -635,6 +649,7 @@ function DoneToday({ done }: { done: TodayModel['done'] }) {
           </span>
         </div>
       )}
+      {reviewed + merged ? <p className="done-kind">Nice work today, thank you.</p> : null}
     </section>
   );
 }
@@ -783,7 +798,7 @@ function MainPanel() {
         </a>
       </h3>
       <p>
-        {/* Green only for a status dot: a healthy main in ink, red when broken. */}
+        {/* Good news in green after its dot; red when broken. */}
         <span className={ci?.state === 'Fail' ? 'tone-danger' : ci?.state === 'Ok' ? 'main-ok' : 'muted'}>
           {ci?.state === 'Ok' ? <span className="dot tone-success" aria-hidden /> : null}
           {ci ? (ci.state === 'Fail' ? 'CI red' : ci.state === 'Ok' ? 'CI green' : ci.label) : 'No CI read'}

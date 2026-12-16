@@ -200,7 +200,7 @@ under a decision's row there, and `outside` the Contributors' view.
   it since Pulse: its counts are Pulse's You tile, and the Act now count of
   the sidebar, the tab and the app.
 - **`builds`**: `main`'s head and CI (failed checks named; a red or running CI
-  with its rail, a green one a green dot and "CI green", no rail), the latest
+  with its rail, a green one a green dot and "CI green" in green, no rail), the latest
   merge-queue runs, the PRs merged since the last nightly (what the next
   one will bring, of the latest 60 merges; with no nightly yet, those 60;
   the first ten shown, in the one row, each opening its side panel; not narrowed by the
@@ -507,15 +507,17 @@ Hub](reporter.md#start-work-from-the-hub)), not under View as. A PR next
   and the page counts its own day; a reader whose access shows only some
   PRs keeps a review only while its PR is open, and a merge only of a PR
   they see; bots' PRs, a Dependabot update you merged included, don't
-  count; "Nothing yet today" until there is one), **My PRs** (to [its page](#my-prs); each open PR of yours
+  count; "Nothing yet today" until there is one, then a green edge and
+  wash and "Nice work today, thank you."), **My PRs** (to [its page](#my-prs); each open PR of yours
   on My PRs' track, Opened, Checks, Review, Ready, Merged, in the words Today's rows use: red when
-  broken (red CI, a conflict), amber for changes asked, uncoloured when it is the team's move; a held
+  broken (red CI, a conflict), amber for changes asked, violet when it is the team's move, the steps done green; a held
   PR says why), **My machines** for a dev
   or a contributor (each PC a line: waiting, working, idle or offline; one
   line to set a reporter up without one), and **main** (its CI and the
   nightly).
 
-With nothing to act on, **You're clear for now.** stands where the next
+With nothing to act on, **All clear: nothing waits on you.**, with a green
+check on a soft green wash, stands where the next
 action would be. The next action's button says its verb (**Fix #43**,
 **Review #45**, **Test #928**; **Open** where none fits), its icon is its
 item's own, and it rises into place only when it changes. A planner's
@@ -1303,7 +1305,9 @@ when GitHub hasn't been read for an hour, or the Hub has no GitHub access.
 is doing at a glance, for anyone and on a shared screen. Tiles only, no
 lists: each tile is one link to the page behind it, and every number comes
 from a model a page already reads (Pulse adds no rule of its own). Fixed:
-nothing to arrange, fold or hide.
+nothing to arrange, fold or hide. Each tile wears its topic's hue on its
+name and a top edge, as the Control room's do (docs/design.md, Colour
+means something).
 
 - **You**: your Act now, Up next and In flight counts (the `me` widget),
   opening your home (`homeOf` in `web/src/nav.ts`): the Control room,
@@ -1317,11 +1321,12 @@ nothing to arrange, fold or hide.
 - **Merge queue**: how many PRs in it, as its card counts them (blocked
   ones in red), how long a passing batch usually takes, how many wait ready
   to merge, and the auto-merge requests apart. To Builds.
-- **Board**: open issues per column, a bar with a shade of ink per column
-  (the order of the board, no colour: a column is no state) and its swatch
+- **Board**: open issues per column, a bar with a hue per column (violet,
+  periwinkle, blue, sky, pink, gold, green, in the board's order) and its swatch
   in the legend, Triage's oldest, in amber once it has waited over 24 hours.
   To the Board.
-- **Milestones**: the next due open milestone, done of all, due in or
+- **Milestones**: the next due open milestone, done of all (a bar from
+  violet into green, red once overdue), due in or
   overdue by how many days (overdue once its whole due day has passed, as
   the card says). To Epics and milestones.
 - **Contributors**: outside contributors' open PRs, how many to review and

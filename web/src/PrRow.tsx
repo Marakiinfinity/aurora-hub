@@ -6,7 +6,7 @@ import { PrRow, prReason } from './WorkRow';
 
 /**
  * Where a PR stands, as its row says it (WorkRow.tsx prReason), in words and the state's colour:
- * nothing when all is well, as a healthy row says nothing (docs/design.md, "Colour means state").
+ * nothing when all is well, as a healthy row says nothing (docs/design.md, "Colour means something").
  */
 export function PrTags({ pr }: { pr: PrView }) {
   const r = prReason(pr);

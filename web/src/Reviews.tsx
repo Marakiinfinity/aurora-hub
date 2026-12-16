@@ -228,7 +228,7 @@ export const CI_TEXT: Record<string, string> = {
   Ok: 'CI green',
   None: 'no CI yet',
 };
-// A green CI isn't written (docs/design.md, "Colour means state"): only what holds the merge back.
+// A green CI isn't written (docs/design.md, "Colour means something"): only what holds the merge back.
 const stateOf = (e: ReviewQueueEntry) => [
   ...(e.ci === 'Ok' ? [] : [CI_TEXT[e.ci] ?? e.ci]),
   ...(e.conflict ? ['conflict with main'] : []),

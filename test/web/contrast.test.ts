@@ -40,7 +40,21 @@ const ratio = (a: string, b: string) => {
 };
 
 /** Every text colour; the ones read on every surface level. */
-const TEXT = ['ink', 'muted', 'muted-dim', 'violet-light', 'teal', 'success', 'warn', 'danger', 'amber'];
+const TEXT = [
+  'ink',
+  'muted',
+  'muted-dim',
+  'violet-light',
+  'teal',
+  'success',
+  'warn',
+  'danger',
+  'amber',
+  'blue',
+  'pink',
+  'gold',
+  'periwinkle',
+];
 const EVERYWHERE = ['ink', 'muted', 'violet-light'];
 
 describe('the design tokens', () => {

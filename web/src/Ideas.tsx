@@ -19,15 +19,15 @@ import type { IdeaStage, IdeasAnswer, IdeaView, Similar } from './types';
 import { Tag, WorkRow } from './WorkRow';
 import { Pending } from './widgets';
 
-// Where an idea stands is a fact, not a state to act on: every stage muted (colour means state, docs/design.md).
+// Where an idea stands is a fact: muted, but for the good news (approved, merged, done) in green.
 const STAGES: Record<IdeaStage, { text: string; tone: string }> = {
   voting: { text: 'Voting', tone: 'tone-muted' },
-  approved: { text: 'Approved', tone: 'tone-muted' },
+  approved: { text: 'Approved', tone: 'tone-success' },
   declined: { text: 'Declined', tone: 'tone-muted' },
   'issue-open': { text: 'Issue open', tone: 'tone-muted' },
   'in-pr': { text: 'In a PR', tone: 'tone-muted' },
-  merged: { text: 'Merged', tone: 'tone-muted' },
-  done: { text: 'Done', tone: 'tone-muted' },
+  merged: { text: 'Merged', tone: 'tone-success' },
+  done: { text: 'Done', tone: 'tone-success' },
   closed: { text: 'Closed', tone: 'tone-muted' },
 };
 

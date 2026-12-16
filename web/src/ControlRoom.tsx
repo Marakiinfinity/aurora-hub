@@ -238,7 +238,7 @@ export function ControlRoomPage() {
       <section className="plan-section" aria-labelledby="plan-steer">
         <h2 id="plan-steer">Steering</h2>
         <div className="tiles plan-steer">
-          <Tile name="Team" to={teamPath()} label="Team">
+          <Tile name="Team" topic="team" to={teamPath()} label="Team">
             <span className="plan-steer-lead">
               {data.steering.focus
                 ? `Team Focus: ${data.steering.focus}`
@@ -248,13 +248,13 @@ export function ControlRoomPage() {
             </span>
             <span className="muted">Who signs in, and everyone's assigned labels and epics</span>
           </Tile>
-          <Tile name="Offers" to={OFFERS_PATH} label="Offers">
+          <Tile name="Offers" topic="offers" to={OFFERS_PATH} label="Offers">
             <span className="plan-steer-lead">
               {plural(data.steering.offers, 'issue')} offered · {data.steering.claims} claimed
             </span>
             <span className="muted">What each contributor is offered</span>
           </Tile>
-          <Tile name="Access" to={teamPath('access')} label="Access">
+          <Tile name="Access" topic="team" to={teamPath('access')} label="Access">
             <span className="plan-steer-lead">What each role sees</span>
             <span className="muted">On the Team page</span>
           </Tile>
@@ -279,7 +279,7 @@ function Delta({
   if (before == null || now === before) return null;
   const up = now > before;
   return (
-    <span className={`plan-delta ${up === upIsGood ? 'muted' : 'tone-amber'}`}>
+    <span className={`plan-delta ${up === upIsGood ? 'tone-success' : 'tone-amber'}`}>
       {up ? <IconArrowUp size={12} aria-hidden /> : <IconArrowDown size={12} aria-hidden />}
       <span className="visually-hidden">{up ? 'up' : 'down'}</span> {format(Math.abs(now - before))}
     </span>
@@ -333,7 +333,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
   const behind = qa.arrived - qa.tested;
   return (
     <div className="tiles plan-cards">
-      <Tile name="Where the time goes" to="/pulls" label="PRs">
+      <Tile name="Where the time goes" topic="prs" to="/pulls" label="PRs">
         <span className="tile-line">
           <Big>{waited(time.hours)}</Big>
           {time.hours != null ? (
@@ -356,7 +356,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           />
         ) : null}
       </Tile>
-      <Tile name="Review wait" to="/pulls" label="PRs">
+      <Tile name="Review wait" topic="prs" to="/pulls" label="PRs">
         <span className="tile-line">
           <Big tone={rw.waiting ? undefined : 'success'}>{plural(rw.waiting, 'PR')}</Big>
         </span>
@@ -374,7 +374,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           </span>
         ) : null}
       </Tile>
-      <Tile name="QA queue" to="/qa" label="QA">
+      <Tile name="QA queue" topic="qa" to="/qa" label="QA">
         <span className="tile-line">
           <Big>{qa.toTest}</Big>
         </span>
@@ -388,7 +388,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           {behind > 0 ? `QA is falling behind by ${behind} this week` : 'QA is keeping up'}
         </span>
       </Tile>
-      <Tile name="Bugs in vs out" to="/board" label="Board">
+      <Tile name="Bugs in vs out" topic="board" to="/board" label="Board">
         <span className="tile-line">
           <Big tone={net > 0 ? 'amber' : net < 0 ? 'success' : undefined}>{net > 0 ? `+${net}` : net}</Big>
         </span>
@@ -398,7 +398,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
         </span>
         <span className="muted">closed as not planned or duplicate left out</span>
       </Tile>
-      <Tile name="Crash health" to="/crashes" label="Crashes">
+      <Tile name="Crash health" topic="crashes" to="/crashes" label="Crashes">
         <span className="tile-line">
           <Big>{crashes.reports}</Big>
           <Delta now={crashes.reports} before={crashes.previous} upIsGood={false} format={String} />
@@ -417,7 +417,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           </span>
         ) : null}
       </Tile>
-      <Tile name="Waiting to ship" to="/releases" label="Releases">
+      <Tile name="Waiting to ship" topic="releases" to="/releases" label="Releases">
         <span className="tile-line">
           <Big>{ship.merged}</Big>
         </span>
@@ -440,7 +440,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
             : 'nothing tested yet'}
         </span>
       </Tile>
-      <Tile name="To close" to={CLOSING_PATH} label="To close">
+      <Tile name="To close" topic="closing" to={CLOSING_PATH} label="To close">
         <span className="tile-line">
           <Big tone={closing.waiting ? undefined : 'success'}>{closing.waiting}</Big>
         </span>

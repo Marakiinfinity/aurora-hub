@@ -3,10 +3,10 @@
 name: Aurora Hub
 description: The team's GitHub work on one live, self-hosted page that says what waits on you, and why.
 colors:
-surface-0: "#080b1d"
-surface-1: "#10132a"
-surface-2: "#1c2141"
-surface-3: "#1a1640"
+surface-0: "#0d0a20"
+surface-1: "#16112f"
+surface-2: "#241c48"
+surface-3: "#2c1f5a"
 ink: "#e8edfb"
 muted: "#9aa6c6"
 muted-dim: "#808cb0"
@@ -20,6 +20,11 @@ success: "#4ade80"
 amber: "#fcd34d"
 warn: "#fb923c"
 danger: "#f87171"
+blue: "#7cb7fb"
+pink: "#f49ac8"
+gold: "#f8c57a"
+periwinkle: "#a5b4fc"
+sky: "#38bdf8"
 typography:
 display:
 fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
@@ -194,50 +199,55 @@ of `web/src/style.css` (dark theme, Comfortable density, the defaults);
 
 ## Overview
 
-**Creative North Star: "The Quiet Strip Board"**
+**Creative North Star: "The Aurora Strip Board"**
 
-The Hub is a strip board in a dark room. Each piece of work is a strip: one
-row, its title first, a coloured rail on its left edge only when it needs a
-hand. A board that is going well is almost colourless; the eye goes straight
-to the few strips that carry a colour, reads the few words beside them
-(whose move, and why), and leaves. The page sits in a pinned tab beside the
-editor all day, so it has to be calm enough to ignore and sharp enough to
-answer "what next?" in one glance.
+The Hub is a strip board under the northern lights. Each piece of work is a
+strip: one row, its title first, a coloured rail on its left edge when it
+needs a hand. The eye goes first to the few strips in red, orange or amber,
+reads the few words beside them (whose move, and why), and acts. Around
+them the board is warm and alive: what invites you is violet, what went
+well is green and says thank you, every part of the Hub and every chart has
+its own hue, and a soft aurora glows behind the top of each page. The page
+sits in a pinned tab beside the editor all day, so it has to be pleasant to
+come back to and still answer "what next?" in one glance.
 
-The world is the Aurora Viewer's night sky, held back: deep navy surfaces
-stacked in four flat levels, Inter, one violet for focus and choice, and a
-small set of state colours that each mean exactly one thing. The aurora
-itself appears only where something is singled out: the green and violet
-edge of a highlight, the violet glow of a row that just arrived. Nothing
-glows to look pretty, nothing floats unless it really floats, and corners
-are almost square (3 px). Rejected: the glassy SaaS dashboard (gradients,
-glows and drop shadows on every card), the GitHub clone (lists of
-everything with no "why"), and colour as decoration.
+The world is the Aurora Viewer's night sky, lit: a warm navy leaning to
+violet, stacked in four flat levels, Inter, the Viewer's violet for focus,
+choice and invitation, a few state colours that each mean one thing, and
+the Hub's hues for places, charts and people. Corners are almost square
+(3 px) and nothing floats unless it really floats. Rejected: the glassy
+SaaS dashboard (shadows and glows on every card), the GitHub clone (lists
+of everything with no "why"), and the sterile grey board where nothing is
+ever good news.
 
 **Key Characteristics:**
 
 - Dark by default, light on request; Comfortable or Compact density, per device.
 - Four flat surface levels; shadows only on what floats.
-- Colour means state, and a healthy item shows none.
+- Colour means something: states, invitations, good news, places, data and people; red, orange and amber stay for what needs a hand.
 - One row for every list; one way to show a PR, an issue or a person.
 - Short, warm words that say whose move it is.
 - Motion only to say that something arrived.
 
 ## Colors
 
-A deep navy night with one violet accent and five state colours, each tied
-to one meaning; the light theme keeps every role and moves it in lightness
+A warm navy night with the Viewer's violet, four state colours, green for
+good news and five hues for places and data, each tied to its meaning; the light theme keeps every role and moves it in lightness
 (values in the sidecar and in [docs/design.md#surfaces](docs/design.md#surfaces)).
 
 ### Primary
 
 - **Aurora Violet** (#7c3aed): focus, selection, the current choice (an active chip, a segmented option, the role picker) and the page's one primary button, with white on it (5.7:1).
-- **Lilac Signal** (#a78bfa): violet as text and ink-weight marks: the focus ring, links on hover, the current page's nav icon, "Open Control room".
+- **Lilac Signal** (#a78bfa): violet as text and ink-weight marks: the focus ring, links on hover, "Open Control room", and what invites you: "Review it", "Start it", a stateless row's icon, the Me zone's icons.
 - **Deep Indigo** (#4f46e5): the count badges on the nav and the role picker, and a custom role's tag, white on it.
 
 ### Secondary
 
-- **Aurora Green** (#34d399): the highlight's second colour beside violet, only on highlighted things (the moving edge, the Highlighted card's rail). It is not the success colour.
+- **Aurora Green** (#34d399): the aurora's second colour beside violet: the highlight's moving edge, the end of a progress bar, the last chart series, the page's glow.
+
+### Hues (places and data, never a state)
+
+- **Sky Blue** (#7cb7fb), **Aurora Pink** (#f49ac8), **Lantern Gold** (#f8c57a), **Periwinkle** (#a5b4fc), **Clear Sky** (#38bdf8): the sidebar zones (Me violet, Team blue, Project pink, the planners' Team page gold), the Pulse and Control room tiles' topics, a chart's series.
 
 ### State
 
@@ -245,22 +255,24 @@ to one meaning; the light theme keeps every role and moves it in lightness
 - **Decision Orange** (#fb923c): a decision a human must take.
 - **Waiting Amber** (#fcd34d): slow, or waiting on you; a slow age.
 - **Bench Teal** (#5eead4): QA and builds.
-- **Healthy Green** (#4ade80): a status dot, and nothing else.
+- **Good-news Green** (#4ade80): done, merged, approved, passed, main's CI green, a clear list's check, Done today's edge, the Hub's state when all is well.
 
 ### Neutral
 
-- **Polar Night** (#080b1d, `surface-0`): the page, and what is set into a card (fields, tags, chips, a card's or dialog's head).
-- **Midnight Slate** (#10132a, `surface-1`): cards, dialogs, the bar, the sidebar.
-- **Raised Dusk** (#1c2141, `surface-2`): what is raised on a card: a button, a key, a hover; also the hairline between the bar or sidebar and the page.
-- **Violet Hush** (#1a1640, `surface-3`): a highlight: the current nav item, the "You" strip on Pulse.
+- **Polar Night** (#0d0a20, `surface-0`, under the aurora `--glow`): the page, and what is set into a card (fields, tags, chips, a card's or dialog's head).
+- **Midnight Slate** (#16112f, `surface-1`): cards, dialogs, the bar, the sidebar.
+- **Raised Dusk** (#241c48, `surface-2`): what is raised on a card: a button, a key, a hover; also the hairline between the bar or sidebar and the page.
+- **Violet Hush** (#2c1f5a, `surface-3`): a highlight: the current nav item, the "You" strip on Pulse.
 - **Snowfield Ink** (#e8edfb): text.
 - **Frost** (#9aa6c6, `muted`) and **Dim Frost** (#808cb0, `muted-dim`): details, ages, counts, zone labels, empty lists.
 
 ### Named Rules
 
-**The Colourless Health Rule.** A healthy row has no rail and no coloured words; a healthy tile's value is in ink after a green dot. If a page with nothing wrong shows state colour, something is miscoloured. Detail: [docs/design.md#colour-means-state](docs/design.md#colour-means-state).
+**The Good News Rule.** What went well is said, in green, and kindly: a merge, an approval, a clear list ("All clear: nothing waits on you"), the day's work ("Nice work today, thank you."). A healthy row still carries no rail and lists don't write "CI OK" on every row: colour goes on what invites and what went well, not on noise. Detail: [docs/design.md#colour-means-something](docs/design.md#colour-means-something).
 
-**The One Violet Rule.** Violet is the reader's own focus and choice, never decoration and never a state: one primary button per view, the current choice, the focus ring.
+**The Kept Alarm Rule.** Red, orange and amber mean broken, a decision and slow, and nothing else; the hues never stand in for a state. However colourful the page, what needs a hand is found first.
+
+**The One Primary Rule.** One primary (solid violet) button per view; the current choice sits on the violet wash.
 
 ## Typography
 
@@ -383,21 +395,21 @@ The one row of every list: a state icon, a one-line title and a muted
 number; under it, what to do in the state's colour and one detail; at the
 end, up to two tags, the avatar (an initial on a colour of the person's
 own), the age (amber slow, red stuck) and a star. The left rail carries the
-state's colour and is absent when all is well. An Urgent issue adds a red
+state's colour and is absent when all is well; the icon is violet when the row carries no state, green for a merged PR. An Urgent issue adds a red
 tint and, where it moves, a slow red pulse. Full anatomy:
 [docs/design.md#the-row](docs/design.md#the-row).
 
 ### Next action (signature)
 
 Today's answer to "what next?": a card with a full outline and a wash of its
-state's colour from the top-left corner, a round tinted icon, the action as
+state's colour (violet when it has none) from the top-left corner, a round tinted icon, the action as
 the page's one display line, the item under it, and the primary button on
 the right. It rises into place when it changes.
 
 ### Tiles
 
-Pulse's tiles are links: Midnight Slate with a hairline border, a part name
-in capitals, a display figure with its unit, and one or two lines. Hover
+Pulse's tiles are links: Midnight Slate with a hairline border and a top
+edge in their topic's hue, a part name in capitals in that hue, a display figure with its unit, and one or two lines. Hover
 tints the border towards violet and slides the arrow 2 px; the "You" strip
 on top sits on Violet Hush.
 
@@ -414,7 +426,8 @@ translucent like the bar.
 - **Do** take every size, step and colour from the tokens at the top of `web/src/style.css`; a font size, padding, margin or gap in pixels fails `test/web/contrast.test.ts`.
 - **Do** write sentence case for every label, heading, button and tab.
 - **Do** draw icons from Tabler's outline set, one per page and no two pages alike; a filled glyph reads as current or urgent.
-- **Do** say whose move it is and why on every listed item, in the state's colour, in a few words ("Fix red CI", "Review it", "Name a QA").
+- **Do** say whose move it is and why on every listed item, in the state's colour or the invitation's violet, in a few words ("Fix red CI", "Review it", "Name a QA").
+- **Do** mark good news in green and say it kindly.
 - **Do** draw every list with the one row (`web/src/WorkRow.tsx`), and show a PR, an issue or a person the same way on every page.
 - **Do** let the bar name the page and open the page on one muted lead line, its tools on the right.
 - **Do** keep every text colour at 4.5:1 on the page and the cards in both themes.
@@ -423,10 +436,11 @@ translucent like the bar.
 
 ### Don't:
 
-- **Don't** colour a healthy item: no green rail, no "CI OK" written out.
-- **Don't** use a state colour for anything but its state (teal is QA and builds, not a section accent; green is a dot only).
+- **Don't** grey out what could carry meaning: a chart, a zone, a good result.
+- **Don't** put a rail on a healthy row or write "CI OK" on every row.
+- **Don't** use a state colour (red, orange, amber, teal) for anything but its state, or a hue for a state.
 - **Don't** put more than one primary (violet) button in a view.
-- **Don't** add a shadow, glow or gradient to anything that sits in the page; shadows are for what floats.
+- **Don't** add a shadow or a glow to a card, a tile or a row; shadows are for what floats, the aurora glows once behind the page.
 - **Don't** repeat the page's name as a title inside the page.
 - **Don't** round past 3 px, or add borders where a tone step already separates.
 - **Don't** set display text in Title Case or invent a capitals eyebrow above a heading; capitals are for part names only.

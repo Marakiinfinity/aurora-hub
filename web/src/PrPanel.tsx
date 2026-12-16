@@ -440,8 +440,8 @@ function CheckText({ text, link }: { text: string; link: string }) {
   );
 }
 
-// Approved is quiet (green is a status dot's), a decision orange, blockers red; violet is for choices.
-const reviewTone = (s: string) => ({ Warn: 'warn', Fail: 'danger' })[s] ?? 'muted';
+// Approved is good news, green; a decision orange, blockers red.
+const reviewTone = (s: string) => ({ Ok: 'success', Warn: 'warn', Fail: 'danger' })[s] ?? 'muted';
 /** A review's verdict in words, as the rows say it (no REVIEW WARN). */
 const REVIEW_WORDS: Record<string, string> = {
   Ok: 'Approved',

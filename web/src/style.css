@@ -11,9 +11,10 @@
      into a card: fields, tags, a card's head), cards, dialogs and the bar,
      what is raised on them (a row that needs you, a key, a hover), and a
      highlight (the current view, the selection);
-   - colour means state: violet for focus and selection, red broken,
-     orange a decision, amber slow or waiting on you, teal QA and builds,
-     green only a status dot.
+   - colour means something (docs/design.md): red broken, orange a decision,
+     amber slow or waiting on you, teal QA and builds; violet your choice and
+     what invites you (Review it, Start it); green good news (done, merged,
+     passed); and a hue for each part of the Hub, its charts and people.
    Each text colour reads at 4.5:1 or more on the page and cards in both
    themes, and ink, muted and violet-light on every level
    (test/web/contrast.test.ts). */
@@ -70,10 +71,11 @@
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
-  --surface-0: #080b1d;
-  --surface-1: #10132a;
-  --surface-2: #1c2141;
-  --surface-3: #1a1640;
+  /* A warm navy, leaning to violet: the night sky the aurora shows in. */
+  --surface-0: #0d0a20;
+  --surface-1: #16112f;
+  --surface-2: #241c48;
+  --surface-3: #2c1f5a;
   --on-accent: #ffffff;
   /* White on it reads at 5.7:1: the active choice, the primary button. */
   --violet: #7c3aed;
@@ -89,6 +91,17 @@
   --warn: #fb923c;
   --danger: #f87171;
   --amber: #fcd34d;
+  /* The Hub's hues: a part of the Hub (a sidebar zone, a Pulse tile), a chart's series. Not states. */
+  --blue: #7cb7fb;
+  --pink: #f49ac8;
+  --gold: #f8c57a;
+  --periwinkle: #a5b4fc;
+  --sky: #38bdf8;
+  /* The aurora behind the top of every page: violet, green and a touch of pink, soft. */
+  --glow:
+    radial-gradient(60% 320px at 30% 40px, rgb(124 58 237 / 0.2), transparent 70%),
+    radial-gradient(45% 260px at 80% 40px, rgb(52 211 153 / 0.09), transparent 70%),
+    radial-gradient(35% 220px at 58% 20px, rgb(244 114 182 / 0.07), transparent 70%);
   --radius: 3px;
   /* A bar, a swatch or a progress track: thinner than a box. */
   --radius-sm: 2px;
@@ -114,9 +127,9 @@
 
 :root[data-theme="light"] {
   /* The same roles, moved in lightness. */
-  --surface-0: #eceef6;
+  --surface-0: #efecf7;
   --surface-1: #ffffff;
-  --surface-2: #e2e5ee;
+  --surface-2: #e5e1f0;
   --surface-3: #ede9fe;
   --violet: #7c3aed;
   --violet-light: #6d28d9;
@@ -130,6 +143,15 @@
   --warn: #b93c0a;
   --danger: #c81d1d;
   --amber: #946000;
+  --blue: #1d5fb8;
+  --pink: #b0246f;
+  --gold: #8a5a00;
+  --periwinkle: #4f46e5;
+  --sky: #0369a1;
+  --glow:
+    radial-gradient(60% 320px at 30% 40px, rgb(124 58 237 / 0.12), transparent 70%),
+    radial-gradient(45% 260px at 80% 40px, rgb(16 185 129 / 0.08), transparent 70%),
+    radial-gradient(35% 220px at 58% 20px, rgb(236 72 153 / 0.06), transparent 70%);
   --shadow: 0 12px 40px rgb(23 27 46 / 0.18);
   color-scheme: light;
 }
@@ -283,7 +305,7 @@ code {
 }
 .empty-state svg {
   flex: none;
-  color: var(--muted-dim);
+  color: var(--success);
 }
 .empty,
 .footnote {
@@ -390,7 +412,8 @@ code {
 .row-icon {
   flex: none;
   align-self: center;
-  color: var(--muted);
+  /* What invites you, violet; a state's tone (below) wins. */
+  color: var(--violet-light);
 }
 .row-title {
   min-width: 0;
@@ -399,8 +422,9 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A row of less interest: its title steps back, still at 4.5:1. */
-.row.dim .row-title {
+/* A row of less interest: its title and icon step back, still at 4.5:1. */
+.row.dim .row-title,
+:where(.row.dim) .row-icon {
   color: var(--muted);
 }
 .row-number {
@@ -416,6 +440,8 @@ code {
 }
 .row-reason {
   flex: none;
+  /* An invitation (Review it, Start it) in violet; a state's tone wins. */
+  color: var(--violet-light);
   font-weight: 600;
 }
 .row-detail {
@@ -743,11 +769,11 @@ code {
   background: var(--surface-0);
   overflow: hidden;
 }
-/* How far it is: a quiet fill, not a colour (a landmark's progress is no state). */
+/* How far it is: violet growing into green as it nears done. */
 .meter span {
   display: block;
   height: 100%;
-  background: var(--muted);
+  background: linear-gradient(90deg, var(--violet), var(--hl-green));
 }
 .meter-overdue span {
   background: var(--danger);
@@ -1501,8 +1527,8 @@ fieldset.segmented {
 }
 
 /* The Hub's state (web/src/Status.tsx): one dot, the worst of updates arriving and GitHub
-   read, on the plug's corner; green only when both are well (a status dot, the one place
-   green is written: docs/design.md, "Colour means state"). */
+   read, on the plug's corner; green when both are well (docs/design.md, "Colour means
+   something"). */
 .status-icon {
   position: relative;
   display: inline-flex;
@@ -2021,6 +2047,7 @@ summary.fold:hover::before {
 /* The shell (web/src/Sidebar.tsx): the sidebar, then the page. Under 1200 px
    the sidebar is an icon rail; on a phone, a tab bar at the bottom. */
 .shell {
+  background: var(--glow), var(--surface-0);
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
@@ -2284,13 +2311,26 @@ summary.fold:hover::before {
   text-align: left;
   cursor: pointer;
 }
+/* Each zone's icons in its own hue (docs/design.md); the current page keeps the violet wash. */
+.zone-me {
+  --zone: var(--violet-light);
+}
+.zone-team {
+  --zone: var(--blue);
+}
+.zone-project {
+  --zone: var(--pink);
+}
+.zone-plan {
+  --zone: var(--gold);
+}
 .nav-icon {
   flex: none;
-  color: var(--muted-dim);
+  color: var(--zone, var(--muted-dim));
   transition: color var(--ease);
 }
 .nav-item:hover .nav-icon {
-  color: var(--ink);
+  color: var(--zone, var(--ink));
 }
 .nav-label {
   flex: 1;
@@ -2312,7 +2352,7 @@ summary.fold:hover::before {
   font-weight: 600;
 }
 .nav-item[aria-current="page"] .nav-icon {
-  color: var(--violet-light);
+  color: var(--zone, var(--violet-light));
 }
 .side-foot {
   display: flex;
@@ -2548,7 +2588,7 @@ summary.fold:hover::before {
     font-weight: 600;
   }
   .tab-bar [aria-current="page"] .nav-icon {
-    color: var(--violet-light);
+    color: var(--zone, var(--violet-light));
   }
   .tab-bar .nav-count {
     position: absolute;
@@ -2670,6 +2710,42 @@ summary.fold:hover::before {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+/* A tile wears its topic's hue: a top edge and its name. */
+.tile[class*="topic-"] {
+  border-top: 2px solid var(--topic);
+}
+.tile[class*="topic-"] .tile-name {
+  color: var(--topic);
+}
+.topic-builds,
+.topic-qa {
+  --topic: var(--teal);
+}
+.topic-releases {
+  --topic: var(--pink);
+}
+.topic-prs,
+.topic-activity {
+  --topic: var(--violet-light);
+}
+.topic-queue {
+  --topic: var(--periwinkle);
+}
+.topic-board,
+.topic-team {
+  --topic: var(--blue);
+}
+.topic-milestones,
+.topic-closing {
+  --topic: var(--success);
+}
+.topic-contributors,
+.topic-offers {
+  --topic: var(--gold);
+}
+.topic-crashes {
+  --topic: var(--danger);
 }
 /* Where the tile leads: quiet until the pointer is on it; always there on a touch screen. */
 .tile-go {
@@ -2796,15 +2872,16 @@ summary.fold:hover::before {
 .fill-muted {
   background: var(--muted-dim);
 }
-/* Builds' main when its CI is green: the dot, then the words in ink. */
+/* Main's CI when it is green: the dot, then the words in green (good news). */
 .ci-green {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
+  color: var(--success);
 }
-/* A lane with no state of its own: plain, as a healthy row has no rail. */
+/* A lane with no state of its own: the Hub's violet. */
 .fill-neutral {
-  background: var(--muted);
+  background: var(--violet-light);
 }
 .stack-bar {
   display: flex;
@@ -2813,28 +2890,28 @@ summary.fold:hover::before {
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
-/* A part of a whole, in order: one hue in shades, the first the strongest (colour means state, and
-   a column or a stage is none). The legend says which is which, in words and counts. */
+/* A part of a whole, in order: a hue each (a column or a stage), the legend naming them in words
+   and counts. */
 .stack-0 {
-  background: var(--ink);
+  background: var(--violet-light);
 }
 .stack-1 {
-  background: color-mix(in srgb, var(--ink) 78%, var(--surface-2));
+  background: var(--periwinkle);
 }
 .stack-2 {
-  background: color-mix(in srgb, var(--ink) 60%, var(--surface-2));
+  background: var(--blue);
 }
 .stack-3 {
-  background: color-mix(in srgb, var(--ink) 45%, var(--surface-2));
+  background: var(--sky);
 }
 .stack-4 {
-  background: color-mix(in srgb, var(--ink) 33%, var(--surface-2));
+  background: var(--pink);
 }
 .stack-5 {
-  background: color-mix(in srgb, var(--ink) 24%, var(--surface-2));
+  background: var(--gold);
 }
 .stack-6 {
-  background: color-mix(in srgb, var(--ink) 16%, var(--surface-2));
+  background: var(--hl-green);
 }
 .swatch {
   display: inline-block;
@@ -3156,7 +3233,7 @@ summary.fold:hover::before {
   font-size: var(--fs-12);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  /* A part name, muted: no colour per section (colour means state, docs/design.md). */
+  /* A part name, muted: a section is a fact, not a state (docs/design.md). */
   color: var(--muted);
 }
 /* An auto entry: made from its PR, not written yet. */
@@ -3554,6 +3631,7 @@ a.person-link:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
+  color: var(--success);
 }
 .today-alert {
   display: flex;
@@ -3587,8 +3665,8 @@ a.person-link:hover {
   min-width: 0;
 }
 .next-action {
-  /* The state's colour (a rail-* class below); none, a quiet grey: violet is for choices, not states. */
-  --tone: var(--muted-dim);
+  /* The state's colour (a rail-* class below); none, violet: it invites you. */
+  --tone: var(--violet);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3789,13 +3867,29 @@ a.person-link:hover {
 .later-stage .row-icon {
   color: var(--muted);
 }
-/* Nothing waits on them: a quiet card where the next action would be. */
+/* Nothing waits on them: good news where the next action would be, a green check and wash. */
 .next-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   margin: 0;
   padding: var(--sp-4) var(--sp-5);
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--success) 14%, transparent), transparent 60%),
+    var(--surface-1);
   font-size: var(--fs-16);
+}
+.clear-check {
+  flex: none;
+  color: var(--success);
+}
+/* An empty stage that is good news (Act now): its check, then its words. */
+.stage-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ink);
 }
 .side-panel {
   padding: var(--sp-3) var(--sp-4);
@@ -4034,6 +4128,19 @@ a.person-link:hover {
   background: color-mix(in srgb, var(--violet) 34%, var(--surface-1));
   color: var(--ink);
 }
+/* Done today, once something is in it: a green edge and a soft green wash, its heading green. */
+.side-panel.done-some {
+  border-left: 3px solid var(--success);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--success) 12%, var(--surface-1)), var(--surface-1) 70%);
+}
+.done-some h3,
+.done-kind {
+  color: var(--success);
+}
+.done-kind {
+  margin-top: var(--sp-2);
+  font-weight: 600;
+}
 .done-counts {
   display: flex;
   gap: var(--sp-4);
@@ -4227,15 +4334,15 @@ a.person-link:hover {
   /* A step to come: an outline, 3:1 against the card for a graphic. */
   border: 1px solid var(--muted-dim);
 }
-/* Done: filled, quiet (green is a status dot's alone). */
+/* Done: filled green, the good news so far. */
 .track-step.done {
-  border-color: var(--muted);
-  background: var(--muted);
+  border-color: var(--success);
+  background: var(--success);
 }
-/* The next step: in ink when it is the team's, amber when it is theirs, red when it is broken. */
+/* The next step: violet when it is the team's, amber when it is theirs, red when it is broken. */
 .track-step.now-team {
-  border-color: var(--ink);
-  background: var(--ink);
+  border-color: var(--violet-light);
+  background: var(--violet-light);
 }
 .track-step.now-you {
   border-color: var(--amber);

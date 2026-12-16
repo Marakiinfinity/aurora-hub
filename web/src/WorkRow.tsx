@@ -35,7 +35,7 @@ import { Ago } from './time';
 import type { PrView, WorkItem } from './types';
 import { useViewAs } from './viewAs';
 
-/** A state's colour: the rail, the reason. Colour means state, and nothing else. */
+/** A state's colour: the rail, the reason (docs/design.md, Colour means something). */
 export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
 export type Age = 'fresh' | 'slow' | 'stuck';
 
@@ -158,6 +158,8 @@ export function WorkRow(p: RowProps) {
   const viewed = useViewAs();
   const Icon = rowIcon(p.kind, p.prState, p.urgent);
   const rail = p.urgent ? 'danger' : p.rail;
+  // A state's tone; a merged PR is good news, green; else the row's violet (style.css .row-icon).
+  const iconTone = rail ?? (p.kind === 'pr' && p.prState === 'merged' ? 'success' : null);
   // An Urgent issue keeps its own look when highlighted too: the pulse, never the highlight's edge.
   const motion = p.moving ? (p.urgent ? ' moving' : p.highlight ? ' lit moving' : '') : '';
   const n = p.number ?? null;
@@ -216,7 +218,7 @@ export function WorkRow(p: RowProps) {
     >
       <div className="row-main">
         <div className="row-line">
-          <Icon size={16} className={`row-icon${rail ? ` tone-${rail}` : ''}`} aria-hidden />
+          <Icon size={16} className={`row-icon${iconTone ? ` tone-${iconTone}` : ''}`} aria-hidden />
           {title}
           {n != null ? <span className="row-number">#{n}</span> : null}
           {n != null && p.kind === 'pr' && !viewed ? <ChangeMark number={n} /> : null}
@@ -296,8 +298,8 @@ export function AvatarDot({ login }: { login: string }) {
   let h = 0;
   for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
-    // Dark enough in both themes for the white initial (5.3:1 at the worst hue).
-    <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
+    // Bright, and the same lightness at every hue (OKLCH): the white initial reads at about 5:1 on any of them.
+    <span className="avatar-dot" style={{ background: `oklch(0.52 0.15 ${h})` }} aria-hidden>
       {[...nameOf(login)][0]?.toUpperCase()}
     </span>
   );

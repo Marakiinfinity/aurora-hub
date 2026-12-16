@@ -18,7 +18,7 @@ import { Tag, type Tone } from './WorkRow';
 import { Empty, Pending, useWidget } from './widgets';
 import { GROUPS, YourPr } from './YourPrs';
 
-/** A red CI is red; running is just said; a green one isn't written (docs/design.md, "Colour means state"). */
+/** A red CI is red; running is just said; a green one isn't written (docs/design.md, "Colour means something"). */
 const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Run: 'muted' };
 
 export function MyPrsPage() {
