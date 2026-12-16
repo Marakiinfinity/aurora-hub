@@ -264,8 +264,18 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
   await expect(theirSection).toContainText('offered by tester');
+  const fold = (expanded: boolean) => them.getByRole('button', { name: 'Fold Offered to you', expanded });
+  // Live, over the websocket: the offer opens it with no reload, and it stays open after one.
+  await expect(them.locator('li', { hasText: 'Weather menu' })).toBeVisible();
+  await expect(fold(true)).toBeVisible();
   await them.reload();
-  await expect(them.getByRole('button', { name: 'Fold Offered to you', expanded: true })).toBeVisible();
+  await expect(fold(true)).toBeVisible();
+  // Folded with the offer in it, it stays folded.
+  await fold(true).click();
+  await them.reload();
+  await expect(them.getByRole('heading', { name: 'Claimed by you' })).toBeVisible();
+  await expect(fold(false)).toBeVisible();
+  await fold(false).click();
   await them.locator('li', { hasText: 'Weather menu' }).getByRole('button', { name: 'Claim #902' }).click();
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
   const claimedByThem = them.locator('section', { has: them.locator('h2', { hasText: 'Claimed by you' }) });
