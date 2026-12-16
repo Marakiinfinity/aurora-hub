@@ -202,8 +202,8 @@ re_word_only='^[^[:space:]"'"'"'\\]*$'
 re_unread='["'"'"'\\]'
 # Turning an auto-merge off is no merge, but only --disable-auto as an
 # argument of its own: inside a quoted value (--subject "fix --disable-auto")
-# or as the value of an option that takes one (--subject --disable-auto), gh
-# still merges. Quotes are read as the shell joins them ("--disable-auto" is
+# or as the value of an option that takes one (--subject --disable-auto,
+# -dt --disable-auto), gh still merges. Quotes are read as the shell joins them ("--disable-auto" is
 # the option, ''--disable-auto glued to --subject is its value); a value with
 # a space becomes one word, and what can't be read here (a backslash, a stray
 # quote) counts as a merge.
@@ -220,10 +220,13 @@ merge_off() {
     if [[ $read =~ $re_unread ]]; then return 1; fi
     for word in $read; do
         if [[ $word == --disable-auto ]]; then
+            # Only after a word that takes no value: a plain word, --x=y, or
+            # one of merge's switches. An option that may take a value takes
+            # this one, -dt too (-d -t, the subject).
             case $prev in
-                -b | --body | -F | --body-file | -t | --subject | -A | --author-email | --match-head-commit | -R | --repo) ;;
-                *) return 0 ;;
+                [!-]* | --*=* | --admin | --auto | --delete-branch | --disable-auto | --merge | --rebase | --squash) return 0 ;;
             esac
+            if [[ $prev =~ ^-[dmrs]+$ ]]; then return 0; fi
         fi
         prev=$word
     done

@@ -103,6 +103,9 @@ const REFUSED: [string, string][] = [
   ['gh pr merge 7 --subject fix\\ --disable-auto', 'scripts/merge-pr.sh'],
   ['gh pr merge 7 --subject "a\\"b --disable-auto"', 'scripts/merge-pr.sh'],
   ['gh pr merge 7 x"--disable-auto"', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 -dt --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 -sb --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 --subject -x --disable-auto', 'scripts/merge-pr.sh'],
   ['gh pr comment 4 --body "@coderabbitai resolve"', 'resolves its own threads'],
   ['gh pr comment 4 --body "@coderabbitai approve"', 'resolves its own threads'],
   [
@@ -161,6 +164,8 @@ const ALLOWED = [
   'gh pr merge 12 "--disable-auto"',
   "gh pr merge 12 '--disable-auto'",
   'gh pr merge 12 --subject "fix it" "--disable-auto"',
+  'gh pr merge 12 -ds --disable-auto',
+  'gh pr merge 12 --subject=x --disable-auto',
   'gh api repos/o/r/pulls/12/merges',
   'gh api repos/o/r/pulls/12/merge',
   'gh api --method GET repos/o/r/pulls/12/merge',
