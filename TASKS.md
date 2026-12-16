@@ -104,6 +104,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: the Test bench's "this week" comes from the QA page's done list (the latest 300 of the last 30 days): it would undercount only past 300 done within 7 days.
   - ⬜ Later: Undo of Never mind on Contribute claims the issue again (the owner's choice over a confirm): once its GitHub assignment had gone out, that is a second assignment and Status move, and, for someone GitHub can't assign without it, a second "I'm taking this one."
   - ⬜ Later: the Test bench's crash panel says "No new crash" to a QA whose access hides the crashes: the bench model doesn't say whether crashes were readable (a server change).
+  - ⬜ Later: minor points from the review: a closed PR on an idea shows the open-PR icon (with a "closed" tag); Offers' rows no longer show their labels; Builds skips a heading level; focus goes to the page after a row is removed.
 
 ## Priorities
 
