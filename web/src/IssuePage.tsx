@@ -2,11 +2,11 @@
 // a page to share or keep open, like the PR page (PrPage.tsx). Closed issues
 // too, so a link never dead-ends.
 
-import { IconArrowLeft, IconBrandGithubFilled } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { IssueView, issueError, useIssueDetail } from './IssuePanel';
-import { follow } from './route';
+import { Shell } from './Pages';
 import { setPageTitle } from './title';
+import { Pending } from './widgets';
 
 export function IssuePage({ number }: { number: number }) {
   const { data, error } = useIssueDetail(number);
@@ -18,26 +18,21 @@ export function IssuePage({ number }: { number: number }) {
     };
   }, [number, title]);
   return (
-    <main className="page">
+    // The bar names it ("#42 feat(ui): …"): the page opens on its lead, the panel's content under it.
+    <Shell lead={`Issue #${number}`} github={data ? data.url : null}>
       <section className="card page-card">
-        <header className="card-head">
-          <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
-            <IconArrowLeft size={16} />
-          </a>
-          <h2>Issue #{number}</h2>
-          {data ? (
-            <a className="button" href={data.url} target="_blank" rel="noreferrer">
-              <IconBrandGithubFilled size={16} />
-              GitHub
-            </a>
-          ) : null}
-        </header>
         <div className="page-body">
-          {error ? <p className="empty">{issueError(error, number)}</p> : null}
+          {error ? (
+            (error as Error).message === 'missing' ? (
+              <p className="empty">{issueError(error, number)}</p>
+            ) : (
+              <Pending error={error} />
+            )
+          ) : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
-          {data ? <IssueView d={data} /> : null}
+          {data ? <IssueView d={data} asPage /> : null}
         </div>
       </section>
-    </main>
+    </Shell>
   );
 }

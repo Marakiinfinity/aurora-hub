@@ -1,19 +1,9 @@
-import {
-  IconActivity,
-  IconClockFilled,
-  IconFlagFilled,
-  IconGitMerge,
-  IconHammer,
-  IconMapPinFilled,
-  IconMoonFilled,
-  IconPointFilled,
-  IconRocket,
-} from '@tabler/icons-react';
+import { IconActivity, IconClock, IconFlag, IconHammer, IconMapPin, IconPointFilled } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { seesOf } from './nav';
-import { useOpenPr } from './PrPanel';
-import { epicPath, follow, milestonePath, prPath } from './route';
+import { closedOf, dueDate } from './progress';
+import { epicPath, milestonePath } from './route';
 import { Ago, Since } from './time';
 import type {
   Access,
@@ -24,6 +14,7 @@ import type {
   ReleaseView,
   RunnersModel,
 } from './types';
+import { WorkRow } from './WorkRow';
 import { Card, Pending, useWidget } from './widgets';
 
 const ciTone = { None: 'muted', Ok: 'success', Fail: 'danger', Run: 'amber' } as const;
@@ -46,7 +37,8 @@ function Release({ label, r }: { label: string; r: ReleaseView | null }) {
           {r.tag}
         </a>{' '}
         <span className="muted">
-          <Ago at={r.publishedAt} /> · {r.assets.length} files · {r.downloads.toLocaleString()} downloads
+          <Ago at={r.publishedAt} /> · {r.assets.length} {r.assets.length === 1 ? 'file' : 'files'} ·{' '}
+          {r.downloads.toLocaleString()} {r.downloads === 1 ? 'download' : 'downloads'}
         </span>
       </span>
     </div>
@@ -74,7 +66,7 @@ function Runners({ data }: { data: RunnersModel | null }) {
             const late = age(w.since) > VERY_LATE_MS ? 'danger' : age(w.since) > LATE_MS ? 'amber' : 'muted';
             return (
               <li key={w.labels.join(',')}>
-                <IconClockFilled size={14} className={`tone-${late}`} />
+                <IconClock size={14} className={`tone-${late}`} />
                 <a className="issue-title" href={w.url ?? '#'} target="_blank" rel="noreferrer">
                   {w.count} job{w.count === 1 ? '' : 's'} waiting for {w.labels.join(', ')}
                 </a>
@@ -119,7 +111,6 @@ function Runners({ data }: { data: RunnersModel | null }) {
 
 export function Builds() {
   const { data, error } = useWidget<BuildsModel>('builds');
-  const openPr = useOpenPr();
   const { data: me } = useQuery<{ access: Access | null }>({ queryKey: ['me'], enabled: false });
   const seesPrs = seesOf(me?.access).prs;
   return (
@@ -130,10 +121,11 @@ export function Builds() {
         <>
           {data.main ? (
             <div
-              className={`pr status-${data.main.ci.state === 'Fail' ? 'danger' : data.main.ci.state === 'Ok' ? 'success' : 'amber'}`}
+              // A green main has no rail and its CI isn't written as a tag: a green dot and the words in ink.
+              className={`pr${data.main.ci.state === 'Fail' ? ' status-danger' : data.main.ci.state === 'Ok' ? '' : ' status-amber'}`}
             >
               <div className="pr-head">
-                <span className="pr-number">{data.main.branch}</span>
+                <span className="branch-name">{data.main.branch}</span>
                 <a
                   className="pr-title"
                   href={data.main.url}
@@ -145,7 +137,13 @@ export function Builds() {
                 </a>
               </div>
               <div className="pr-meta">
-                <span className={`tag tone-${ciTone[data.main.ci.state]}`}>{data.main.ci.label}</span>
+                {data.main.ci.state === 'Ok' ? (
+                  <span className="ci-green">
+                    <span className="dot tone-success" aria-hidden /> CI green
+                  </span>
+                ) : (
+                  <span className={`tag tone-${ciTone[data.main.ci.state]}`}>{data.main.ci.label}</span>
+                )}
                 {data.main.ci.running ? <span className="muted">{data.main.ci.running} running</span> : null}
                 {data.main.ci.failed.length ? (
                   <span className="tone-danger">{data.main.ci.failed.join(', ')}</span>
@@ -184,19 +182,22 @@ export function Builds() {
             <>
               <h3>{data.nightly ? 'Merged since the nightly' : 'Merged lately'}</h3>
               {data.landed?.length ? (
-                <ul className="issues landed">
+                <ul className="rows landed">
                   {data.landed.slice(0, 10).map((m) => (
-                    <li key={m.number}>
-                      <a className="issue-title" href={prPath(m.number)} onClick={openPr(m.number)}>
-                        #{m.number} {m.title}
-                      </a>
-                      <span className="muted">{m.author ?? 'ghost'}</span>
-                      <span className="ago">
-                        <Ago at={m.at} />
-                      </span>
-                    </li>
+                    <WorkRow
+                      key={m.number}
+                      kind="pr"
+                      prState="merged"
+                      title={m.title}
+                      number={m.number}
+                      person={m.author ?? null}
+                      since={m.at}
+                      sinceTitle="Merged"
+                    />
                   ))}
-                  {data.landed.length > 10 ? <li className="muted">and {data.landed.length - 10} more</li> : null}
+                  {data.landed.length > 10 ? (
+                    <li className="muted more-rows">and {data.landed.length - 10} more</li>
+                  ) : null}
                 </ul>
               ) : (
                 <p className="empty">{data.nightly ? 'Nothing merged since.' : 'Nothing merged lately.'}</p>
@@ -217,35 +218,35 @@ export function Builds() {
 export function Milestones() {
   const { data, error } = useWidget<MilestonesModel>('milestones');
   return (
-    <Card title="Milestones" icon={<IconFlagFilled size={18} />} tone="teal" count={data?.items.length}>
+    <Card title="Milestones" icon={<IconFlag size={18} />} tone="muted" count={data?.items.length}>
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">No open milestone.</p>
       ) : (
-        <ul className="milestones">
+        <ul className="rows">
           {data.items.map((m) => (
-            <li key={m.number} className={m.state === 'closed' ? 'dim' : ''}>
-              <div className="pr-head">
-                <a className="pr-title" href={milestonePath(m.number)} onClick={follow(milestonePath(m.number))}>
-                  {m.title}
-                </a>
-                <span className="ago">
-                  {m.state === 'closed'
-                    ? 'closed'
-                    : m.dueOn
-                      ? `due ${new Date(m.dueOn).toLocaleDateString()}`
-                      : 'no due date'}
-                  {m.overdue ? <span className="tag tone-danger">OVERDUE</span> : null}
+            <WorkRow
+              key={m.number}
+              kind="milestone"
+              page={milestonePath(m.number)}
+              title={m.title}
+              url={m.url}
+              // Late is broken: red, said in words too.
+              rail={m.overdue ? 'danger' : null}
+              reason={m.overdue ? { text: 'Overdue', tone: 'danger' } : null}
+              detail={
+                <span className="epic-progress">
+                  <span className="meter" aria-hidden>
+                    <span style={{ width: `${m.percent}%` }} />
+                  </span>
+                  {closedOf(m.closedIssues, m.closedIssues + m.openIssues)}
+                  {' · '}
+                  {m.state === 'closed' ? 'closed' : m.dueOn ? `due ${dueDate(m.dueOn)}` : 'no due date'}
                 </span>
-              </div>
-              <div className="meter" title={`${m.closedIssues} closed, ${m.openIssues} open`}>
-                <span style={{ width: `${m.percent}%` }} />
-              </div>
-              <div className="pr-meta muted">
-                {m.percent}% · {m.closedIssues} closed · {m.openIssues} open
-              </div>
-            </li>
+              }
+              dim={m.state === 'closed'}
+            />
           ))}
         </ul>
       )}
@@ -257,38 +258,36 @@ export function Milestones() {
 export function Epics() {
   const { data, error } = useWidget<EpicsModel>('epics');
   return (
-    <Card title="Epics" icon={<IconMapPinFilled size={18} />} tone="violet" count={data?.items.length}>
+    <Card title="Epics" icon={<IconMapPin size={18} />} tone="muted" count={data?.items.length}>
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">No open epic.</p>
       ) : (
-        <ul className="milestones epics">
+        <ul className="rows">
           {data.items.map((e) => (
-            <li key={e.number}>
-              <div className="pr-head">
-                <a className="pr-number" href={e.url} target="_blank" rel="noreferrer">
-                  #{e.number}
-                </a>
-                <a className="pr-title" href={epicPath(e.number)} onClick={follow(epicPath(e.number))} title={e.title}>
-                  {e.title}
-                </a>
-                {e.total ? <span className="ago">{e.percent}%</span> : null}
-              </div>
-              {e.total ? (
-                <div className="meter" title={`${e.done} of ${e.total} sub-issues closed`}>
-                  <span style={{ width: `${e.percent}%` }} />
-                </div>
-              ) : null}
-              <div className="pr-meta muted">
-                <span>
-                  {e.total ? `${e.done}/${e.total} closed · ${e.open} open` : 'no sub-issue yet'}
-                  {e.inProgress ? <span className="tone-teal"> · {e.inProgress} in progress</span> : null}
-                </span>
-                {e.status ? <span>{e.status}</span> : null}
-                {e.assignees.length ? <span className="author">{e.assignees.join(', ')}</span> : null}
-              </div>
-            </li>
+            <WorkRow
+              key={e.number}
+              kind="epic"
+              page={epicPath(e.number)}
+              title={e.title}
+              number={e.number}
+              url={e.url}
+              detail={
+                e.total ? (
+                  <span className="epic-progress">
+                    <span className="meter" aria-hidden>
+                      <span style={{ width: `${e.percent}%` }} />
+                    </span>
+                    {closedOf(e.done, e.total)}
+                    {e.inProgress ? ` · ${e.inProgress} in progress` : ''}
+                  </span>
+                ) : (
+                  'no sub-issue yet'
+                )
+              }
+              person={e.assignees[0] ?? null}
+            />
           ))}
         </ul>
       )}
@@ -296,39 +295,35 @@ export function Epics() {
   );
 }
 
-const _markerTone = { '⬜': 'muted', '🔧': 'amber', '🟡': 'warn', '✅': 'success' } as const;
+/** What happened, in words: who did it, as Activity's row says it. */
+const didWhat = (a: ActivityModel['items'][number]) =>
+  a.kind === 'merge' ? 'Merged' : a.kind === 'release' ? (a.prerelease ? 'Nightly released' : 'Released') : 'Opened';
 
 export function Activity() {
   const { data, error } = useWidget<ActivityModel>('activity');
   return (
-    <Card title="Activity" icon={<IconActivity size={18} />} tone="teal">
+    <Card title="Activity" icon={<IconActivity size={18} />} tone="muted">
+      <p className="page-lead">The latest merges, new issues and releases.</p>
       {!data ? (
         <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">Nothing yet.</p>
       ) : (
-        <ul className="issues">
+        <ul className="rows">
           {data.items.map((a) => (
-            <li key={`${a.kind}-${'number' in a ? a.number : a.tag}`}>
-              {a.kind === 'merge' ? (
-                <IconGitMerge size={14} className="tone-violet" />
-              ) : a.kind === 'release' ? (
-                a.prerelease ? (
-                  <IconMoonFilled size={14} className="tone-violet" />
-                ) : (
-                  <IconRocket size={14} className="tone-success" />
-                )
-              ) : (
-                <IconPointFilled size={14} className="tone-teal" />
-              )}
-              <a className="issue-title" href={a.url ?? '#'} target="_blank" rel="noreferrer" title={a.title}>
-                {a.kind === 'release' ? a.title : `#${a.number} ${a.title}`}
-              </a>
-              {'author' in a && a.author ? <span className="muted">{a.author}</span> : null}
-              <span className="ago">
-                <Ago at={a.at} />
-              </span>
-            </li>
+            // Nothing here waits on anyone: no colour; the verb says what happened.
+            <WorkRow
+              key={`${a.kind}-${'number' in a ? a.number : a.tag}`}
+              kind={a.kind === 'merge' ? 'pr' : a.kind === 'release' ? 'release' : 'issue'}
+              prState={a.kind === 'merge' ? 'merged' : undefined}
+              title={a.title}
+              number={'number' in a ? a.number : null}
+              url={a.url}
+              detail={didWhat(a)}
+              person={'author' in a ? (a.author ?? null) : null}
+              since={a.at}
+              sinceTitle={didWhat(a)}
+            />
           ))}
         </ul>
       )}

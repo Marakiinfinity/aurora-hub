@@ -13,12 +13,11 @@ import {
   IconArrowUp,
   IconEyeCheck,
   IconGitPullRequest,
-  IconListNumbers,
   IconMinus,
-  IconPencilFilled,
+  IconPencil,
   IconPlus,
   IconTargetArrow,
-  IconTrashFilled,
+  IconTrash,
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,6 +30,7 @@ import {
   type ReviewDuty,
   reviewWeek,
 } from '../../src/domain/priorities';
+import { ConfirmLine } from './ConfirmLine';
 import { Grip, moved, useDragOrder } from './dragOrder';
 import { DUTY_NAMES, type DutyKind, dutyHint, weekLeft } from './duty';
 import { Picker } from './Picker';
@@ -38,16 +38,15 @@ import { signIn } from './route';
 import { Switch } from './Switch';
 import { Ago } from './time';
 import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
-import { AvatarDot } from './WorkRow';
-
-const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
+import { AvatarDot, Tag, WorkRow } from './WorkRow';
 
 /** The board Priority and the Focus item or Area that placed an item, as tags. */
 export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> & { review?: boolean } }) {
   return (
     <>
       {why.priority ? (
-        <span className={`tag tone-${PRIORITY_TONE[why.priority] ?? 'muted'}`} title="Board Priority">
+        // One way everywhere: muted, Urgent in red (as Today's).
+        <span className={`tag tone-${why.priority === 'Urgent' ? 'danger' : 'muted'}`} title="Board Priority">
           {why.priority}
         </span>
       ) : null}
@@ -168,6 +167,8 @@ export type PrioritiesState = ReturnType<typeof usePriorities>;
  */
 export function PrioritiesList({ p, data }: { p: PrioritiesState; data: PrioritiesAnswer }) {
   const [editingFocus, setEditingFocus] = useState(false);
+  // Clearing the Focus can't be undone: it asks on a line in place first.
+  const [clearing, setClearing] = useState(false);
   const { reviews, devOffers, clearFocus, done } = p;
   const warn =
     data.ended || (data.focus && !data.focus.follow && !data.focus.endsAt && data.focus.untilMilestone === null);
@@ -198,7 +199,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
               aria-label={`${data.focus ? (data.ended ? 'Renew' : 'Edit') : 'Set'} the Team Focus`}
               onClick={() => setEditingFocus(true)}
             >
-              <IconPencilFilled size={16} />
+              <IconPencil size={16} />
               {data.focus ? (data.ended ? 'Renew' : 'Edit') : 'Set'}
             </button>
             {data.focus ? (
@@ -207,21 +208,26 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
                 className="icon-button"
                 title="Clear the Team Focus"
                 aria-label="Clear the Team Focus"
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Clear the Team Focus? The board's Priority, then everyone's assigned labels and epics, order the work.",
-                    )
-                  )
-                    clearFocus.mutate();
-                }}
+                onClick={() => setClearing(true)}
               >
-                <IconTrashFilled size={16} />
+                <IconTrash size={16} />
               </button>
             ) : null}
           </span>
         )}
       </div>
+      {clearing ? (
+        <ConfirmLine
+          text="Clear the Team Focus? The board's Priority, then everyone's assigned labels and epics, order the work."
+          yes="Clear it"
+          busy={clearFocus.isPending}
+          onYes={() => {
+            setClearing(false);
+            clearFocus.mutate();
+          }}
+          onNo={() => setClearing(false)}
+        />
+      ) : null}
       {editingFocus ? (
         <div className="group-row group-editor">
           <FocusEditor
@@ -236,7 +242,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
       <label className="group-row" htmlFor="reviews-first">
         <IconGitPullRequest size={20} className="group-icon" aria-hidden />
         <span className="group-text">
-          <span className="group-title">Reviews First</span>
+          <span className="group-title">Reviews first</span>
           <span className="group-line">
             PRs to review come before new issues of the same Priority
             {data.focus?.only ? ', and Team Focus only leaves them in' : ''}.
@@ -252,7 +258,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
       <label className="group-row" htmlFor="dev-offers">
         <IconEyeCheck size={20} className="group-icon" aria-hidden />
         <span className="group-text">
-          <span className="group-title">Suggest Open Issues</span>
+          <span className="group-title">Suggest open issues</span>
           <span className="group-line">
             Devs also see issues nobody has taken from their assigned labels and epics.
           </span>
@@ -279,6 +285,8 @@ const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
  */
 export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [adding, setAdding] = useState('');
+  // The first reviewer changes everyone's Today: it asks on a line in place first.
+  const [askingFirst, setAskingFirst] = useState(false);
   const me = login.toLowerCase();
   const mine = data.reviewers.find((r) => r.login === me);
   const contributors = mine?.contributors ?? [];
@@ -304,9 +312,28 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
             checked={!!mine}
             disabled={busy}
             label={`${login} reviews PRs`}
-            onChange={(v) => p.reviewer.mutate({ login, reviews: v, contributors: [] })}
+            onChange={(v) => {
+              // The first reviewer changes everyone's Today: only reviewers get PRs to review from then on.
+              if (v && !data.reviewers.length) {
+                setAskingFirst(true);
+                return;
+              }
+              p.reviewer.mutate({ login, reviews: v, contributors: [] });
+            }}
           />
         </label>
+        {askingFirst ? (
+          <ConfirmLine
+            text={`Only reviewers will get PRs to review: everyone else stops getting them in Up next until they're named too. Name ${login} the first reviewer?`}
+            yes="Name them"
+            busy={busy}
+            onYes={() => {
+              setAskingFirst(false);
+              p.reviewer.mutate({ login, reviews: true, contributors: [] });
+            }}
+            onNo={() => setAskingFirst(false)}
+          />
+        ) : null}
         {mine ? (
           <>
             <ReviewDutyField key={me} p={p} login={login} duty={mine.duty} week={mine.week} />
@@ -452,7 +479,7 @@ function ReviewDutyField({
   return (
     <>
       <form className="group-row group-stack review-duty" onSubmit={commit}>
-        <span className="group-title">Weekly Reviews</span>
+        <span className="group-title">Weekly reviews</span>
         <fieldset
           className="segmented quiet"
           aria-label={`${login}'s weekly review duty`}
@@ -529,7 +556,7 @@ function ReviewDutyField({
       </form>
       <div className="group-row group-stack">
         <span className="week-head">
-          <span className="group-title">This Week</span>
+          <span className="group-title">This week</span>
           <span className="muted">Resets Monday, 00:00 UTC</span>
         </span>
         <span className="week-count">
@@ -550,6 +577,8 @@ function ReviewDutyField({
 /** Someone's assigned labels and epics, in their sheet: those someone else has too marked. */
 export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [editing, setEditing] = useState(false);
+  // Their labels and epics are lost once removed: it asks on a line in place first.
+  const [removing, setRemoving] = useState(false);
   const m = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const areasOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.areas]));
   const epicsOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.epics ?? []]));
@@ -562,7 +591,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
   const id = `areas-${login.toLowerCase()}`;
   return (
     <section className="sheet-section priorities" aria-labelledby={id}>
-      <h3 id={id}>Assigned Labels and Epics</h3>
+      <h3 id={id}>Assigned labels and epics</h3>
       {editing ? (
         <div className="group-list">
           <div className="group-row group-editor">
@@ -628,7 +657,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
                 aria-label={any ? `Edit ${login}'s assigned labels and epics` : `Assign labels and epics to ${login}`}
                 onClick={() => setEditing(true)}
               >
-                <IconPencilFilled size={16} />
+                <IconPencil size={16} />
                 {any ? 'Edit' : 'Assign'}
               </button>
               {any ? (
@@ -637,15 +666,25 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
                   className="icon-button"
                   title="Remove all"
                   aria-label={`Remove ${login}'s assigned labels and epics`}
-                  onClick={() => {
-                    if (confirm(`Remove ${login}'s assigned labels and epics?`)) p.removeAreas.mutate(login);
-                  }}
+                  onClick={() => setRemoving(true)}
                 >
-                  <IconTrashFilled size={16} />
+                  <IconTrash size={16} />
                 </button>
               ) : null}
             </span>
           </div>
+          {removing ? (
+            <ConfirmLine
+              text={`Remove ${login}'s assigned labels and epics?`}
+              yes="Remove"
+              busy={p.removeAreas.isPending}
+              onYes={() => {
+                setRemoving(false);
+                p.removeAreas.mutate(login);
+              }}
+              onNo={() => setRemoving(false)}
+            />
+          ) : null}
         </div>
       )}
       <p className="sheet-caption">Ranked after the Team Focus, the most important first.</p>
@@ -1080,31 +1119,43 @@ function Preview({
   });
   return (
     <div className="preview">
-      <h3>
-        <IconListNumbers size={14} /> Preview, {what}
-      </h3>
+      <h3>Preview</h3>
+      <p className="muted preview-rule">
+        The order {what}: PRs ready for a review and board issues in Todo, epics left out.
+      </p>
       {!data ? (
         <p className="muted">Loading…</p>
       ) : (
         <>
-          <p className="hint">PRs ready for a review and board issues in Todo, epics left out</p>
           {data.up.length ? (
-            <ol className="preview-list">
+            <ul className="rows preview-list">
               {data.up.map((u) => {
                 const { number, url, title } = u.kind === 'pr' ? u.pr : u.issue;
                 return (
-                  <li key={`${u.kind}-${number}`}>
-                    <a className="pr-number" href={url} target="_blank" rel="noreferrer">
-                      #{number}
-                    </a>
-                    <span className="issue-title" title={title}>
-                      {title}
-                    </span>
-                    <Why why={u.why} kind={u.kind} />
-                  </li>
+                  <WorkRow
+                    key={`${u.kind}-${number}`}
+                    kind={u.kind}
+                    title={title}
+                    number={number}
+                    url={url}
+                    tags={[
+                      u.why.priority ? (
+                        <Tag key="p" tone={u.why.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority">
+                          {u.why.priority}
+                        </Tag>
+                      ) : null,
+                      u.why.label ? (
+                        <Tag key="l" title="The Team Focus or their assigned labels and epics">
+                          {u.why.label}
+                        </Tag>
+                      ) : null,
+                    ].filter(Boolean)}
+                    since={u.why.since}
+                    sinceTitle="Waiting since"
+                  />
                 );
               })}
-            </ol>
+            </ul>
           ) : (
             <p className="muted">None.</p>
           )}

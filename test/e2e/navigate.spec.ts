@@ -2,14 +2,16 @@
 // box (Ctrl+K), and the side panel's way to the page.
 
 import { expect, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
 test('a link to a PR page survives the sign-in', async ({ page }) => {
   await page.goto('/pr/42');
   await expect(page).toHaveURL(/\/signin\?next=%2Fpr%2F42$/);
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
   await expect(page).toHaveURL(/\/pr\/42$/);
-  await expect(page.getByRole('heading', { name: 'PR #42' })).toBeVisible();
-  await expect(page.locator('.page-card')).toContainText('feat(ui): a PR to review');
+  // The bar names it; the page opens on its lead (docs/design.md, "Pages").
+  await expect(page.locator('.page-head-lead')).toHaveText('PR #42');
+  await expect(page.locator('.bar h1')).toHaveText('#42 feat(ui): a PR to review');
   await expect(page).toHaveTitle(/^(\(\d+\) )?#42 feat\(ui\): a PR to review · Aurora Hub$/);
 });
 
@@ -23,7 +25,7 @@ test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ pa
   await expect(page.getByRole('option').first()).toContainText('fix(chat): a PR with red CI');
   await box.press('Enter');
   await expect(page).toHaveURL(/\/pr\/43$/);
-  await expect(page.locator('.page-card')).toContainText('CI FAIL');
+  await expect(page.locator('.page-card')).toContainText('Red CI');
   await page.goBack();
   await expect(page).toHaveURL(/\/plan$/);
   await expect(page.locator('main .row').first()).toBeVisible();
@@ -47,7 +49,8 @@ test('search opens a page, by its name or an old one, words narrow the results, 
   await expect(search.getByRole('option')).toHaveCount(1);
   await box.press('Enter');
   await expect(page).toHaveURL(/\/activity$/);
-  await expect(page.locator('section.card h2', { hasText: 'Activity' })).toBeVisible();
+  // Alone on its page, the card is a region named Activity: the bar names the page.
+  await expect(page.getByRole('region', { name: 'Activity', exact: true })).toBeVisible();
 
   // A page by its old name: the dashboard is Pulse now.
   await page.keyboard.press('Control+k');
@@ -74,7 +77,7 @@ test('the side panel opens the PR page', async ({ page }) => {
 
 test('the issue panel opens the issue page, which shows what the panel does', async ({ page }) => {
   await page.goto('/auth/login?next=/board');
-  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  const board = cardOf(page, 'Board');
   await board.getByRole('button', { name: /^Todo/ }).click();
   await board.locator('.row', { hasText: '#902' }).getByRole('link').first().click();
   const panel = page.getByRole('dialog', { name: 'Issue #902' });
@@ -82,17 +85,21 @@ test('the issue panel opens the issue page, which shows what the panel does', as
   await expect(page).toHaveURL(/\/issue\/902$/);
   await expect(panel).toBeHidden();
   const card = page.locator('section.page-card');
-  await expect(card.locator('h2')).toHaveText('Issue #902');
-  await expect(card.locator('.panel-title')).toHaveText('Weather menu');
-  await expect(card.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /\/issues\/902$/);
+  await expect(page.locator('.page-head-lead')).toHaveText('Issue #902');
+  await expect(page.locator('.bar h1')).toHaveText('#902 Weather menu');
+  await expect(page.locator('.page-head').getByRole('link', { name: 'GitHub' })).toHaveAttribute(
+    'href',
+    /\/issues\/902$/,
+  );
   // The planner's tools come with it: the highlight bar and Who sees it.
-  await expect(card.getByRole('button', { name: 'Highlight #902' })).toBeVisible();
+  // Its bar, highlighted or not (another spec may highlight #902 meanwhile).
+  await expect(card.locator('.hlb-wrap')).toBeVisible();
   await expect(card.getByRole('region', { name: 'Who sees #902' })).toBeVisible();
   await expect(page).toHaveTitle(/#902 Weather menu/);
 
   // At its address straight away, and one the Hub doesn't have.
   await page.goto('/issue/901');
-  await expect(card.locator('.panel-title')).toHaveText('Fog in busy regions');
+  await expect(page.locator('.bar h1')).toHaveText('#901 Fog in busy regions');
   // As a PR's link does: a PR's Closes link opens the issue's panel, and its page on a modified click.
   await page.goto('/pr/45');
   await expect(card.getByRole('link', { name: '#940' })).toHaveAttribute('href', '/issue/940');

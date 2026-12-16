@@ -16,7 +16,7 @@
 //   DELETE /api/showcase/works/:number  out of In the works
 //   PUT    /api/showcase/highlights/:number {note?}: an entry of the next release (by one of its PRs, or its
 //                                      roadmap issue) or a roadmap item highlighted for the community managers
-//                                      ("Manually Highlighted"): a planner's, until its release is out
+//                                      ("Manually highlighted"): a planner's, until its release is out
 //   DELETE /api/showcase/highlights/:number  its highlight removed: a planner's
 //   PUT    /api/showcase/highlights/:number/written  marked written: out of the editors' To do: an editor's
 //   DELETE /api/showcase/highlights/:number/written  back in the To do: an editor's

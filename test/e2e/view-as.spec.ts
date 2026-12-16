@@ -32,7 +32,7 @@ async function own(browser: Browser, login: string) {
   await context.addCookies([{ name: 'e2e-as', value: login, url: 'http://localhost:18087' }]);
   const page = await context.newPage();
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   return { page, close: () => context.close() };
 }
 
@@ -73,6 +73,15 @@ test('View as is the planners’, from the Control room', async ({ page, browser
   await dev.page.goto('/plan/as/qa-ben');
   await expect(dev.page.getByText('View as is for the planners.')).toBeVisible();
   await dev.close();
+});
+
+test("View as someone who doesn't sign in: the way back and the picker, by name and roles", async ({ page }) => {
+  await page.goto('/auth/login?next=/plan/as/nobody-here');
+  await expect(page.getByText("nobody-here doesn't sign in to the Hub.")).toBeVisible();
+  // The picker says each person's roles in words.
+  await expect(page.getByLabel('View as').locator('option', { hasText: 'someone' })).toHaveText('someone · Dev');
+  await page.getByRole('link', { name: 'Back to the Control room' }).click();
+  await expect(page).toHaveURL(/\/plan$/);
 });
 
 test('a planner’s star stays under View as, to nudge the person viewed', async ({ page, browser }) => {

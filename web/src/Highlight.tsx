@@ -11,7 +11,7 @@ import {
   IconSearch,
   IconStar,
   IconStarFilled,
-  IconTrashFilled,
+  IconTrash,
   IconUserCheck,
   IconUsers,
   IconX,
@@ -33,8 +33,9 @@ import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import { byDay, forWhom, HIGHLIGHT_TABS, type HighlightTab, inTab, startingAudience, viewedFirst } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
-import { Ago } from './time';
+import { Since } from './time';
 import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
+import { UndoLine } from './UndoLine';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
 import { useWidget } from './widgets';
@@ -123,7 +124,8 @@ export function HighlightButton({
         className={`icon-button bare hl-star${h ? ' on' : ''}`}
         aria-label={h ? `Edit the highlight of #${n}` : `Highlight #${n}`}
         title={h ? 'Edit the highlight' : 'Highlight'}
-        aria-pressed={!!h}
+        // Its label says whether it is highlighted; the button opens the highlight's popup.
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -397,7 +399,7 @@ function HighlightPopup({
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            <IconTrashFilled size={15} />
+            <IconTrash size={15} />
             Remove
           </button>
         ) : null}
@@ -429,15 +431,31 @@ export function HighlightedCard({ me }: { me: string }) {
     queryKey: ['highlights'],
     queryFn: () => api<HighlightsAnswer>('/api/highlights'),
   });
+  // Just taken off the list: Undo for a few seconds, as the star's bar offers.
+  const [removed, setRemoved] = useState<HighlightsAnswer['highlights'][number] | null>(null);
   const remove = useMutation({
-    mutationFn: (n: number) => api<null>(`/api/highlights/${n}`, { method: 'DELETE' }),
-    onSuccess: () => highlightChanged(qc),
+    mutationFn: (h: HighlightsAnswer['highlights'][number]) =>
+      api<null>(`/api/highlights/${h.number}`, { method: 'DELETE' }).then(() => h),
+    onSuccess: (h) => {
+      setRemoved(h);
+      return highlightChanged(qc);
+    },
+  });
+  const restore = useMutation({
+    mutationFn: (h: HighlightsAnswer['highlights'][number]) =>
+      put(`/api/highlights/${h.number}`, { note: h.note, for: h.for }),
+    onSuccess: () => {
+      setRemoved(null);
+      return highlightChanged(qc);
+    },
   });
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
+    // Its Undo goes with the dialog: reopened later, it would bring back a highlight long gone.
+    if (!open) setRemoved(null);
   }, [open]);
   useEffect(() => {
     const d = ref.current;
@@ -455,7 +473,8 @@ export function HighlightedCard({ me }: { me: string }) {
     <>
       <button
         type="button"
-        className="card team-tile team-tile-green"
+        // Its rail only when it says something: green once something is highlighted.
+        className={`card team-tile${list.length ? ' team-tile-green' : ''}`}
         aria-haspopup="dialog"
         onClick={() => {
           setTab('all');
@@ -480,6 +499,8 @@ export function HighlightedCard({ me }: { me: string }) {
         className="dialog highlighted-dialog"
         aria-labelledby="highlighted-title"
         onClose={() => setOpen(false)}
+        // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+        onCancel={() => setOpen(false)}
       >
         {open ? (
           <div className="dialog-body">
@@ -491,20 +512,21 @@ export function HighlightedCard({ me }: { me: string }) {
                 Done
               </button>
             </header>
-            <div className="segmented quiet team-dialog-tabs" role="tablist" aria-label="Whom it is for">
+            {/* Filters of one list, pressed as the Hub's other chips: not tabs without panels. */}
+            <fieldset className="segmented quiet team-dialog-tabs">
+              <legend className="visually-hidden">Whom it is for</legend>
               {HIGHLIGHT_TABS.map((t) => (
                 <button
                   key={t.tab}
                   type="button"
-                  role="tab"
-                  aria-selected={tab === t.tab}
+                  aria-pressed={tab === t.tab}
                   className={tab === t.tab ? 'active' : ''}
                   onClick={() => setTab(t.tab)}
                 >
                   {t.name} <span className="segmented-count">{count(t.tab)}</span>
                 </button>
               ))}
-            </div>
+            </fieldset>
             <div className="team-dialog-list">
               {groups.map((g) => (
                 <section key={g.name} aria-label={g.name}>
@@ -523,14 +545,14 @@ export function HighlightedCard({ me }: { me: string }) {
                             <span className="muted">
                               {h.item?.kind === 'pr' ? 'PR ' : ''}#{h.number}
                             </span>
-                            {forWhom(h, me) === 'you' ? <span className="tag tone-teal">For You</span> : null}
+                            {forWhom(h, me) === 'you' ? <span className="tag tone-muted">For you</span> : null}
                           </span>
                           {h.note ? <span className="highlighted-note">{h.note}</span> : null}
                         </span>
                         <span className="highlighted-meta muted">
                           {h.for.length ? `For ${h.for.map(nameOf).join(', ')}` : 'For everyone'}
                           <br />
-                          by {nameOf(h.setBy)} · <Ago at={h.setAt} /> ago
+                          by {nameOf(h.setBy)} · <Since at={h.setAt} />
                         </span>
                         <button
                           type="button"
@@ -538,9 +560,9 @@ export function HighlightedCard({ me }: { me: string }) {
                           title="Remove the highlight"
                           aria-label={`Remove the highlight of #${h.number}`}
                           disabled={remove.isPending}
-                          onClick={() => remove.mutate(h.number)}
+                          onClick={() => remove.mutate(h)}
                         >
-                          <IconTrashFilled size={16} />
+                          <IconTrash size={16} />
                         </button>
                       </li>
                     ))}
@@ -552,7 +574,18 @@ export function HighlightedCard({ me }: { me: string }) {
                   Nothing highlighted. The star at the end of a row of Today, Pull requests or the Board highlights it.
                 </p>
               )}
-              {remove.error ? <p className="hint tone-danger">{remove.error.message}</p> : null}
+              {removed ? (
+                <UndoLine
+                  key={removed.number}
+                  text={`Highlight of #${removed.number} removed.`}
+                  busy={restore.isPending}
+                  onUndo={() => restore.mutate(removed)}
+                  onGone={() => setRemoved(null)}
+                />
+              ) : null}
+              {(remove.error ?? restore.error) ? (
+                <p className="hint tone-danger">{(remove.error ?? restore.error)?.message}</p>
+              ) : null}
             </div>
           </div>
         ) : null}

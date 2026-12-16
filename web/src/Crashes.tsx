@@ -1,77 +1,69 @@
 // The Crashes card: crash reports grouped by the triage's signature
 // (src/widgets/crashes.ts). The server groups and orders them; this draws.
 
-import { IconBugFilled } from '@tabler/icons-react';
-import { Ago } from './time';
+import { IconBug } from '@tabler/icons-react';
 import type { CrashesModel, CrashIssueView } from './types';
+import { Tag, WorkRow } from './WorkRow';
 import { Card, Pending, useWidget } from './widgets';
 
+/** A crash report not grouped (yet): the one row, opening its panel. */
 function IssueLine({ i }: { i: CrashIssueView }) {
   return (
-    <li>
-      <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-        #{i.number}
-      </a>{' '}
-      {i.title}
-      {i.createdAt ? (
-        <span className="ago">
-          {' '}
-          <Ago at={i.createdAt} />
-        </span>
-      ) : null}
-    </li>
+    <WorkRow kind="crash" title={i.title} number={i.number} url={i.url} since={i.createdAt} sinceTitle="Reported" />
   );
 }
 
 export function Crashes() {
   const { data, error } = useWidget<CrashesModel>('crashes');
+  const reports = data?.groups.reduce((n, g) => n + g.recent, 0) ?? 0;
   return (
-    <Card title="Crashes" icon={<IconBugFilled size={18} />} tone="warn" count={data?.groups.length}>
+    <Card title="Crashes" icon={<IconBug size={18} />} tone="muted" count={data?.groups.length}>
       {!data ? (
         <Pending error={error} />
       ) : (
         <>
+          <p className="page-lead">
+            {data.groups.length} crash{data.groups.length === 1 ? '' : 'es'}
+            {reports ? `, ${reports} report${reports === 1 ? '' : 's'} this week` : ''}
+            {data.waiting.length ? ` · ${data.waiting.length} waiting for the crash triage` : ''}
+          </p>
           {data.groups.length ? (
-            <ul className="milestones crashes">
+            <ul className="rows">
               {data.groups.map((g) => (
-                <li key={g.signature}>
-                  <div className="pr-head">
-                    <a className="pr-number" href={g.reference.url} target="_blank" rel="noreferrer">
-                      #{g.reference.number}
-                    </a>
-                    <a
-                      className="pr-title"
-                      href={g.reference.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={g.reference.title}
-                    >
-                      {g.reference.title}
-                    </a>
-                    <span
-                      className={`tag ${g.recent ? 'tone-warn' : 'tone-muted'}`}
+                <WorkRow
+                  key={g.signature}
+                  kind="crash"
+                  title={g.reference.title}
+                  number={g.reference.number}
+                  url={g.reference.url}
+                  // Recent reports are slow work piling up: amber, as on every page.
+                  rail={g.recent ? 'amber' : null}
+                  reason={g.recent ? { text: `${g.recent} this week`, tone: 'amber' } : null}
+                  detail={
+                    <>
+                      {/* Three versions, and how many more: all of them on hover. */}
+                      {g.versions.length ? (
+                        <span title={g.versions.join(', ')}>
+                          {g.versions.slice(0, 3).join(', ')}
+                          {g.versions.length > 3 ? ` and ${g.versions.length - 3} more` : ''}
+                        </span>
+                      ) : null}
+                      {g.versions.length && g.systems.length ? ' · ' : null}
+                      {g.systems.length ? g.systems.join(', ') : null}{' '}
+                      <code title="The crash triage's signature">{g.signature}</code>
+                    </>
+                  }
+                  tags={[
+                    <Tag
+                      key="n"
                       title={`${g.reports} report${g.reports === 1 ? '' : 's'}, ${g.recent} in the last 7 days`}
                     >
-                      ×{g.reports}
-                    </span>
-                  </div>
-                  <div className="pr-meta muted">
-                    {g.last ? (
-                      <span>
-                        last <Ago at={g.last} />
-                      </span>
-                    ) : null}
-                    {g.recent ? <span className="tone-warn">{g.recent} this week</span> : null}
-                    {g.versions.length ? (
-                      <span title={g.versions.join(', ')}>
-                        {g.versions.slice(0, 3).join(', ')}
-                        {g.versions.length > 3 ? '…' : ''}
-                      </span>
-                    ) : null}
-                    {g.systems.length ? <span>{g.systems.join(', ')}</span> : null}
-                    <code title="The crash triage's signature">{g.signature}</code>
-                  </div>
-                </li>
+                      {g.reports} report{g.reports === 1 ? '' : 's'}
+                    </Tag>,
+                  ]}
+                  since={g.last}
+                  sinceTitle="Last report"
+                />
               ))}
             </ul>
           ) : (
@@ -80,7 +72,7 @@ export function Crashes() {
           {data.unsigned.length ? (
             <>
               <h3 title="Labelled without a signature: a module without an id. Group them by hand.">No signature</h3>
-              <ul className="issues">
+              <ul className="rows">
                 {data.unsigned.map((i) => (
                   <IssueLine key={i.number} i={i} />
                 ))}
@@ -89,8 +81,8 @@ export function Crashes() {
           ) : null}
           {data.waiting.length ? (
             <>
-              <h3>Waiting for the triage</h3>
-              <ul className="issues">
+              <h3>Waiting for the crash triage</h3>
+              <ul className="rows">
                 {data.waiting.map((i) => (
                   <IssueLine key={i.number} i={i} />
                 ))}

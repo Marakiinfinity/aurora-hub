@@ -16,6 +16,7 @@
 
 import { createHmac } from 'node:crypto';
 import { expect, type Page, type Request, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
 /** test/e2e/serve.ts `E2E_SECRET`: what a GitHub webhook is signed with. */
 const WEBHOOK_SECRET = 'e2e-webhook-secret';
@@ -27,7 +28,7 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   browser,
 }) => {
   await page.goto('/auth/login?next=/today');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(order(page)).toContainText('Priority, then time waiting');
 
   // Today's order line leads to the Team page, the Team Focus in its Priorities.
@@ -61,12 +62,12 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   await pane.getByRole('button', { name: 'Save' }).click();
   await expect(pane.getByRole('list', { name: 'The Team Focus' }).locator('li')).toHaveText(['render', '1.0 Release']);
   await expect(focus).toContainText('Ranks first, hides nothing');
-  await pane.getByRole('switch', { name: /^Reviews First/ }).click();
-  await expect(pane.getByRole('switch', { name: /^Reviews First/ })).toBeChecked();
+  await pane.getByRole('switch', { name: /^Reviews first/ }).click();
+  await expect(pane.getByRole('switch', { name: /^Reviews first/ })).toBeChecked();
 
   // Assigned labels and epics, in each person's sheet: two people may share a label or an epic, it is marked.
   const open = async (login: string) => {
-    await pane.getByRole('button', { name: `Open ${login}` }).click();
+    await pane.locator(`.team-row[title="@${login}"]`).click();
     return page.getByRole('dialog', { name: login });
   };
   let panel = await open('tester');
@@ -138,11 +139,11 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   ]);
   await panel.getByRole('button', { name: 'Close' }).click();
   // The roster marks the shared label on both rows.
-  await expect(pane.getByRole('button', { name: 'Open someone' }).locator('.tag.tone-amber')).toHaveText([
+  await expect(pane.locator('.team-row[title="@someone"]').locator('.tag.tone-amber')).toHaveText([
     /^ui, someone else's too$/,
     /^#903, someone else's too$/,
   ]);
-  await expect(pane.getByRole('button', { name: 'Open tester' }).locator('.tag.tone-amber')).toHaveText([
+  await expect(pane.locator('.team-row[title="@tester"]').locator('.tag.tone-amber')).toHaveText([
     /^ui, someone else's too$/,
     /^#903, someone else's too$/,
   ]);
@@ -180,7 +181,7 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   // Suggested to devs: the open issue of their assigned label at the end of someone's Up next, claimed from its row
   // (someone, not the tester: the Board's Mine in browse.spec is the tester's).
   await page.goto('/plan/team');
-  const offers = page.getByRole('switch', { name: /^Suggest Open Issues/ });
+  const offers = page.getByRole('switch', { name: /^Suggest open issues/ });
   await expect(offers).not.toBeChecked();
   await offers.click();
   await expect(offers).toBeChecked();
@@ -205,7 +206,7 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
 test('a planner names reviewers and a reviewer of record, and Up next follows them', async ({ page }) => {
   const panel = async (login: string) => {
     await page.goto('/plan/team');
-    await page.getByRole('button', { name: `Open ${login}` }).click();
+    await page.locator(`.team-row[title="@${login}"]`).click();
     return page.getByRole('switch', { name: `${login} reviews PRs` });
   };
   const next = page.locator('section.stage', { has: page.getByRole('heading', { name: 'Up next', exact: true }) });
@@ -216,9 +217,12 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
   await expect(outside).toContainText('Review it');
   const someone = await panel('someone');
   await expect(someone).not.toBeChecked();
+  // The first reviewer changes everyone's Up next: the Hub asks first.
   await someone.click();
+  await expect(page.getByRole('alert')).toContainText('Only reviewers will get PRs to review');
+  await page.getByRole('alert').getByRole('button', { name: 'Name them' }).click();
   await expect(someone).toBeChecked();
-  await expect(page.getByRole('button', { name: 'Open someone' }).locator('.team-reviewer')).toHaveText('Reviewer');
+  await expect(page.locator('.team-row[title="@someone"]').locator('.team-reviewer')).toHaveText('Reviewer');
   await page.goto('/today');
   await expect(page.locator('.review-notes')).toHaveText(
     'No PRs suggested to review: the planners named the reviewers.',
@@ -249,7 +253,7 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
 }) => {
   const open = async () => {
     await page.goto('/plan/team');
-    await page.getByRole('button', { name: 'Open tester' }).click();
+    await page.locator('.team-row[title="@tester"]').click();
   };
   const duty = page.getByRole('group', { name: "tester's weekly review duty" });
   const next = page.locator('section.stage', { has: page.getByRole('heading', { name: 'Up next', exact: true }) });
@@ -258,7 +262,7 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
 
   await page.goto('/auth/login?next=/plan/team');
   // Whether the team puts reviews first (the first test may have): a Limit follows it.
-  const teamFirst = await page.getByRole('switch', { name: /^Reviews First/ }).isChecked();
+  const teamFirst = await page.getByRole('switch', { name: /^Reviews first/ }).isChecked();
   // An issue of the tester's that isn't Urgent: #902, highlighted for them, joins their Up next.
   const origin = new URL(page.url()).origin;
   const lit = await page.request.put('/api/highlights/902', { data: { for: ['tester'] }, headers: { origin } });
@@ -266,16 +270,18 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   // A reviewer without a duty: Up next as before, one list.
   await open();
   const reviewer = page.getByRole('switch', { name: 'tester reviews PRs' });
+  // When tester is the first reviewer, the Hub asks first.
   await reviewer.click();
+  await page.getByRole('alert').getByRole('button', { name: 'Name them' }).click();
   await expect(duty.getByLabel('Off')).toBeChecked();
   await page.goto('/today');
   await expect(next.locator('.row', { hasText: 'Review it' }).first()).toBeVisible();
   await expect(heads).toHaveCount(0);
 
-  // Always First: the PRs to review first, apart, with the week's count.
+  // Always first: the PRs to review first, apart, with the week's count.
   await open();
-  await duty.getByText('Always First').click();
-  await expect(duty.getByLabel('Always First')).toBeChecked();
+  await duty.getByText('Always first').click();
+  await expect(duty.getByLabel('Always first')).toBeChecked();
   await expect(page.locator('.week-count')).toHaveText('0 reviewed');
   await page.goto('/today');
   await expect(heads).toHaveText(['PRs to review', 'Issues']);
@@ -318,8 +324,8 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   // Closed before the pause ends, the sheet still saves the count stepped to.
   await page.getByRole('button', { name: 'One more' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('button', { name: 'Open tester' }).locator('.team-week')).toHaveText('Goal 0 of 21');
-  await page.getByRole('button', { name: 'Open tester' }).click();
+  await expect(page.locator('.team-row[title="@tester"]').locator('.team-week')).toHaveText('Goal 0 of 21');
+  await page.locator('.team-row[title="@tester"]').click();
   await page.getByRole('button', { name: 'One less' }).click();
   await expect(page.locator('.week-count')).toHaveText('0 of 20');
   expect(saves).toHaveLength(4);
@@ -339,7 +345,7 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   await expect(page.getByLabel('PRs a week')).toHaveAttribute('aria-invalid', 'true');
   await page.getByLabel('PRs a week').fill('1');
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('button', { name: 'Open tester' }).locator('.team-week')).toHaveText('Limit 0 of 1');
+  await expect(page.locator('.team-row[title="@tester"]').locator('.team-week')).toHaveText('Limit 0 of 1');
   await page.goto('/today');
   await expect(reviews.locator('.duty-pill')).toHaveText('0 of 1 this week');
   await expect(reviews.locator('.row')).toHaveCount(1);
@@ -387,7 +393,7 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   );
   await expect(reviews.locator('.row')).toHaveCount(0);
   await page.goto('/plan/team');
-  await expect(page.getByRole('button', { name: 'Open tester' }).locator('.team-week')).toHaveText('Limit 1 of 1');
+  await expect(page.locator('.team-row[title="@tester"]').locator('.team-week')).toHaveText('Limit 1 of 1');
   await page.goto('/plan');
   await expect(load.locator('tr', { hasText: 'tester' }).locator('td').last()).toHaveText('1 of 1');
   // The review deleted on GitHub: it no longer counts, a PR is suggested again.
@@ -416,8 +422,8 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   browser,
 }) => {
   await page.goto('/auth/login?next=/board');
-  await expect(page.locator('.live')).toHaveText('Live');
-  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
+  const board = cardOf(page, 'Board');
   await board.getByRole('button', { name: /^Todo/ }).click();
   // On the Board every Urgent issue pulses; the others don't.
   await expect(board.locator('.row', { hasText: '#901' })).toHaveClass(/\burgent moving\b/);
@@ -444,10 +450,8 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(popup.getByRole('button', { name: /^Save/ })).toBeInViewport({ ratio: 1 });
   await popup.getByRole('button', { name: /^Save/ }).click();
   await expect(popup).toHaveCount(0);
-  await expect(board.getByRole('button', { name: 'Edit the highlight of #930' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  // Its name says it is highlighted, and it is drawn filled.
+  await expect(board.getByRole('button', { name: 'Edit the highlight of #930' })).toHaveClass(/\bon\b/);
 
   // Someone's Up next: the issue joins it, unassigned with Claim, starred and moving (their only highlight).
   const dev = await browser.newContext();
@@ -508,13 +512,13 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   const listed = listing.locator('.highlighted-item');
   await expect(listing.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(listed).toHaveText([
-    /a PR nobody reviews yet\s*PR #45\s*For You.*For tester/,
+    /a PR nobody reviews yet\s*PR #45\s*For you.*For tester/,
     /Tooltip typo in the map\s*#930\s*Small one before the release\s*For someone/,
   ]);
   // Its tabs: for the reader, for others.
-  await listing.getByRole('tab', { name: /^For You/ }).click();
+  await listing.getByRole('button', { name: /^For you/ }).click();
   await expect(listed).toHaveCount(1);
-  await listing.getByRole('tab', { name: /^For Others/ }).click();
+  await listing.getByRole('button', { name: /^For others/ }).click();
   await expect(listed).toHaveText([/#930/]);
   await listing.getByRole('button', { name: 'Done' }).click();
   await expect(listing).toBeHidden();
@@ -527,6 +531,11 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await popup.getByRole('button', { name: /^Save/ }).click();
   await page.goto('/plan/team');
   await card.click();
+  await expect(listed.filter({ hasText: '#930' })).toContainText('For everyone');
+  // The bin takes it off with Undo for a few seconds, as the star's bar does.
+  await listing.getByRole('button', { name: 'Remove the highlight of #930' }).click();
+  const undo = listing.getByRole('status').filter({ hasText: 'Highlight of #930 removed.' });
+  await undo.getByRole('button', { name: 'Undo' }).click();
   await expect(listed.filter({ hasText: '#930' })).toContainText('For everyone');
   await listing.getByRole('button', { name: 'Remove the highlight of #930' }).click();
   await listing.getByRole('button', { name: 'Remove the highlight of #45' }).click();
@@ -591,7 +600,7 @@ test('the highlight bar on the PR page and the side panels: set, edited in place
   await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   const them = await dev.newPage();
   await them.goto('/auth/login?next=/pr/45');
-  await expect(them.getByRole('heading', { name: 'PR #45' })).toBeVisible();
+  await expect(them.locator('.page-head-lead')).toHaveText('PR #45');
   await expect(them.locator('.hlb-wrap')).toHaveCount(0);
   await dev.close();
 
@@ -612,7 +621,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   const pr = page.getByRole('region', { name: 'Who sees #45' });
   const line = (region: typeof pr, label: string) =>
     region.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
-  await expect(line(pr, 'Author')).toHaveText(/^someone\s*In review$/);
+  await expect(line(pr, 'Author')).toHaveText(/someone\s*Waiting for a review$/);
   await expect(pr.locator('dd', { hasText: 'someone' })).toHaveCount(1);
   await expect(pr).toContainText('No Priority: it comes after their prioritized work.');
 
@@ -626,13 +635,13 @@ test('Who sees it under the highlight bar: the author, who could come across it,
     ).status(),
   ).toBe(200);
   await page.goto('/board');
-  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  const board = cardOf(page, 'Board');
   await board.getByRole('button', { name: /^Todo/ }).click();
   await board.locator('.row', { hasText: '#930' }).getByRole('link').first().click();
   const panel = page.getByRole('dialog', { name: 'Issue #930' });
   const who = panel.getByRole('region', { name: 'Who sees #930' });
   await expect(line(who, 'Can see it').locator('.ws-who', { hasText: 'river' })).toHaveText(
-    /^river\s*good first issue$/,
+    /river\s*good first issue$/,
   );
 
   // The editor's suggestion says the same; highlighted for river, it joins their queue near the top, starred.
@@ -642,7 +651,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   await panel.getByLabel('Add a person').press('Enter');
   await panel.getByLabel('Add a person').press('Control+Enter');
   const river = line(who, 'Near the top').locator('.ws-who', { hasText: 'river' });
-  await expect(river).toHaveText(/^river\s*\d+(st|nd|rd|th)$/);
+  await expect(river).toHaveText(/river\s*\d+(st|nd|rd|th)$/);
   await expect(river.getByRole('img', { name: 'highlighted for them' })).toBeVisible();
   await expect(line(who, 'Can see it').locator('.ws-who', { hasText: 'river' })).toHaveCount(0);
   await expect(who).toContainText('No Priority: even highlighted, it stays below their prioritized work.');
@@ -654,7 +663,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   const them = await dev.newPage();
   await them.goto('/auth/login?next=/pr/45');
-  await expect(them.getByRole('heading', { name: 'PR #45' })).toBeVisible();
+  await expect(them.locator('.page-head-lead')).toHaveText('PR #45');
   await expect(them.locator('.who-sees')).toHaveCount(0);
   await dev.close();
 

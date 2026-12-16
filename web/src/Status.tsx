@@ -1,17 +1,23 @@
-// The Hub's own health: a dot at the foot of the sidebar (green, amber, red) and, on a
-// click, when GitHub was last read, the webhooks, the quota, the reporters
-// and the last Discord and push deliveries.
+// The Hub's state in one place: whether updates arrive (the page's socket) and whether
+// the Hub reads GitHub (its health), as one dot and one word at the foot of the sidebar,
+// and as the dot in a phone's bar. A click opens when GitHub was last read, the webhooks,
+// the quota, the reporters and the last Discord and push deliveries.
 
-import { IconActivityHeartbeat, IconX } from '@tabler/icons-react';
+import { IconPlugConnected, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { hubState, type Socket } from './hubState';
 import { Since } from './time';
 import type { HubStatus } from './types';
 
 const TONE = { ok: 'success', warn: 'amber', down: 'danger' } as const;
 const LABEL = { ok: 'Everything works', warn: 'Something needs a look', down: 'The Hub is not syncing' } as const;
 
-export function StatusButton() {
+/**
+ * The Hub's state, a button that opens its status: an entry of the sidebar's foot (its icon,
+ * its dot and its word), or the dot alone in a phone's bar.
+ */
+export function StatusButton({ socket, bar }: { socket: Socket; bar?: boolean }) {
   const [open, setOpen] = useState(false);
   const { data } = useQuery({
     queryKey: ['status'],
@@ -22,16 +28,28 @@ export function StatusButton() {
     },
     refetchInterval: 60_000,
   });
+  const { word, tone } = hubState(socket, data?.health);
   return (
     <>
       <button
         type="button"
-        className="icon-button status-button"
-        title={data ? `Hub status: ${LABEL[data.health]}` : 'Hub status'}
+        className={bar ? 'bar-live' : 'nav-item live'}
+        // What the tests and the page wait on: updates arriving, whatever GitHub's state.
+        data-socket={socket}
+        aria-label={`Hub status: ${word}`}
         onClick={() => setOpen(true)}
       >
-        <IconActivityHeartbeat size={18} />
-        {data ? <span className={`status-dot tone-${TONE[data.health]}`} /> : null}
+        {bar ? (
+          <span className={`status-dot tone-${tone}`} />
+        ) : (
+          <>
+            <span className="status-icon">
+              <IconPlugConnected size={18} className="nav-icon" aria-hidden />
+              <span className={`status-dot tone-${tone}`} />
+            </span>
+            <span className="nav-label live-text">{word}</span>
+          </>
+        )}
       </button>
       <StatusDialog open={open} onClose={() => setOpen(false)} status={data} />
     </>
@@ -57,12 +75,19 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
   const when = (at: string | null | undefined) => (at ? <Since at={at} /> : <span className="muted">never</span>);
 
   return (
-    <dialog ref={ref} className="dialog" aria-label="Hub status" onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-label="Hub status"
+      onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
+    >
       {open ? (
         <div className="dialog-body">
           <header className="dialog-head">
             <h2>Hub status</h2>
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+            <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
               <IconX size={18} />
             </button>
           </header>

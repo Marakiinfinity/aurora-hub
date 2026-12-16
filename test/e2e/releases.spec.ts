@@ -8,7 +8,7 @@ const section = (page: Page, title: string) =>
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test("Pulse's Releases tile opens the releases, each with its PRs", async ({ page }) => {
@@ -21,11 +21,11 @@ test("Pulse's Releases tile opens the releases, each with its PRs", async ({ pag
 
   const unreleased = section(page, 'Not released yet');
   await expect(unreleased.locator('.count')).toHaveText('2 PRs');
-  // The newest merge first: what, who made it, who merged it.
-  const rows = unreleased.locator('li.pr');
+  // The newest merge first, in the one row: what, who made it (the avatar), who merged it.
+  const rows = unreleased.locator('li.row');
   await expect(rows.first()).toContainText('#61');
   await expect(rows.first()).toContainText('fix(render): cloud shadows');
-  await expect(rows.first()).toContainText('by dana');
+  await expect(rows.first().locator('.avatar')).toHaveAttribute('title', '@dana');
   await expect(rows.first()).toContainText('merged by tester');
   await expect(rows.nth(1)).toContainText('merged by erin');
 
@@ -33,11 +33,11 @@ test("Pulse's Releases tile opens the releases, each with its PRs", async ({ pag
   // v0.8.0, and the pack of files in between splits nothing.
   const v090 = section(page, 'v0.9.0');
   await expect(v090.locator('.count')).toHaveText('1 PR');
-  await expect(v090.locator('li.pr')).toHaveCount(0);
+  await expect(v090.locator('li.row')).toHaveCount(0);
   await expect(v090.getByRole('button', { name: 'v0.9.0' })).toHaveAttribute('aria-expanded', 'false');
   await v090.getByRole('button', { name: 'v0.9.0' }).click();
   await expect(v090.getByRole('button', { name: 'v0.9.0' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(v090.locator('li.pr')).toHaveText([/#59.*fix\(login\): screen layout/]);
+  await expect(v090.locator('li.row')).toHaveText([/fix\(login\): screen layout.*#59/]);
   await section(page, 'v0.8.0').getByRole('button', { name: 'v0.8.0' }).click();
   await expect(section(page, 'v0.8.0')).toContainText('No PR merged in it.');
   await expect(page.locator('main')).not.toContainText('ffmpeg-1');
@@ -59,7 +59,7 @@ test('a QA alone, who sees no PR, reads every release, its PRs opening on GitHub
   const tile = page.locator('.tile', { has: page.locator('.tile-name', { hasText: /^Releases$/ }) });
   await expect(tile).toContainText('2 PRs merged since, not released yet');
   await nav.getByRole('link', { name: 'Releases' }).click();
-  const first = section(page, 'Not released yet').locator('li.pr').first();
+  const first = section(page, 'Not released yet').locator('li.row').first();
   await expect(first).toContainText('fix(render): cloud shadows');
   // Their access hides it from the Hub's panel: GitHub's page instead.
   const link = first.getByRole('link', { name: 'fix(render): cloud shadows' });

@@ -4,20 +4,41 @@
 // withdraw, release), the Triage inbox with GitHub's links for what the Hub
 // doesn't write, the steering pages, and the team's load beside.
 
+import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import type { Role } from '../../src/access/access';
+import { ROLE_TITLES } from './Access';
 import { weekCount } from './duty';
+import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
+import { byRank } from './roster';
 import { CLOSING_PATH, follow, navigate, OFFERS_PATH, signIn, teamPath, viewAsPath } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
 import type { ControlRoomModel, FocusDue, LoadRow, TriageIssue, WorkItem } from './types';
+import { useMatch } from './useMatch';
 import { useViewAs, viewedPath } from './viewAs';
 import { Tag, WorkRow } from './WorkRow';
+import { Pending } from './widgets';
 
 const PLAN = '/api/plan';
+
+/** The Control room's model, read again every minute: the page's, and View as's picker's. */
+const planQuery = (path: string) => ({
+  queryKey: ['page', path],
+  staleTime: 10_000,
+  refetchInterval: 60_000,
+  retry: (n: number, e: Error) => n < 2 && !/^4\d\d$/.test(e.message),
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const r = await fetch(path, { signal });
+    if (r.status === 401) signIn();
+    if (!r.ok) throw new Error(`${r.status}`);
+    return (await r.json()) as ControlRoomModel;
+  },
+});
 /** Contributors listed in Team load before "+N more": the rest are on Offers. */
 const CONTRIBUTORS_SHOWN = 8;
 
@@ -49,18 +70,7 @@ export function ControlRoomPage() {
   // Under View as (another planner's room), theirs, read only.
   const viewed = useViewAs();
   const plan = viewedPath(viewed, PLAN);
-  const { data, error } = useQuery<ControlRoomModel>({
-    queryKey: ['page', plan],
-    staleTime: 10_000,
-    refetchInterval: 60_000,
-    retry: (n, e) => n < 2 && !/^4\d\d$/.test((e as Error).message),
-    queryFn: async ({ signal }) => {
-      const r = await fetch(plan, { signal });
-      if (r.status === 401) signIn();
-      if (!r.ok) throw new Error(`${r.status}`);
-      return (await r.json()) as ControlRoomModel;
-    },
-  });
+  const { data, error } = useQuery(planQuery(plan));
   const [failed, setFailed] = useState<Error | null>(null);
   const [group, setGroup] = useState('all');
   const done = {
@@ -82,6 +92,8 @@ export function ControlRoomPage() {
     ...done,
   });
   const busy = offer.isPending || withdraw.isPending || release.isPending;
+  // Under the side-by-side width, the seven figures fold into one line: Needs you comes first.
+  const narrow = useMatch('(max-width: 1100px)');
   useEffect(() => {
     setPageTitle('Control room');
     return () => setPageTitle(null);
@@ -90,13 +102,11 @@ export function ControlRoomPage() {
   if (!data)
     return (
       <main className="page plan control-room">
-        <p className="empty">
-          {error?.message === '403'
-            ? 'The Control room is for the planners.'
-            : error
-              ? 'Could not read the Control room: reload the page.'
-              : 'Loading…'}
-        </p>
+        {error?.message === '403' ? (
+          <p className="empty">The Control room is for the planners.</p>
+        ) : (
+          <Pending error={error} />
+        )}
       </main>
     );
   // People, not items: one person's three stuck PRs block one person.
@@ -144,7 +154,14 @@ export function ControlRoomPage() {
         </a>
       ) : null}
 
-      <Cards cards={data.cards} />
+      {narrow ? (
+        <details className="plan-flow-fold">
+          <summary className="fold plan-flow-head">
+            <b>Flow</b> <span className="muted plan-flow-line">{flowLine(data.cards)}</span>
+          </summary>
+          <Cards cards={data.cards} />
+        </details>
+      ) : null}
 
       <div className="plan-grid">
         <div className="plan-main">
@@ -179,7 +196,7 @@ export function ControlRoomPage() {
               <WorkList items={items} actions={actions} />
             ) : (
               <p className="stage-empty muted">
-                {data.act.length ? 'Nothing of this kind now.' : 'Nothing for the project manager now.'}
+                {data.act.length ? 'Nothing of this kind now.' : "You're clear for now."}
               </p>
             )}
           </section>
@@ -206,42 +223,48 @@ export function ControlRoomPage() {
             )}
             <p className="muted plan-note">Assign and set Priority on GitHub: the Hub only reads.</p>
           </section>
-
-          <section className="plan-section" aria-labelledby="plan-steer">
-            <h2 id="plan-steer">Steering</h2>
-            <div className="plan-steer">
-              <a className="plan-steer-item" href={teamPath()} onClick={follow(teamPath())}>
-                <b>Team</b>
-                <span className="muted">
-                  {data.steering.focus
-                    ? `Team Focus: ${data.steering.focus}`
-                    : data.steering.focusDue
-                      ? 'The Team Focus ended'
-                      : 'No Team Focus set'}
-                  ; who signs in, and everyone's assigned labels and epics
-                </span>
-              </a>
-              <a className="plan-steer-item" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
-                <b>Offers</b>
-                <span className="muted">
-                  {plural(data.steering.offers, 'issue')} offered, {data.steering.claims} claimed
-                </span>
-              </a>
-              <a className="plan-steer-item" href={teamPath('access')} onClick={follow(teamPath('access'))}>
-                <b>Access</b>
-                <span className="muted">what each role sees, on the Team page</span>
-              </a>
-            </div>
-          </section>
         </div>
 
         <TeamLoadPanel team={data.team} />
       </div>
+
+      {narrow ? null : (
+        <section className="plan-section" aria-labelledby="plan-flow">
+          <h2 id="plan-flow">Flow</h2>
+          <Cards cards={data.cards} />
+        </section>
+      )}
+
+      <section className="plan-section" aria-labelledby="plan-steer">
+        <h2 id="plan-steer">Steering</h2>
+        <div className="tiles plan-steer">
+          <Tile name="Team" topic="team" to={teamPath()} label="Team">
+            <span className="plan-steer-lead">
+              {data.steering.focus
+                ? `Team Focus: ${data.steering.focus}`
+                : data.steering.focusDue
+                  ? 'Renew the Team Focus'
+                  : 'Set the Team Focus'}
+            </span>
+            <span className="muted">Who signs in, and everyone's assigned labels and epics</span>
+          </Tile>
+          <Tile name="Offers" topic="offers" to={OFFERS_PATH} label="Offers">
+            <span className="plan-steer-lead">
+              {plural(data.steering.offers, 'issue')} offered · {data.steering.claims} claimed
+            </span>
+            <span className="muted">What each contributor is offered</span>
+          </Tile>
+          <Tile name="Access" topic="team" to={teamPath('access')} label="Access">
+            <span className="plan-steer-lead">What each role sees</span>
+            <span className="muted">On the Team page</span>
+          </Tile>
+        </div>
+      </section>
     </main>
   );
 }
 
-/** A change against an earlier span: ▲ or ▼ with how much, toned by whether up is good. */
+/** A change against an earlier span: an arrow up or down with how much, toned by whether up is good. */
 function Delta({
   now,
   before,
@@ -256,8 +279,8 @@ function Delta({
   if (before == null || now === before) return null;
   const up = now > before;
   return (
-    <span className={up === upIsGood ? 'muted' : 'tone-warn'}>
-      <span aria-hidden>{up ? '▲' : '▼'}</span>
+    <span className={`plan-delta ${up === upIsGood ? 'tone-success' : 'tone-amber'}`}>
+      {up ? <IconArrowUp size={12} aria-hidden /> : <IconArrowDown size={12} aria-hidden />}
       <span className="visually-hidden">{up ? 'up' : 'down'}</span> {format(Math.abs(now - before))}
     </span>
   );
@@ -309,8 +332,8 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
   const net = bugs.opened - bugs.closed;
   const behind = qa.arrived - qa.tested;
   return (
-    <section className="tiles plan-cards" aria-label="Flow">
-      <Tile name="Where the time goes" to="/pulls" label="PRs">
+    <div className="tiles plan-cards">
+      <Tile name="Where the time goes" topic="prs" to="/pulls" label="PRs">
         <span className="tile-line">
           <Big>{waited(time.hours)}</Big>
           {time.hours != null ? (
@@ -333,7 +356,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           />
         ) : null}
       </Tile>
-      <Tile name="Review wait" to="/pulls" label="PRs">
+      <Tile name="Review wait" topic="prs" to="/pulls" label="PRs">
         <span className="tile-line">
           <Big tone={rw.waiting ? undefined : 'success'}>{plural(rw.waiting, 'PR')}</Big>
         </span>
@@ -351,7 +374,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           </span>
         ) : null}
       </Tile>
-      <Tile name="QA queue" to="/qa" label="QA">
+      <Tile name="QA queue" topic="qa" to="/qa" label="QA">
         <span className="tile-line">
           <Big>{qa.toTest}</Big>
         </span>
@@ -361,13 +384,13 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
         <span className="muted">
           last 7 days: {qa.tested} tested, {qa.arrived} arrived
         </span>
-        <span className={behind > 0 ? 'tone-warn' : 'muted'}>
+        <span className={behind > 0 ? 'tone-amber' : 'muted'}>
           {behind > 0 ? `QA is falling behind by ${behind} this week` : 'QA is keeping up'}
         </span>
       </Tile>
-      <Tile name="Bugs in vs out" to="/board" label="Board">
+      <Tile name="Bugs in vs out" topic="board" to="/board" label="Board">
         <span className="tile-line">
-          <Big tone={net > 0 ? 'warn' : net < 0 ? 'success' : undefined}>{net > 0 ? `+${net}` : net}</Big>
+          <Big tone={net > 0 ? 'amber' : net < 0 ? 'success' : undefined}>{net > 0 ? `+${net}` : net}</Big>
         </span>
         <span className="muted">open bugs, last {bugs.days} d</span>
         <span className="muted">
@@ -375,7 +398,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
         </span>
         <span className="muted">closed as not planned or duplicate left out</span>
       </Tile>
-      <Tile name="Crash health" to="/crashes" label="Crashes">
+      <Tile name="Crash health" topic="crashes" to="/crashes" label="Crashes">
         <span className="tile-line">
           <Big>{crashes.reports}</Big>
           <Delta now={crashes.reports} before={crashes.previous} upIsGood={false} format={String} />
@@ -385,7 +408,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
             ? `reports since the ${day(crashes.build.publishedAt)} nightly (${crashes.previous} ${crashes.previousBuild ? `from ${day(crashes.previousBuild.publishedAt)}'s` : 'the week before'})`
             : `reports in 7 days (${crashes.previous} the week before)`}
         </span>
-        <span className={crashes.newSignatures ? 'tone-warn' : 'muted'}>
+        <span className={crashes.newSignatures ? 'tone-amber' : 'muted'}>
           {plural(crashes.newSignatures, 'new signature')}
         </span>
         {crashes.top ? (
@@ -394,7 +417,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           </span>
         ) : null}
       </Tile>
-      <Tile name="Waiting to ship" to="/releases" label="Releases">
+      <Tile name="Waiting to ship" topic="releases" to="/releases" label="Releases">
         <span className="tile-line">
           <Big>{ship.merged}</Big>
         </span>
@@ -417,7 +440,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
             : 'nothing tested yet'}
         </span>
       </Tile>
-      <Tile name="To close" to={CLOSING_PATH} label="To close">
+      <Tile name="To close" topic="closing" to={CLOSING_PATH} label="To close">
         <span className="tile-line">
           <Big tone={closing.waiting ? undefined : 'success'}>{closing.waiting}</Big>
         </span>
@@ -430,8 +453,24 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           last 7 days: {closing.accepted} accepted, {closing.sentBack} sent back
         </span>
       </Tile>
-    </section>
+    </div>
   );
+}
+
+/** The seven figures in one line, for the fold on a narrower screen. */
+function flowLine({ time, reviewWait, qaQueue, bugs, crashes, ship, closing }: ControlRoomModel['cards']): string {
+  const net = bugs.opened - bugs.closed;
+  return [
+    time.hours != null ? `${waited(time.hours)} to done` : null,
+    `${reviewWait.waiting} waiting for a review`,
+    `${qaQueue.toTest} to test`,
+    `${net > 0 ? `+${net}` : net} bugs`,
+    plural(crashes.reports, 'crash report'),
+    `${ship.merged} to ship`,
+    `${closing.waiting} to close`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /**
@@ -466,13 +505,8 @@ function PlanActions({
       {i.reason === 'offer-next' && who ? (
         <>
           {readOnly ? null : (
-            <button
-              type="button"
-              className="button primary"
-              data-writes=""
-              disabled={busy}
-              onClick={() => onOffer(n, who)}
-            >
+            // One of many rows: a plain button, the page keeps no primary of its own.
+            <button type="button" className="button" data-writes="" disabled={busy} onClick={() => onOffer(n, who)}>
               Offer #{n} to {who}
             </button>
           )}
@@ -592,7 +626,7 @@ function TeamLoadPanel({ team }: { team: ControlRoomModel['team'] }) {
         ]}
         footer={
           <a className="plan-more" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
-            {more > 0 ? `+${more} more with work on · ` : ''}all {team.contributorCount} on Offers
+            {more > 0 ? `+${more} more with work on · ` : ''}See them on Offers
           </a>
         }
       />
@@ -719,7 +753,7 @@ function TriageRow({
       tags={
         i.priority
           ? [
-              <Tag key="p" tone="violet">
+              <Tag key="p" tone={i.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority">
                 {i.priority}
               </Tag>,
             ]
@@ -760,10 +794,20 @@ function TriageRow({
   );
 }
 
+/** View as's picker on its own, the Control room's people in it: where View as someone who doesn't sign in leads. */
+export function ViewAsAnother() {
+  const { data } = useQuery(planQuery(PLAN));
+  return data ? <ViewAsPicker people={data.people} /> : null;
+}
+
 /** View as: a person, then View (a keyboard browses the list without leaving). */
 function ViewAsPicker({ people }: { people: ControlRoomModel['people'] }) {
   const [who, setWho] = useState('');
-  const sorted = [...people].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
+  const { nameOf } = useProfiles();
+  // By the name shown, a nickname with its login after it, and the roles in words.
+  const sorted = [...people].sort((a, b) =>
+    nameOf(a.login).localeCompare(nameOf(b.login), 'en', { sensitivity: 'base' }),
+  );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (who) navigate(viewAsPath(who));
@@ -777,8 +821,13 @@ function ViewAsPicker({ people }: { people: ControlRoomModel['people'] }) {
           <option value="">Pick a person…</option>
           {sorted.map((l) => (
             <option key={l.login} value={l.login}>
-              {l.login}
-              {l.roles.length ? ` (${l.roles.join(', ')})` : ''}
+              {nameOf(l.login)}
+              {nameOf(l.login) !== l.login ? ` @${l.login}` : ''}
+              {l.roles.length
+                ? ` · ${byRank(l.roles)
+                    .map((r) => ROLE_TITLES[r as Role] ?? r)
+                    .join(', ')}`
+                : ''}
             </option>
           ))}
         </select>

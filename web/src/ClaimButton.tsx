@@ -5,7 +5,8 @@ import { put } from './Priorities';
  * Claims an issue open in a dev's areas, offered to them, highlighted for them, or free under an epic,
  * as Contribute does (src/http/take.ts): theirs at the next push, and its panel read again either way.
  */
-export function ClaimButton({ n }: { n: number }) {
+/** `explain`: where there's room (a panel, a page), what Claim does, beside it. */
+export function ClaimButton({ n, explain = false }: { n: number; explain?: boolean }) {
   const qc = useQueryClient();
   const claim = useMutation({
     mutationFn: () => put(`/api/contribute/claims/${n}`, {}),
@@ -25,6 +26,7 @@ export function ClaimButton({ n }: { n: number }) {
       >
         Claim
       </button>
+      {explain ? <span className="muted claim-hint">Assigns it to you on GitHub; others see it's taken.</span> : null}
     </>
   );
 }

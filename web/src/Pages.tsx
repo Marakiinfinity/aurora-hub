@@ -17,15 +17,18 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { Bench } from './Bench';
+import { Bench, benchLead } from './Bench';
 import { ClaimButton } from './ClaimButton';
+import { ConfirmLine } from './ConfirmLine';
+import { type Failed, FailedAt, FailedLine } from './FailedLine';
 import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { PrList } from './PrRow';
+import { closedOf, dueDate } from './progress';
 import { QaPicker } from './QaPicker';
-import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
+import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath, useNavigations } from './route';
 import { type GrantAnswer, openSettingsAt } from './Settings';
 import { WorkList } from './Today';
 import { Ago, Since } from './time';
@@ -49,7 +52,10 @@ import type {
   SessionUser,
   TheirIssue,
 } from './types';
+import { UndoLine } from './UndoLine';
 import { useViewAs, viewedPath } from './viewAs';
+import { AvatarDot, Tag, WorkRow } from './WorkRow';
+import { Pending } from './widgets';
 import { YourPrs, YourSide } from './YourPrs';
 
 /** A page's data; refreshed every minute and when the Hub pushes a change (live.ts); someone's under View as. */
@@ -92,24 +98,48 @@ function People({ logins }: { logins: string[] }) {
   );
 }
 
+/**
+ * A page's frame: back, one muted lead line, its tools and GitHub. The bar names the page
+ * (useTitle): the lead never repeats the name (docs/design.md, "Pages").
+ */
 export function Shell({
-  title,
+  lead,
   github,
   children,
   actions,
+  back = true,
 }: {
-  title: ReactNode;
+  lead?: ReactNode;
   github?: string | null;
   children: ReactNode;
   actions?: ReactNode;
+  /** A page reached from a link (a person, an epic): Back. A sidebar page has none: the sidebar is its way out. */
+  back?: boolean;
 }) {
+  // A navigation inside the Hub since it loaded: Back has somewhere of its own to go.
+  const cameFromHub = useNavigations() > 0;
   return (
     <main className="page">
       <header className="page-head">
-        <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
-          <IconArrowLeft size={16} />
-        </a>
-        <h2>{title}</h2>
+        {/* Back where the reader came from in the Hub (the Board, Pull requests…); the start page when they
+            came straight here. */}
+        {back ? (
+          <a
+            className="icon-button"
+            href="/"
+            aria-label="Back"
+            title="Back"
+            onClick={(e) => {
+              if (cameFromHub) {
+                e.preventDefault();
+                history.back();
+              } else follow('/')(e);
+            }}
+          >
+            <IconArrowLeft size={16} />
+          </a>
+        ) : null}
+        <p className="page-head-lead">{lead}</p>
         {actions}
         {github ? (
           <a className="button" href={github} target="_blank" rel="noreferrer">
@@ -159,11 +189,14 @@ function useFolded(key: string | undefined, count = 0): [boolean, () => void] {
 /** A page's section; `fold`: a name to keep its folding by, for a button that folds it to its title. */
 function Section({
   title,
+  name,
   count,
   fold,
   children,
 }: {
-  title: string;
+  title: ReactNode;
+  /** Its name in words, when the title is more than words (an avatar and a name). */
+  name?: string;
   count?: number;
   fold?: string;
   children: ReactNode;
@@ -178,7 +211,7 @@ function Section({
             className="fold"
             aria-expanded={!folded}
             // One name; aria-expanded says which way it is.
-            aria-label={`Fold ${title}`}
+            aria-label={`Fold ${name ?? (typeof title === 'string' ? title : '')}`}
             title={folded ? 'Unfold' : 'Fold to its title'}
             onClick={toggle}
           >
@@ -193,6 +226,54 @@ function Section({
   );
 }
 
+/**
+ * A section of a contributor's Contribute, in the style of Your pull requests (web/src/YourPrs.tsx):
+ * an open heading and its count, no card, so the page's sections read as one.
+ */
+function OpenSection({
+  id,
+  title,
+  count,
+  fold,
+  children,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  fold?: string;
+  children: ReactNode;
+}) {
+  const [folded, toggle] = useFolded(fold, count);
+  return (
+    <section className="your-prs" aria-labelledby={`contribute-${id}`}>
+      <header className="your-prs-head">
+        {fold ? (
+          <button
+            type="button"
+            className="fold"
+            aria-expanded={!folded}
+            aria-label={`Fold ${title}`}
+            title={folded ? 'Unfold' : 'Fold to its title'}
+            onClick={toggle}
+          >
+            {folded ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
+          </button>
+        ) : null}
+        <h2 id={`contribute-${id}`}>{title}</h2>
+        <span className="muted">{count}</span>
+      </header>
+      {folded ? null : children}
+    </section>
+  );
+}
+
+/** Contribute's line under the greeting: where their work stands, in a few words. */
+function helloLine(prs: number, offered: number) {
+  const open = prs ? `${prs} pull request${prs === 1 ? '' : 's'} open` : 'No pull request open yet';
+  const off = offered ? `${offered} issue${offered === 1 ? '' : 's'} offered to you` : 'nothing offered yet';
+  return `${open}, ${off}.`;
+}
+
 export function Status({ error, what, invalid }: { error: unknown; what: string; invalid?: string }) {
   if (!error) return <p className="empty">Loading…</p>;
   const code = (error as Error).message;
@@ -200,11 +281,8 @@ export function Status({ error, what, invalid }: { error: unknown; what: string;
   if (code === '400') return <p className="empty">{invalid ?? `That address names no ${what}.`}</p>;
   // The reader's access leaves it out (src/access/).
   if (code === '403') return <p className="empty">Not in your access: a planner decides who sees {what}.</p>;
-  return (
-    <p className="empty">
-      {what} could not be read ({code}).
-    </p>
-  );
+  // Anything else (the server, the network): the Hub's one "This didn't load" with Reload.
+  return <Pending error={error} />;
 }
 
 function Meter({ done, total }: { done: number; total: number }) {
@@ -214,58 +292,50 @@ function Meter({ done, total }: { done: number; total: number }) {
       <div className="meter">
         <span style={{ width: `${pct}%` }} />
       </div>
-      <span className="muted">
-        {pct}% · {done} closed of {total}
-      </span>
+      <span className="muted">{closedOf(done, total)}</span>
     </div>
   );
 }
 
 /** `end`: what the row ends with, as an epic's Claim. */
+/** An issue of an epic's or a milestone's page, in the one row (docs/design.md, "The row"). */
 function IssueRow({ i, end }: { i: PageIssue; end?: ReactNode }) {
   const epic = i.type === 'Epic';
+  const closed = i.state === 'closed';
+  const detail = [
+    i.sub ? closedOf(i.sub.done, i.sub.total) : null,
+    i.assignees.length > 1 ? i.assignees.slice(1).join(', ') : i.assignees.length ? null : 'nobody',
+  ].filter(Boolean);
   return (
-    <li className="pr">
-      <div className="pr-head">
-        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-          #{i.number}
-        </a>
-        {epic ? (
-          <a className="pr-title" href={epicPath(i.number)} onClick={follow(epicPath(i.number))} title={i.title}>
-            {i.title}
-          </a>
-        ) : (
-          <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-            {i.title}
-          </a>
-        )}
-      </div>
-      <div className="pr-meta">
-        {i.type ? <span className="tag tone-muted">{i.type}</span> : null}
-        {i.sub ? (
-          <span className="muted">
-            {i.sub.done}/{i.sub.total} done
-          </span>
-        ) : null}
-        {i.assignees.length ? (
-          <span className="author">
-            <People logins={i.assignees} />
-          </span>
-        ) : (
-          <span className="muted">nobody</span>
-        )}
-        {i.pr ? <IssuePr p={i.pr} /> : null}
-        <span className="ago">{i.state === 'closed' ? <Ago at={i.closedAt} /> : <Ago at={i.updatedAt} />}</span>
-        {end}
-      </div>
-    </li>
+    <WorkRow
+      kind={epic ? 'epic' : 'issue'}
+      page={epic ? epicPath(i.number) : undefined}
+      title={i.title}
+      number={i.number}
+      url={i.url}
+      detail={
+        detail.length || i.pr ? (
+          <>
+            {detail.join(' · ')}
+            {detail.length && i.pr ? ' · ' : null}
+            {i.pr ? <IssuePr p={i.pr} /> : null}
+          </>
+        ) : null
+      }
+      tags={i.type && !epic ? [<Tag key="t">{i.type}</Tag>] : []}
+      person={i.assignees[0] ?? null}
+      since={closed ? i.closedAt : i.updatedAt}
+      sinceTitle={closed ? 'Closed' : 'Last updated'}
+      dim={closed}
+      end={end}
+    />
   );
 }
 
 function IssuePr({ p }: { p: PlacedPr }) {
   const open = useOpenPr()(p.pr.number);
   return (
-    <a className={`tag tone-violet`} href={prPath(p.pr.number)} onClick={open} title={`${p.pr.title}: ${p.laneLabel}`}>
+    <a href={prPath(p.pr.number)} onClick={open} title={`${p.pr.title}: ${p.laneLabel}`}>
       PR #{p.pr.number} · {p.laneLabel}
     </a>
   );
@@ -303,8 +373,6 @@ function Issues({ items, empty }: { items: PageIssue[]; empty: string }) {
 }
 
 /** A due date, in the future as much as the past: "Since" only counts back. */
-const dueDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 const countOf = (groups: IssueGroup[]) => groups.reduce((n, g) => n + g.items.length, 0);
 
@@ -325,17 +393,16 @@ export function PersonPage({ login }: { login: string }) {
   useTitle(name);
   return (
     <Shell
-      title={
-        <span className="person-title">
-          {name}
-          {name !== who ? <span className="muted person-login"> @{who}</span> : null}
+      lead={
+        <>
+          {name !== who ? `@${who}` : null}
+          {name !== who && data?.lastActive ? ' · ' : null}
           {data?.lastActive ? (
-            <span className="muted">
-              {' '}
-              · last active <Since at={data.lastActive} />
-            </span>
+            <>
+              last active <Since at={data.lastActive} />
+            </>
           ) : null}
-        </span>
+        </>
       }
       github={`https://github.com/${encodeURIComponent(who)}`}
       actions={
@@ -418,7 +485,7 @@ export function PersonPage({ login }: { login: string }) {
 function TaskPr({ number }: { number: number }) {
   const open = useOpenPr()(number);
   return (
-    <a className="tag tone-violet" href={prPath(number)} onClick={open}>
+    <a className="tag tone-muted" href={prPath(number)} onClick={open}>
       PR #{number}
     </a>
   );
@@ -452,7 +519,7 @@ export function EpicPage({ number }: { number: number }) {
   const claimable = new Set(viewAs ? [] : (data?.claimable ?? []));
   useTitle(data ? `${data.epic.title}` : `Epic #${number}`);
   return (
-    <Shell title={data ? `Epic #${number} · ${data.epic.title}` : `Epic #${number}`} github={data?.epic.url}>
+    <Shell lead={`Epic #${number}`} github={data?.epic.url}>
       {!data ? (
         <Status error={error} what={`epic #${number}`} />
       ) : (
@@ -486,7 +553,7 @@ export function EpicPage({ number }: { number: number }) {
             />
           </Section>
           <Section title="Closed lately" count={data.closed.length}>
-            <Issues items={data.closed} empty="None closed yet." />
+            <Issues items={data.closed} empty="None closed lately." />
           </Section>
         </>
       )}
@@ -499,7 +566,7 @@ export function MilestonePage({ number }: { number: number }) {
   useTitle(data ? data.milestone.title : `Milestone #${number}`);
   const m = data?.milestone;
   return (
-    <Shell title={m ? m.title : `Milestone #${number}`} github={m?.url}>
+    <Shell lead="Milestone" github={m?.url}>
       {!data || !m ? (
         <Status error={error} what={`milestone #${number}`} />
       ) : (
@@ -540,7 +607,7 @@ export function MilestonePage({ number }: { number: number }) {
             <Groups groups={data.open} empty="No open issue." />
           </Section>
           <Section title="Closed lately" count={data.closed.length}>
-            <Issues items={data.closed} empty="None closed yet." />
+            <Issues items={data.closed} empty="None closed lately." />
           </Section>
         </>
       )}
@@ -554,37 +621,38 @@ export function MilestonePage({ number }: { number: number }) {
  */
 function QaRow({ i, showQa, assign }: { i: QaIssue; showQa?: boolean; assign?: QaAssign | null }) {
   return (
-    <li className="pr">
-      <div className="pr-head">
-        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-          #{i.number}
-        </a>
-        <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-          {i.title}
-        </a>
-      </div>
-      <div className="pr-meta">
-        {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
-        {i.unlabelled ? (
-          <span className="tag tone-warn" title="A QA is named on the board, but the issue lacks the qa-assigned label">
+    <WorkRow
+      kind="test"
+      title={i.title}
+      number={i.number}
+      url={i.url}
+      // No QA named: the one state of the list, a decision for a planner, orange; none left on a done one.
+      reason={!i.qa && i.status !== 'Done' ? { text: 'No QA named', tone: 'warn' } : null}
+      detail={
+        i.assignees.length ? (
+          <span className="muted">
+            on it: <People logins={i.assignees} />
+          </span>
+        ) : null
+      }
+      tags={[
+        i.status ? (
+          // Done is good news, green; any other Status is a fact, muted.
+          <Tag key="s" tone={i.status === 'Done' ? 'success' : undefined} title="Board Status">
+            {i.status}
+          </Tag>
+        ) : null,
+        i.unlabelled ? (
+          <Tag key="l" tone="warn" title="A QA is named on the board, but the issue lacks the qa-assigned label">
             no qa-assigned label
-          </span>
-        ) : null}
-        {showQa ? (
-          i.qa ? (
-            <span className="author">
-              QA <PersonLink login={i.qa} />
-            </span>
-          ) : (
-            <span className="muted">no QA named</span>
-          )
-        ) : null}
-        {i.assignees.length ? (
-          <span className="author">
-            <People logins={i.assignees} />
-          </span>
-        ) : null}
-        {assign && !i.qa ? (
+          </Tag>
+        ) : null,
+      ].filter(Boolean)}
+      person={showQa && i.qa ? i.qa : null}
+      since={i.closedAt ?? i.updatedAt}
+      sinceTitle={i.closedAt ? 'Closed' : 'Updated'}
+      end={
+        assign && !i.qa ? (
           <QaPicker
             number={i.number}
             current={null}
@@ -592,12 +660,9 @@ function QaRow({ i, showQa, assign }: { i: QaIssue; showQa?: boolean; assign?: Q
             pending={assign.pending[i.number]}
             label={`QA of #${i.number}`}
           />
-        ) : null}
-        <span className="ago" title={i.closedAt ? 'Closed' : 'Updated'}>
-          <Ago at={i.closedAt ?? i.updatedAt} />
-        </span>
-      </div>
-    </li>
+        ) : null
+      }
+    />
   );
 }
 
@@ -625,9 +690,29 @@ export function QaPage() {
   const done = data?.done.filter((i) => !who || same(i.qa, who)) ?? [];
   const t = data?.totals;
   const chosen = who ? data?.people.find((p) => same(p.login, who)) : undefined;
+  const benchOf = data?.bench?.login ?? '';
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  // The page's one lead line: the bench's counts, or the team's.
+  const lead =
+    !data || !t ? null : shown === 'mine' && data.bench ? (
+      benchLead(data.bench)
+    ) : chosen ? (
+      <>
+        <PersonLink login={chosen.login} /> tests {chosen.open} open {chosen.open === 1 ? 'issue' : 'issues'} ·{' '}
+        {chosen.doneRecent} done in {data.days} days, {chosen.doneAll} in all
+      </>
+    ) : (
+      <>
+        {t.open} open {t.open === 1 ? 'issue' : 'issues'} with a QA
+        {t.unnamed ? <span className="tone-warn">, {t.unnamed} with none named</span> : null} · {t.doneRecent} done in{' '}
+        {data.days} days, {t.doneAll} in all
+      </>
+    );
   return (
+    // A home page reached from the sidebar and the tab bar: no Back arrow.
     <Shell
-      title={title}
+      back={false}
+      lead={lead}
       actions={
         <>
           <fieldset className="segmented" aria-label="Whose tests">
@@ -659,54 +744,58 @@ export function QaPage() {
         <Bench
           bench={data.bench}
           days={data.days}
-          done={data.people.find((p) => same(p.login, data.bench?.login ?? ''))?.doneRecent ?? 0}
+          done={data.people.find((p) => same(p.login, benchOf))?.doneRecent ?? 0}
+          ever={data.people.find((p) => same(p.login, benchOf))?.doneAll ?? 0}
+          week={data.done.filter((i) => same(i.qa, benchOf) && i.closedAt && Date.parse(i.closedAt) > weekAgo).length}
         />
       ) : (
         <>
-          <section className="card page-section">
-            <div className="card-body page-summary">
-              {chosen ? (
-                <p className="muted">
-                  <PersonLink login={chosen.login} /> tests {chosen.open} open {chosen.open === 1 ? 'issue' : 'issues'};{' '}
-                  {chosen.doneRecent} done in the last {data.days} days, {chosen.doneAll} in all.
-                </p>
-              ) : null}
-              <p className="muted">
-                {chosen ? 'Every QA: ' : ''}
-                {t.open} open {t.open === 1 ? 'issue' : 'issues'} with a QA
-                {t.unnamed ? <span className="tone-warn">, {t.unnamed} with none named on the board</span> : null}.{' '}
-                {t.doneRecent} done in the last {data.days} days, {t.doneAll} in all.
-              </p>
-            </div>
-          </section>
           <Section title="QAs" count={data.people.length}>
             {data.people.length ? (
               <table className="qa-people">
                 <thead>
                   <tr>
-                    <th>QA</th>
-                    <th title="Open issues the board names them for">Testing</th>
-                    <th title={`Closed and Done in the last ${data.days} days`}>Done, {data.days} days</th>
-                    <th title="Closed and Done, as far back as GitHub has them">Done, all</th>
-                    <th>Last done</th>
-                    <th aria-label="Filter" />
+                    <th scope="col">QA</th>
+                    <th scope="col" title="Open issues the board names them for">
+                      Testing
+                    </th>
+                    <th scope="col" title={`Closed and Done in the last ${data.days} days`}>
+                      Done, {data.days} days
+                    </th>
+                    {/* On a phone, these two step back into the row's tooltip (style.css .qa-more). */}
+                    <th scope="col" className="qa-more" title="Closed and Done, as far back as GitHub has them">
+                      Done, all
+                    </th>
+                    <th scope="col" className="qa-more">
+                      Last done
+                    </th>
+                    <th scope="col" aria-label="Filter" />
                   </tr>
                 </thead>
                 <tbody>
                   {data.people.map((p) => (
-                    <tr key={p.login} className={same(p.login, who) ? 'selected' : undefined}>
+                    <tr
+                      key={p.login}
+                      className={same(p.login, who) ? 'selected' : undefined}
+                      title={`${p.doneAll} done in all${p.lastDoneAt ? `, the last ${new Date(p.lastDoneAt).toLocaleDateString()}` : ''}`}
+                    >
                       <td>
                         <PersonLink login={p.login} />
+                        {/* A phone hides the last two columns: the same, under the name (a tooltip never shows on touch). */}
+                        <span className="qa-more-line muted">
+                          {p.doneAll} in all · {p.lastDoneAt ? <Ago at={p.lastDoneAt} /> : 'never'}
+                        </span>
                       </td>
                       <td>{p.open}</td>
                       <td>{p.doneRecent}</td>
-                      <td>{p.doneAll}</td>
-                      <td className="muted">{p.lastDoneAt ? <Ago at={p.lastDoneAt} /> : 'never'}</td>
+                      <td className="qa-more">{p.doneAll}</td>
+                      <td className="qa-more muted">{p.lastDoneAt ? <Ago at={p.lastDoneAt} /> : 'never'}</td>
                       <td>
                         <button
                           type="button"
                           className={`icon-button${same(p.login, who) ? ' active' : ''}`}
                           title={`Only ${p.login}'s issues`}
+                          aria-label={`Only ${p.login}'s issues`}
                           aria-pressed={same(p.login, who)}
                           onClick={() => setWho(same(p.login, who) ? null : p.login)}
                         >
@@ -729,7 +818,7 @@ export function QaPage() {
                     {g.qa ? <PersonLink login={g.qa} /> : <span className="tone-warn">No QA named</span>}{' '}
                     <span className="muted">{g.items.length}</span>
                   </h3>
-                  <ul className="prs">
+                  <ul className="rows">
                     {g.items.map((i) => (
                       <QaRow key={i.number} i={i} assign={data.assign} />
                     ))}
@@ -742,7 +831,7 @@ export function QaPage() {
           </Section>
           <Section title={`Done in the last ${data.days} days`} count={done.length}>
             {done.length ? (
-              <ul className="prs">
+              <ul className="rows">
                 {done.map((i) => (
                   <QaRow key={i.number} i={i} showQa={!who} />
                 ))}
@@ -770,9 +859,9 @@ function OfferedWhy({ i }: { i: OfferedIssue }) {
   );
 }
 
-/** A Priority on Contribute: Urgent in red, as on Today and the Board; the others in violet, as before. */
+/** A Priority on Contribute and Offers: Urgent in red, the others muted, as on Today and the Board. */
 function PriorityTag({ priority }: { priority: string }) {
-  return <span className={`tag ${priority === 'Urgent' ? 'tone-danger' : 'tone-violet'}`}>{priority}</span>;
+  return <span className={`tag ${priority === 'Urgent' ? 'tone-danger' : 'tone-muted'}`}>{priority}</span>;
 }
 
 function OfferedRow({
@@ -791,27 +880,26 @@ function OfferedRow({
   onClaim: () => void;
   onWithdraw: () => void;
 }) {
+  const urgent = i.priority === 'Urgent';
   return (
-    <li className={`pr${i.priority === 'Urgent' ? ' urgent moving' : ''}`}>
-      <div className="pr-head">
-        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-          #{i.number}
-        </a>
-        <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-          {i.title}
-        </a>
-      </div>
-      <div className="pr-meta">
-        {i.priority ? <PriorityTag priority={i.priority} /> : null}
-        {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
-        {i.labels.map((l) => (
-          <span key={l} className="tag tone-muted">
-            {l}
-          </span>
-        ))}
-        <OfferedWhy i={i} />
-        <span className="spacer" />
-        {readOnly ? null : planner ? (
+    <WorkRow
+      kind="issue"
+      title={i.title}
+      number={i.number}
+      url={i.url}
+      urgent={urgent}
+      moving={urgent}
+      detail={<OfferedWhy i={i} />}
+      tags={[
+        i.priority ? <PriorityTag key="p" priority={i.priority} /> : null,
+        i.status ? (
+          <Tag key="s" title="Board Status">
+            {i.status}
+          </Tag>
+        ) : null,
+      ].filter(Boolean)}
+      end={
+        readOnly ? null : planner ? (
           i.why.from === 'planner' ? (
             <button
               type="button"
@@ -827,7 +915,7 @@ function OfferedRow({
         ) : (
           <button
             type="button"
-            className="button primary"
+            className="button"
             aria-label={`Claim #${i.number}`}
             data-writes=""
             disabled={busy}
@@ -835,9 +923,12 @@ function OfferedRow({
           >
             Claim
           </button>
-        )}
-      </div>
-    </li>
+        )
+      }
+    >
+      {/* A claim or a withdrawal that didn't go through says so under its row. */}
+      <FailedLine at={`issue-${i.number}`} />
+    </WorkRow>
   );
 }
 
@@ -850,58 +941,83 @@ function TheirRows({
   release,
 }: {
   items: (TheirIssue | ClaimedIssue)[];
-  release?: { label: string; busy: boolean; onRelease: (n: number) => void };
+  /** `ask`: a release that can't be undone asks on a line under its row first (a planner's Release). */
+  release?: { label: string; busy: boolean; onRelease: (n: number) => void; ask?: (n: number) => string };
 }) {
+  const [asking, setAsking] = useState<number | null>(null);
   return (
-    <ul className="prs">
-      {items.map((i) => (
-        <li key={i.number} className={`pr${i.priority === 'Urgent' ? ' urgent moving' : ''}`}>
-          <div className="pr-head">
-            <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-              #{i.number}
-            </a>
-            <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-              {i.title}
-            </a>
-          </div>
-          <div className="pr-meta">
-            {i.priority ? <PriorityTag priority={i.priority} /> : null}
-            {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
-            {'claimedAt' in i ? (
-              <span className="tag tone-teal" title={new Date(i.claimedAt).toLocaleString()}>
-                claimed <Since at={i.claimedAt} />
+    <ul className="rows">
+      {items.map((i) => {
+        const urgent = i.priority === 'Urgent';
+        return (
+          <WorkRow
+            key={i.number}
+            kind="issue"
+            title={i.title}
+            number={i.number}
+            url={i.url}
+            urgent={urgent}
+            moving={urgent}
+            detail={
+              <span className="their-detail">
+                {'claimedAt' in i ? (
+                  <span title={new Date(i.claimedAt).toLocaleString()}>
+                    claimed <Since at={i.claimedAt} />
+                  </span>
+                ) : null}
+                {i.prs.length ? (
+                  i.prs.map((p) => (
+                    <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
+                      PR #{p.number}
+                      {p.merged ? ' (merged)' : p.draft ? ' (draft)' : ''}
+                    </a>
+                  ))
+                ) : (
+                  <span>no PR yet</span>
+                )}
+                {'claimedAt' in i && i.github ? <ClaimOnGithub state={i.github} /> : null}
+                {'claimedAt' in i && i.quiet ? <QuietClaim quiet={i.quiet} /> : null}
               </span>
-            ) : null}
-            {'claimedAt' in i && i.github ? <ClaimOnGithub state={i.github} /> : null}
-            {'claimedAt' in i && i.quiet ? <QuietClaim quiet={i.quiet} /> : null}
-            {i.prs.length ? (
-              i.prs.map((p) => (
-                <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
-                  PR #{p.number}
-                  {p.merged ? ' (merged)' : p.draft ? ' (draft)' : ''}
-                </a>
-              ))
-            ) : (
-              <span className="muted">no PR yet</span>
-            )}
-            {release ? (
-              <>
-                <span className="spacer" />
+            }
+            tags={[
+              i.priority ? <PriorityTag key="p" priority={i.priority} /> : null,
+              i.status ? (
+                <Tag key="s" title="Board Status">
+                  {i.status}
+                </Tag>
+              ) : null,
+            ].filter(Boolean)}
+            end={
+              release ? (
                 <button
                   type="button"
                   className="button"
                   aria-label={`${release.label} #${i.number}`}
                   data-writes=""
                   disabled={release.busy}
-                  onClick={() => release.onRelease(i.number)}
+                  onClick={() => (release.ask ? setAsking(i.number) : release.onRelease(i.number))}
                 >
                   {release.label}
                 </button>
-              </>
+              ) : null
+            }
+          >
+            {release?.ask && asking === i.number ? (
+              <ConfirmLine
+                text={release.ask(i.number)}
+                yes={release.label}
+                busy={release.busy}
+                onYes={() => {
+                  setAsking(null);
+                  release.onRelease(i.number);
+                }}
+                onNo={() => setAsking(null)}
+              />
             ) : null}
-          </div>
-        </li>
-      ))}
+            <FailedLine at={`issue-${i.number}`} />
+          </WorkRow>
+        );
+      })}
     </ul>
   );
 }
@@ -928,54 +1044,90 @@ function OfferForm({
     setN('');
   };
   return (
-    <form className="token-form" onSubmit={submit} data-writes="">
-      <select
-        className="field"
-        aria-label={`An issue to offer ${login}`}
-        value={n}
-        onChange={(e) => setN(e.target.value)}
-      >
-        <option value="">{free.length ? 'Pick an issue' : 'No unassigned issue'}</option>
-        {free.map((i) => (
-          <option key={i.number} value={i.number}>
-            #{i.number} {i.title}
-            {i.status ? ` (${i.status})` : ''}
-          </option>
-        ))}
-      </select>
-      <button type="submit" className="button" disabled={busy || !n}>
-        Offer
-      </button>
-    </form>
+    <>
+      <form className="token-form offer-form" onSubmit={submit} data-writes="">
+        <select
+          className="field"
+          aria-label={`An issue to offer ${login}`}
+          value={n}
+          onChange={(e) => setN(e.target.value)}
+        >
+          <option value="">{free.length ? 'Pick an issue' : 'No unassigned issue'}</option>
+          {free.map((i) => (
+            <option key={i.number} value={i.number}>
+              #{i.number} {i.title}
+              {i.status ? ` (${i.status})` : ''}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="button" disabled={busy || !n}>
+          Offer
+        </button>
+      </form>
+      <FailedLine at={`offer-${login}`} />
+    </>
   );
 }
 
 export function ContributePage() {
   const qc = useQueryClient();
   const { data, error } = usePage<ContributeModel>(CONTRIBUTE);
-  const [failed, setFailed] = useState<Error | null>(null);
+  // What didn't go through, and under which row or form it says so (docs/design.md).
+  const [failed, setFailed] = useState<Failed>(null);
+  // A withdrawal or a let-go just made, with Undo for a few seconds where it was (`at`).
+  const [undo, setUndo] = useState<{ id: number; text: string; at: string; path: string } | null>(null);
   // A planner's is their Offers (OFFERS_PATH).
   const title = data?.planner ? 'Offers' : 'Contribute';
   useTitle(title);
+  const { nameOf } = useProfiles();
   const change = useMutation({
-    mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'DELETE' }) =>
+    mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'DELETE'; at: string }) =>
       method === 'PUT' ? put(path, {}) : api<null>(path, { method: 'DELETE' }),
     onMutate: () => setFailed(null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['page', CONTRIBUTE] }),
-    onError: (e: Error) => setFailed(e),
+    onError: (e: Error, v) => setFailed({ at: v.at, text: e.message }),
   });
   const offerPath = (n: number, login: string) => `${CONTRIBUTE}/offers/${n}/${encodeURIComponent(login)}`;
   const claimPath = (n: number) => `${CONTRIBUTE}/claims/${n}`;
   // Under View as the page is read only: nothing claimed, released or offered as the planner.
   const readOnly = !!useViewAs();
-  const release = (label: string) => ({
+  // A planner's Release asks first: undoing it would make the claim theirs. A contributor's
+  // Never mind is undone by claiming it again.
+  const release = (label: string, planner: boolean) => ({
     label,
     busy: change.isPending,
-    onRelease: (n: number) => change.mutate({ path: claimPath(n), method: 'DELETE' }),
+    ask: planner ? (n: number) => `Release #${n}? It is no longer theirs, and goes back to the offers.` : undefined,
+    onRelease: (n: number) =>
+      change.mutate(
+        { path: claimPath(n), method: 'DELETE', at: `issue-${n}` },
+        planner
+          ? undefined
+          : { onSuccess: () => setUndo({ id: Date.now(), text: `Let go: #${n}.`, at: 'claimed', path: claimPath(n) }) },
+      ),
   });
+  // The Undo, and in its place why it failed (taken meanwhile, or the network): never a line that just goes.
+  const undoLine = (at: string) => (
+    <>
+      {undo?.at === at ? (
+        <UndoLine
+          key={undo.id}
+          text={undo.text}
+          busy={change.isPending}
+          onUndo={() =>
+            change.mutate(
+              { path: undo.path, method: 'PUT', at: undo.at },
+              { onSuccess: () => setUndo(null), onError: () => setUndo(null) },
+            )
+          }
+          onGone={() => setUndo(null)}
+        />
+      ) : null}
+      <FailedLine at={at} />
+    </>
+  );
   const offered = (p: ContributePerson, planner: boolean) =>
     p.offered.length ? (
-      <ul className="prs">
+      <ul className="rows">
         {p.offered.map((i) => (
           <OfferedRow
             readOnly={readOnly}
@@ -983,126 +1135,169 @@ export function ContributePage() {
             i={i}
             planner={planner}
             busy={change.isPending}
-            onClaim={() => change.mutate({ path: claimPath(i.number), method: 'PUT' })}
-            onWithdraw={() => change.mutate({ path: offerPath(i.number, p.login), method: 'DELETE' })}
+            onClaim={() => change.mutate({ path: claimPath(i.number), method: 'PUT', at: `issue-${i.number}` })}
+            onWithdraw={() =>
+              change.mutate(
+                { path: offerPath(i.number, p.login), method: 'DELETE', at: `issue-${i.number}` },
+                {
+                  onSuccess: () =>
+                    setUndo({
+                      id: Date.now(),
+                      text: `Withdrawn: #${i.number}, offered to ${nameOf(p.login)}.`,
+                      at: `offers-${p.login}`,
+                      path: offerPath(i.number, p.login),
+                    }),
+                },
+              )
+            }
           />
         ))}
       </ul>
+    ) : planner ? (
+      <p className="empty">Nothing offered to {nameOf(p.login)} yet.</p>
     ) : (
-      <p className="empty">Nothing offered {planner ? `to ${p.login}` : 'to you'} yet.</p>
+      // Not the Board: a contributor sees their own work there, and what is offered to them here.
+      <p className="empty">
+        Nothing offered to you yet. A planner offers issues that match your areas: they land here as they come.
+      </p>
     );
+  const offeredCount = data?.people.reduce((t, p) => t + p.offered.length, 0) ?? 0;
+  const claimedCount = data?.people.reduce((t, p) => t + p.claimed.length, 0) ?? 0;
   return (
-    <Shell title={title}>
-      {!data ? (
-        <Status error={error} what="the issues offered" />
-      ) : (
-        <>
-          {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
-          {data.planner ? (
-            <section className="card page-section">
-              <div className="card-body page-summary">
-                <p className="muted">
+    <FailedAt.Provider value={failed}>
+      <Shell
+        back={false}
+        lead={
+          data?.planner
+            ? `${data.people.length} contributor${data.people.length === 1 ? '' : 's'} · ${offeredCount} offered · ${claimedCount} claimed`
+            : null
+        }
+      >
+        {!data ? (
+          <Status error={error} what="the issues offered" />
+        ) : (
+          <>
+            {data.planner ? (
+              <details className="how-fold">
+                <summary className="fold how-fold-head">How offers work</summary>
+                <p className="hint">
                   The issues offered to each contributor: those a planner offered, then the Todo issues nobody is
                   assigned that carry one of their assigned labels or sit under one of their assigned epics (on the Team
                   page). A claim counts as the assignment in the Hub: the issue leaves everyone else's offers and goes
                   in the claimer's Today, until they let it go, you release it, or someone is assigned on GitHub.
                 </p>
-              </div>
-            </section>
-          ) : null}
-          {data.planner ? (
-            data.people.length ? (
-              data.people.map((p) => (
-                <Section key={p.login} title={p.login} count={p.offered.length + p.claimed.length}>
-                  {offered(p, true)}
-                  {readOnly ? null : (
-                    <OfferForm
-                      login={p.login}
-                      offerable={data.offerable}
-                      taken={new Set(p.offered.filter((i) => i.why.from === 'planner').map((i) => i.number))}
-                      busy={change.isPending}
-                      onOffer={(n) => change.mutate({ path: offerPath(n, p.login), method: 'PUT' })}
-                    />
-                  )}
-                  {p.claimed.length ? (
-                    <>
-                      <h3>
-                        Claimed <span className="muted">{p.claimed.length}</span>
-                      </h3>
-                      <TheirRows items={p.claimed} release={readOnly ? undefined : release('Release')} />
-                    </>
-                  ) : null}
-                  {p.theirs.length ? (
-                    <>
-                      <h3>
-                        Assigned <span className="muted">{p.theirs.length}</span>
-                      </h3>
-                      <TheirRows items={p.theirs} />
-                    </>
-                  ) : null}
-                  {p.prs.length ? (
-                    <>
-                      <h3>
-                        Their PRs <span className="muted">{p.prs.length}</span>
-                      </h3>
-                      <PrList items={p.prs} empty="" />
-                    </>
-                  ) : null}
-                </Section>
-              ))
-            ) : (
-              <p className="empty">
-                No contributor yet: let someone sign in by their login, as contributor, on the{' '}
-                <a href={teamPath('sources')} onClick={follow(teamPath('sources'))}>
-                  Team page
-                </a>
-                .
-              </p>
-            )
-          ) : (
-            data.people.map((p) => (
-              <div key={p.login} className="contribute-mine">
-                <header className="contribute-hello">
-                  <h2>Hi {p.login}</h2>
-                  <p className="muted">
-                    Here is where your work stands: {data.yours?.prs.length ?? p.prs.length} pull request
-                    {(data.yours?.prs.length ?? p.prs.length) === 1 ? '' : 's'} open, {p.offered.length} issue
-                    {p.offered.length === 1 ? '' : 's'} offered to you.
-                  </p>
-                </header>
-                <div className="contribute-grid">
-                  <div className="contribute-main">
-                    {data.yours ? (
-                      <YourPrs yours={data.yours} />
-                    ) : (
-                      <Section title="Your PRs" count={p.prs.length}>
-                        <PrList items={p.prs} empty="No open PR of yours." />
-                      </Section>
+              </details>
+            ) : null}
+            {data.planner ? (
+              data.people.length ? (
+                data.people.map((p) => (
+                  <Section
+                    key={p.login}
+                    title={
+                      <span className="offers-who">
+                        <AvatarDot login={p.login} />
+                        {nameOf(p.login)}
+                      </span>
+                    }
+                    name={nameOf(p.login)}
+                    count={p.offered.length + p.claimed.length + p.theirs.length + p.prs.length}
+                  >
+                    {offered(p, true)}
+                    {undoLine(`offers-${p.login}`)}
+                    {readOnly ? null : (
+                      <OfferForm
+                        login={p.login}
+                        offerable={data.offerable}
+                        taken={new Set(p.offered.filter((i) => i.why.from === 'planner').map((i) => i.number))}
+                        busy={change.isPending}
+                        onOffer={(n) =>
+                          change.mutate({ path: offerPath(n, p.login), method: 'PUT', at: `offer-${p.login}` })
+                        }
+                      />
                     )}
-                    <Section title="Offered to you" count={p.offered.length} fold="contribute-offered">
-                      {offered(p, false)}
-                    </Section>
-                    <Section title="Claimed by you" count={p.claimed.length}>
-                      {p.claimed.length ? (
-                        <TheirRows items={p.claimed} release={readOnly ? undefined : release('Never mind')} />
-                      ) : (
-                        <p className="empty">Nothing claimed yet.</p>
-                      )}
-                    </Section>
-                    {p.theirs.length ? (
-                      <Section title="Assigned to you" count={p.theirs.length}>
-                        <TheirRows items={p.theirs} />
-                      </Section>
+                    {p.claimed.length ? (
+                      <>
+                        <h3>
+                          Claimed <span className="muted">{p.claimed.length}</span>
+                        </h3>
+                        <TheirRows items={p.claimed} release={readOnly ? undefined : release('Release', true)} />
+                      </>
                     ) : null}
+                    {p.theirs.length ? (
+                      <>
+                        <h3>
+                          Assigned <span className="muted">{p.theirs.length}</span>
+                        </h3>
+                        <TheirRows items={p.theirs} />
+                      </>
+                    ) : null}
+                    {p.prs.length ? (
+                      <>
+                        <h3>
+                          Their PRs <span className="muted">{p.prs.length}</span>
+                        </h3>
+                        <PrList items={p.prs} empty="" theirs />
+                      </>
+                    ) : null}
+                  </Section>
+                ))
+              ) : (
+                <p className="empty">
+                  No contributor yet: let someone sign in by their login, as contributor, on the{' '}
+                  <a href={teamPath('sources')} onClick={follow(teamPath('sources'))}>
+                    Team page
+                  </a>
+                  .
+                </p>
+              )
+            ) : (
+              data.people.map((p) => (
+                <div key={p.login} className="contribute-mine">
+                  <header className="contribute-hello">
+                    {/* A warm, large greeting by their name: a first-timer's page (the owner's choice). */}
+                    <h2>Hi {nameOf(p.login)}</h2>
+                    <p className="muted">{helloLine(data.yours?.prs.length ?? p.prs.length, p.offered.length)}</p>
+                  </header>
+                  <div className="contribute-grid">
+                    <div className="contribute-main">
+                      {data.yours ? (
+                        <YourPrs yours={data.yours} />
+                      ) : (
+                        <Section title="Your PRs" count={p.prs.length}>
+                          <PrList items={p.prs} empty="No open PR of yours." />
+                        </Section>
+                      )}
+                      <OpenSection
+                        id="offered"
+                        title="Offered to you"
+                        count={p.offered.length}
+                        fold="contribute-offered"
+                      >
+                        {offered(p, false)}
+                      </OpenSection>
+                      <OpenSection id="claimed" title="Claimed by you" count={p.claimed.length}>
+                        {p.claimed.length ? (
+                          <TheirRows items={p.claimed} release={readOnly ? undefined : release('Never mind', false)} />
+                        ) : (
+                          <p className="empty">Nothing claimed yet: claim an issue offered to you, and it is yours.</p>
+                        )}
+                        {undoLine('claimed')}
+                      </OpenSection>
+                      {p.theirs.length ? (
+                        <OpenSection id="assigned" title="Assigned to you" count={p.theirs.length}>
+                          <TheirRows items={p.theirs} />
+                        </OpenSection>
+                      ) : null}
+                    </div>
+                    {data.yours ? <YourSide yours={data.yours} epics={data.epics} /> : null}
                   </div>
-                  {data.yours ? <YourSide yours={data.yours} epics={data.epics} /> : null}
                 </div>
-              </div>
-            ))
-          )}
-        </>
-      )}
-    </Shell>
+              ))
+            )}
+          </>
+        )}
+      </Shell>
+    </FailedAt.Provider>
   );
 }
 
@@ -1139,7 +1334,7 @@ function ClaimOnGithub({ state }: { state: NonNullable<ClaimedIssue['github']> }
   const allow = state === 'hub-only' && !!me?.grant && !me.grant.given;
   const [tone, text, title] = {
     queued: ['tone-muted', 'assigning on GitHub…', 'The Hub is assigning you on GitHub'],
-    assigned: ['tone-success', 'assigned on GitHub', 'You are its assignee on GitHub'],
+    assigned: ['tone-muted', 'assigned on GitHub', 'You are its assignee on GitHub'],
     'hub-only': [
       'tone-warn',
       'not assigned on GitHub',

@@ -78,6 +78,6 @@ test("a PR's review starts on your PC, and its claim shows once Claude started t
 test('no PC that takes reviews: no Review on my PC', async ({ page }) => {
   await page.route('**/api/work/starts', (route) => route.fulfill({ json: { pcs: [PC], reviewPcs: [], starts: [] } }));
   await page.goto('/auth/login?next=%2Fpr%2F43');
-  await expect(page.getByRole('heading', { name: 'fix(chat): a PR with red CI' })).toBeVisible();
+  await expect(page.locator('.bar h1')).toHaveText('#43 fix(chat): a PR with red CI');
   await expect(page.getByRole('button', { name: /^Review #43/ })).toHaveCount(0);
 });

@@ -23,13 +23,40 @@ function luminance(hex: string): number {
   const f = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * f(r as number) + 0.7152 * f(g as number) + 0.0722 * f(b as number);
 }
+/** `a` over `b` at `share` of `a`, as color-mix(in srgb) draws it. */
+function mix(a: string, b: string, share: number): string {
+  const ch = (hex: string, i: number) => Number.parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5]
+    .map((i) =>
+      Math.round(ch(a, i) * share + ch(b, i) * (1 - share))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
 const ratio = (a: string, b: string) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
 };
 
 /** Every text colour; the ones read on every surface level. */
-const TEXT = ['ink', 'muted', 'muted-dim', 'violet-light', 'teal', 'success', 'warn', 'danger', 'amber'];
+const TEXT = [
+  'ink',
+  'muted',
+  'muted-dim',
+  'violet-light',
+  'teal',
+  'success',
+  'warn',
+  'danger',
+  'amber',
+  'blue',
+  'pink',
+  'gold',
+  'periwinkle',
+  // Something working: a session's words, "reporting" (web/src/work.tsx).
+  'sky',
+];
 const EVERYWHERE = ['ink', 'muted', 'violet-light'];
 
 describe('the design tokens', () => {
@@ -55,6 +82,23 @@ describe('the design tokens', () => {
       }
       expect(low).toEqual([]);
     });
+
+  it("keep an Urgent row's red words at 4.5:1 on its red tint, in both themes", () => {
+    // style.css .row.urgent: a 14% red tint on the row's level (the page or a card); on it the light
+    // theme's red goes 20% towards black.
+    expect(css).toContain('color-mix(in srgb, var(--danger) 14%, transparent)');
+    expect(css).toContain('color: color-mix(in srgb, var(--danger) 80%, #000)');
+    const low: string[] = [];
+    for (const [name, theme, red] of [
+      ['dark', dark, dark.danger as string],
+      ['light', light, mix(light.danger as string, '#000000', 0.8)],
+    ] as const)
+      for (const surface of ['surface-0', 'surface-1']) {
+        const r = ratio(red, mix(theme.danger as string, theme[surface] as string, 0.14));
+        if (r < 4.5) low.push(`${name} on ${surface}: ${r.toFixed(2)}`);
+      }
+    expect(low).toEqual([]);
+  });
 
   it('give every rule its type sizes and spacing', () => {
     const rules = css.slice(css.indexOf('* {'));

@@ -13,13 +13,13 @@
 // highlights and an order everyone sees once accepted, and the entries that
 // are one feature, each folded from here as by hand. A planner, a dev or a
 // maintainer highlights an entry of the next release or a roadmap item for
-// the community managers by hand ("Manually Highlighted", in the issue and
+// the community managers by hand ("Manually highlighted", in the issue and
 // PR pages' green): first in their To do, until its release is out. Titles
 // only, a reader's choice kept in this browser, leaves the blurbs out, on
 // the page and in the copy, as the Viewer's release notes on GitHub read.
 
 import {
-  IconBrandGithubFilled,
+  IconBrandGithub,
   IconBulb,
   IconCheck,
   IconChecklist,
@@ -52,6 +52,7 @@ import {
   type CommunityHighlight,
   HEADLINE_MAX,
   HINT_MAX,
+  isInternal,
   KIND_TITLES,
   KINDS,
   type Kind,
@@ -68,6 +69,8 @@ import {
   type WorksItem,
   worksMarkdown,
 } from '../../src/widgets/showcase';
+import { ConfirmLine } from './ConfirmLine';
+import { type Failed, FailedAt, FailedLine } from './FailedLine';
 import { UNDO_SECONDS } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
@@ -77,12 +80,18 @@ import { follow, prPath } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { BuildsModel, ReleasePr } from './types';
-import { useWidget } from './widgets';
+import { UndoLine } from './UndoLine';
+import { useFormFocus } from './useFormFocus';
+import { Tag as RowTag, WorkRow } from './WorkRow';
+import { Pending, useWidget } from './widgets';
 
 /** The releases read first: the sidebar's To do count reads as many (src/http/pages.ts `SHOWCASE_FIRST`). */
 const FIRST = 10;
 const MORE = 10;
 const MAX = 200;
+
+/** A section's name on the page and in its pickers: words only. The copied changelog keeps the Viewer's emoji. */
+const sectionName = (k: Kind) => KIND_TITLES[k].replace(/^[^\p{L}\p{N}]+\s*/u, '');
 
 /** An entry and the key it is picked and edited by: a written one's id, an auto one's PR. */
 const keyOf = (e: ShowcaseEntry) => (e.id !== null ? `entry-${e.id}` : `pr-${e.prs[0]?.number}`);
@@ -102,9 +111,12 @@ interface Draft {
   olderPrs: number[];
   /** The written entries it folds together, deleted as it is saved. */
   replaces: number[];
+  /** A fold's entries, by their titles: the form says what it folds. */
+  folding?: string[];
 }
 
-type Run = (call: () => Promise<unknown>) => Promise<boolean>;
+/** A write, and where it was asked: a failure is said there (./FailedLine.tsx). */
+type Run = (call: () => Promise<unknown>, at?: string) => Promise<boolean>;
 
 const TITLES_ONLY_KEY = 'hub-showcase-titles-only';
 
@@ -143,33 +155,31 @@ export function ShowcasePage() {
     queryFn: () => api<ShowcaseModel>(`/api/showcase?count=${count}`),
     placeholderData: keepPreviousData,
   });
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Failed>(null);
   const [titlesOnly, setTitlesOnly] = useTitlesOnly();
   const change = useMutation({
-    mutationFn: (call: () => Promise<unknown>) => call(),
+    mutationFn: ({ call }: { call: () => Promise<unknown>; at: string }) => call(),
     onSuccess: () => setFailed(null),
-    onError: (e) => setFailed((e as Error).message),
+    onError: (e, { at }) => setFailed({ at, text: (e as Error).message }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['showcase'] }),
   });
-  const run: Run = (call) =>
-    change.mutateAsync(call).then(
+  const run: Run = (call, at = 'page') =>
+    change.mutateAsync({ call, at }).then(
       () => true,
       () => false,
     );
   if (!data)
     return (
-      <p className="empty page">
-        {error ? `The Showcase could not be read (${(error as Error).message}).` : 'Loading…'}
-      </p>
+      <main className="page">
+        <Pending error={error} />
+      </main>
     );
   const latest = data.releases[0];
   return (
     <main className="page releases showcase">
       <p className="page-lead">
         What is coming in the next release and what each one brought, in words a user reads.
-        {data.canEdit
-          ? ' Each merged PR starts as an auto entry, from its title and its “What it is for”: edit it, or tick several and fold them into one. Internal ones (CI, tests, docs, tooling…) are left out until you show them.'
-          : ''}
+        {data.canEdit ? ' Each merged PR starts as an auto entry: edit it, or fold several into one.' : ''}
       </p>
       <fieldset className="segmented small showcase-view" aria-label="What each entry shows">
         {([false, true] as const).map((v) => (
@@ -179,80 +189,78 @@ export function ShowcasePage() {
           </label>
         ))}
       </fieldset>
-      {failed ? (
-        <p className="empty tone-danger" role="alert">
-          {failed}
-        </p>
-      ) : null}
-      {data.canEdit ? <Todo items={data.todo} run={run} busy={change.isPending} /> : null}
-      <Picked
-        what="roadmap"
-        items={data.roadmap}
-        canEdit={data.canEdit}
-        canHighlight={data.canHighlight}
-        titlesOnly={titlesOnly}
-        run={run}
-        busy={change.isPending}
-      />
-      <Picked
-        what="works"
-        items={data.inTheWorks}
-        canEdit={data.canEdit}
-        canHighlight={false}
-        titlesOnly={titlesOnly}
-        run={run}
-        busy={change.isPending}
-      />
-      <Group
-        g={data.next}
-        canEdit={data.canEdit}
-        canHighlight={data.canHighlight}
-        drafting={data.drafting}
-        count={count}
-        run={run}
-        busy={change.isPending}
-        titlesOnly={titlesOnly}
-        heading={<h2>Coming in the next release</h2>}
-        when={
-          latest ? (
-            <span className="muted release-when">
-              since {latest.tag}, <Since at={latest.publishedAt as string} />
-            </span>
-          ) : null
-        }
-        startOpen
-      />
-      {data.releases.map((g) => (
-        <Group
-          key={g.tag}
-          g={g}
+      <FailedAt.Provider value={failed}>
+        <FailedLine at="page" />
+        {data.canEdit ? <Todo items={data.todo} run={run} busy={change.isPending} /> : null}
+        <Picked
+          what="roadmap"
+          items={data.roadmap}
           canEdit={data.canEdit}
+          canHighlight={data.canHighlight}
+          titlesOnly={titlesOnly}
+          run={run}
+          busy={change.isPending}
+        />
+        <Picked
+          what="works"
+          items={data.inTheWorks}
+          canEdit={data.canEdit}
+          canHighlight={false}
+          titlesOnly={titlesOnly}
+          run={run}
+          busy={change.isPending}
+        />
+        <Group
+          g={data.next}
+          canEdit={data.canEdit}
+          canHighlight={data.canHighlight}
           drafting={data.drafting}
           count={count}
           run={run}
           busy={change.isPending}
           titlesOnly={titlesOnly}
+          heading={<h2>Coming in the next release</h2>}
           when={
-            <time
-              className="muted release-when"
-              dateTime={g.publishedAt ?? undefined}
-              title={new Date(g.publishedAt as string).toLocaleString()}
-            >
-              released {releasedOn(g.publishedAt as string)}
-            </time>
+            latest ? (
+              <span className="muted release-when">
+                since {latest.tag}, <Since at={latest.publishedAt as string} />
+              </span>
+            ) : null
           }
+          startOpen
         />
-      ))}
-      {data.older && count < MAX ? (
-        <button
-          type="button"
-          className="button more"
-          disabled={isFetching}
-          onClick={() => setCount((n) => Math.min(n + MORE, MAX))}
-        >
-          {isFetching ? 'Reading…' : `Show older (${plural(data.older, 'release')} more)`}
-        </button>
-      ) : null}
+        {data.releases.map((g) => (
+          <Group
+            key={g.tag}
+            g={g}
+            canEdit={data.canEdit}
+            drafting={data.drafting}
+            count={count}
+            run={run}
+            busy={change.isPending}
+            titlesOnly={titlesOnly}
+            when={
+              <time
+                className="muted release-when"
+                dateTime={g.publishedAt ?? undefined}
+                title={new Date(g.publishedAt as string).toLocaleString()}
+              >
+                released {releasedOn(g.publishedAt as string)}
+              </time>
+            }
+          />
+        ))}
+        {data.older && count < MAX ? (
+          <button
+            type="button"
+            className="button more"
+            disabled={isFetching}
+            onClick={() => setCount((n) => Math.min(n + MORE, MAX))}
+          >
+            {isFetching ? 'Reading…' : `Show older (${plural(data.older, 'release')} more)`}
+          </button>
+        ) : null}
+      </FailedAt.Provider>
     </main>
   );
 }
@@ -304,6 +312,7 @@ function foldOf(picked: ShowcaseEntry[]): Draft {
     prs,
     olderPrs: picked.flatMap((e) => e.olderPrs),
     replaces: picked.flatMap((e) => (e.id !== null ? [e.id] : [])),
+    folding: picked.map((e) => e.draft?.title ?? e.title),
   };
 }
 
@@ -386,7 +395,7 @@ function Todo({ items, run, busy }: { items: TodoItem[]; run: Run; busy: boolean
     <section className="card page-section release showcase-todo" aria-labelledby="showcase-todo-title">
       <header className="card-head">
         <h2 className="showcase-roadmap-title" id="showcase-todo-title">
-          <IconChecklist size={16} className="tone-violet" aria-hidden /> To do
+          <IconChecklist size={16} className="muted" aria-hidden /> To do
         </h2>
         <span className="muted release-when">what waits on you before the next release</span>
         <span className="count">{plural(items.length, 'item')}</span>
@@ -416,7 +425,7 @@ function Todo({ items, run, busy }: { items: TodoItem[]; run: Run; busy: boolean
                     className="button showcase-todo-written"
                     title="Written about: out of the To do, still highlighted until its release is out"
                     disabled={busy}
-                    onClick={() => void run(() => put(`/api/showcase/highlights/${t.number}/written`, {}))}
+                    onClick={() => void run(() => put(`/api/showcase/highlights/${t.number}/written`, {}), 'todo')}
                   >
                     <IconCheck size={14} aria-hidden /> Written
                   </button>
@@ -425,6 +434,7 @@ function Todo({ items, run, busy }: { items: TodoItem[]; run: Run; busy: boolean
             );
           })}
         </ul>
+        <FailedLine at="todo" />
       </div>
     </section>
   );
@@ -459,6 +469,13 @@ function Group({
 }) {
   const [open, setOpen] = useState(startOpen);
   const qc = useQueryClient();
+  // Its writes, said here when they fail.
+  const at = g.tag ?? 'next';
+  const here: Run = (call) => run(call, at);
+  // Asking first, in place: Accept all, or an entry's Delete.
+  const [asking, setAsking] = useState<{ accept: true } | { delete: ShowcaseEntry } | null>(null);
+  // An auto entry just hidden, with Undo for a few seconds.
+  const [hidden, setHidden] = useState<ShowcaseEntry | null>(null);
   const [opened, setDraft] = useState<Draft | null>(null);
   const [ticked, setPicked] = useState<string[]>([]);
   // Another editor's change can take an entry away (deleted, written, folded): its form and its tick go with it.
@@ -474,7 +491,7 @@ function Group({
       d.id === null
         ? () => api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(d)) })
         : () => api(`/api/showcase/entries/${d.id}`, { method: 'PATCH', body: JSON.stringify(payload(d)) });
-    if (await run(call)) {
+    if (await here(call)) {
       setDraft(null);
       setPicked([]);
     }
@@ -486,12 +503,11 @@ function Group({
   // The drafts ticked, else all the release's: the editor read them on the page.
   const toAccept = (picked.length ? pickedEntries : g.entries).filter((e) => e.draft);
   const acceptDrafts = async () => {
-    const n = plural(toAccept.length, 'draft', 'drafts');
-    if (!picked.length && !window.confirm(`Accept all ${n} of this release? Readers see their words.`)) return;
+    setAsking(null);
     const keys = new Set(toAccept.map(keyOf));
     // Its own write, as one Accept is: a form open meanwhile stays, with what was typed in it.
     setPicked((p) => p.filter((k) => !keys.has(k)));
-    await run(async () => {
+    await here(async () => {
       const r = await api<AcceptAnswer>('/api/showcase/entries/accept', {
         method: 'POST',
         body: JSON.stringify({ entries: toAccept.map((e) => payload(draftOf(e))) }),
@@ -527,18 +543,19 @@ function Group({
         {when}
         <span className="count">
           {plural(g.entries.length, 'entry', 'entries')}
-          {canEdit && auto ? `, ${auto} auto` : ''}
-          {canEdit && drafted ? `, ${drafted} drafted` : ''}
+          {canEdit && auto ? ` · ${auto} auto` : ''}
+          {canEdit && drafted ? ` · ${plural(drafted, 'draft', 'drafts')} to accept` : ''}
         </span>
         <CopyMarkdown g={g} titlesOnly={titlesOnly} />
         {g.url ? (
           <a className="icon-button" href={g.url} target="_blank" rel="noreferrer" title={`${g.tag} on GitHub`}>
-            <IconBrandGithubFilled size={16} />
+            <IconBrandGithub size={16} />
           </a>
         ) : null}
       </header>
       {open ? (
         <div className="card-body showcase-body" id={body}>
+          <FailedLine at={at} />
           {g.headline ? <p className="showcase-headline">{g.headline}</p> : null}
           {canEdit && (drafting || g.plan) ? (
             <PlanPanel
@@ -549,7 +566,17 @@ function Group({
               onFold={(of, title, blurb) => setDraft({ ...foldOf(of), title, blurb })}
             />
           ) : null}
-          {canEdit && g.entries.length > 1 ? (
+          {/* Ticking an entry meanwhile turns the button into Accept N: the question no longer holds. */}
+          {asking && 'accept' in asking && !picked.length && toAccept.length ? (
+            <ConfirmLine
+              text={`Accept all ${plural(toAccept.length, 'draft', 'drafts')} of this release? Readers see their words.`}
+              yes="Accept all"
+              busy={busy}
+              returnTo={`showcase-accept-${at}`}
+              onYes={() => void acceptDrafts()}
+              onNo={() => setAsking(null)}
+            />
+          ) : canEdit && g.entries.length > 1 ? (
             <div className="showcase-fold-bar">
               <span className="muted">
                 {picked.length
@@ -563,20 +590,23 @@ function Group({
                   <button
                     type="button"
                     className="button"
+                    id={`showcase-accept-${at}`}
                     title="Accept the drafted words of the entries ticked, else of all this release's: readers see them"
                     // A form open (an entry's or a fold's) would lose what was typed in it, as Fold together's would.
                     disabled={!toAccept.length || busy || !!draft}
-                    onClick={() => void acceptDrafts()}
+                    // Every draft of the release asks first; the ones ticked were read one by one.
+                    onClick={() => (picked.length ? void acceptDrafts() : setAsking({ accept: true }))}
                   >
                     <IconChecks size={14} aria-hidden />{' '}
                     {picked.length
                       ? `Accept ${plural(toAccept.length, 'draft', 'drafts')}`
-                      : `Accept all ${plural(toAccept.length, 'draft', 'drafts')}`}
+                      : `Accept all ${plural(toAccept.length, 'draft', 'drafts')}…`}
                   </button>
                 ) : null}
+                {/* One primary at a time: an open form's submit. Opening one is a plain button. */}
                 <button
                   type="button"
-                  className="button primary"
+                  className="button"
                   disabled={pickedEntries.length < 2 || !!draft}
                   onClick={() => setDraft(foldOf(pickedEntries))}
                 >
@@ -585,12 +615,56 @@ function Group({
               </span>
             </div>
           ) : null}
+          {hidden ? (
+            <UndoLine
+              // A second entry hidden gets its own 8 seconds, not what is left of the first's.
+              key={hidden.prs[0]?.number}
+              text={`Hidden: “${hidden.draft?.title ?? hidden.title}”, now under Left out.`}
+              busy={busy}
+              onUndo={() => {
+                const pr = hidden.prs[0];
+                setHidden(null);
+                // An internal PR is an entry only once shown: back to shown, or it would land in Left out.
+                void here(() =>
+                  put(`/api/showcase/prs/${pr?.number}`, { mark: pr && isInternal(pr.title) ? 'shown' : null }),
+                );
+              }}
+              onGone={() => setHidden(null)}
+            />
+          ) : null}
           {draft && draft.at === null ? form(draft) : null}
           <Entries
             entries={g.entries}
             canEdit={canEdit}
+            // Ticking folds or accepts several: only where there are several.
+            canPick={canEdit && g.entries.length > 1}
             canHighlight={canHighlight}
-            run={run}
+            run={here}
+            asking={
+              asking && 'delete' in asking
+                ? {
+                    key: keyOf(asking.delete),
+                    node: (
+                      <ConfirmLine
+                        text={`Delete “${asking.delete.title}”? ${
+                          asking.delete.prs.length > 1
+                            ? 'Its PRs get their auto entries back.'
+                            : 'Its PR gets its auto entry back.'
+                        }`}
+                        yes="Delete"
+                        busy={busy}
+                        onNo={() => setAsking(null)}
+                        onYes={() => {
+                          const e = asking.delete;
+                          setAsking(null);
+                          setPicked((p) => p.filter((k) => k !== keyOf(e)));
+                          void here(() => api(`/api/showcase/entries/${e.id}`, { method: 'DELETE' }));
+                        }}
+                      />
+                    ),
+                  }
+                : null
+            }
             titlesOnly={titlesOnly}
             picked={picked}
             onPick={(k, on) => setPicked((p) => (on ? [...p, k] : p.filter((x) => x !== k)))}
@@ -600,7 +674,7 @@ function Group({
             onAccept={(e) => {
               // Its own write: another entry's form open meanwhile stays, with what was typed in it.
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
-              void run(() =>
+              void here(() =>
                 api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(draftOf(e))) }),
               );
             }}
@@ -613,22 +687,18 @@ function Group({
             }}
             onHide={(e) => {
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
-              void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
+              // Undone in a click: no asking first (docs/design.md).
+              void here(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' })).then((ok) => {
+                if (ok) setHidden(e);
+              });
             }}
-            onDelete={(e) => {
-              const back =
-                e.prs.length > 1 ? 'Its PRs get their auto entries back.' : 'Its PR gets its auto entry back.';
-              if (window.confirm(`Delete “${e.title}”? ${back}`)) {
-                setPicked((p) => p.filter((k) => k !== keyOf(e)));
-                void run(() => api(`/api/showcase/entries/${e.id}`, { method: 'DELETE' }));
-              }
-            }}
+            onDelete={(e) => setAsking({ delete: e })}
           />
           {canEdit && g.leftOut.length ? (
             <LeftOut
               prs={g.leftOut}
               onShow={(p) =>
-                void run(() => put(`/api/showcase/prs/${p.number}`, { mark: p.why === 'hidden' ? null : 'shown' }))
+                void here(() => put(`/api/showcase/prs/${p.number}`, { mark: p.why === 'hidden' ? null : 'shown' }))
               }
             />
           ) : null}
@@ -654,20 +724,27 @@ function CopyMarkdown({ g, titlesOnly }: { g: ShowcaseGroup; titlesOnly: boolean
 
 /** Copy as Markdown: what `text` gives, ready to post. */
 function CopyText({ text, title }: { text: () => string; title: string }) {
-  const [copied, setCopied] = useState(false);
+  const [said, setSaid] = useState<'Copied' | "Couldn't copy" | null>(null);
   return (
     <button
       type="button"
-      className="button showcase-copy"
-      title={title}
-      aria-label={copied ? 'Copied' : 'Copy as Markdown'}
+      className={`button showcase-copy${said === "Couldn't copy" ? ' tone-danger' : ''}`}
+      // A refused clipboard (a browser setting, a page not in focus) says so, rather than nothing.
+      title={
+        said === "Couldn't copy" ? 'The browser refused the clipboard: try again, or allow it for this site' : title
+      }
+      aria-label={said ?? 'Copy as Markdown'}
       onClick={async () => {
-        await navigator.clipboard.writeText(text());
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        try {
+          await navigator.clipboard.writeText(text());
+          setSaid('Copied');
+        } catch {
+          setSaid("Couldn't copy");
+        }
+        setTimeout(() => setSaid(null), 3000);
       }}
     >
-      <IconCopy size={14} aria-hidden /> <span>{copied ? 'Copied' : 'Copy as Markdown'}</span>
+      <IconCopy size={14} aria-hidden /> <span role="status">{said ?? 'Copy as Markdown'}</span>
     </button>
   );
 }
@@ -675,8 +752,10 @@ function CopyText({ text, title }: { text: () => string; title: string }) {
 function Entries({
   entries,
   canEdit,
+  canPick,
   canHighlight,
   run,
+  asking,
   titlesOnly,
   picked,
   onPick,
@@ -692,8 +771,11 @@ function Entries({
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
+  canPick: boolean;
   canHighlight: boolean;
   run: Run;
+  /** An entry's question, asked under it (its Delete). */
+  asking: { key: string; node: React.ReactNode } | null;
   titlesOnly: boolean;
   picked: string[];
   onPick: (key: string, on: boolean) => void;
@@ -721,8 +803,8 @@ function Entries({
         const of = entries.filter((e) => e.kind === kind);
         if (!of.length) return null;
         return (
-          <section key={kind} className="showcase-kind" aria-label={KIND_TITLES[kind]}>
-            <h3 className={`showcase-kind-title kind-${kind}`}>{KIND_TITLES[kind]}</h3>
+          <section key={kind} className="showcase-kind" aria-label={sectionName(kind)}>
+            <h3 className={`showcase-kind-title kind-${kind}`}>{sectionName(kind)}</h3>
             <ul className="showcase-entries">
               {of.map((e) => {
                 const key = keyOf(e);
@@ -751,7 +833,7 @@ function Entries({
                     className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}${hl.lit}`}
                   >
                     <div className="showcase-entry-head">
-                      {canEdit ? (
+                      {canPick ? (
                         <input
                           type="checkbox"
                           checked={picked.includes(key)}
@@ -766,36 +848,40 @@ function Entries({
                       </span>
                       <b className="showcase-entry-title">{title}</b>
                       {e.roadmap !== null ? (
+                        // Where an entry came from is a fact: muted tags, colour kept for state (docs/design.md).
                         <span
-                          className="tag tone-teal"
+                          className="tag tone-muted"
                           title={`On the roadmap as #${e.roadmap} until it shipped: its words`}
                         >
                           <IconMapRoute size={12} aria-hidden /> From the roadmap
                         </span>
                       ) : e.works !== null ? (
-                        <span className="tag tone-teal" title="In the works until it merged: its words">
-                          <IconHammer size={12} aria-hidden /> From In the works
+                        <span className="tag tone-muted" title="In the works until it merged: its words">
+                          <IconHammer size={12} aria-hidden /> Was in the works
                         </span>
                       ) : e.draft ? (
                         <span
-                          className="tag tone-teal"
+                          className="tag tone-muted"
                           title="Drafted from its PR: readers see its own words until you accept it"
                         >
                           Drafted
                         </span>
                       ) : canEdit && e.auto ? (
-                        <span className="tag tone-muted" title="Made from its PR: edit it to write it in your words">
+                        <span
+                          className="tag tone-muted"
+                          title="Made from its PR's title and its “What it is for”: edit it to write it in your words"
+                        >
                           Auto
                         </span>
                       ) : null}
                       {e.highlight ? (
-                        <span className="tag tone-violet" title="One of this release's highlights">
+                        <span className="tag tone-muted" title="One of this release's highlights">
                           <IconStarFilled size={12} aria-hidden /> Highlight
                         </span>
                       ) : null}
                       <IdeaTag idea={e.idea} />
                       {e.held ? (
-                        <span className="tag tone-warn" title="Readers see it once its release is out">
+                        <span className="tag tone-muted" title="Readers see it once its release is out">
                           <IconLock size={12} aria-hidden /> Held until released
                         </span>
                       ) : null}
@@ -853,6 +939,7 @@ function Entries({
                         </span>
                       ) : null}
                     </div>
+                    {asking?.key === key ? asking.node : null}
                     {hl.edit}
                     {blurb && !titlesOnly ? <p className="showcase-blurb">{blurb}</p> : null}
                     {hl.note}
@@ -884,7 +971,7 @@ function Entries({
 }
 
 /** What a manual highlight reads as: picked by hand, unlike a plan's Highlight, which Claude suggests. */
-const MANUAL = 'Manually Highlighted';
+const MANUAL = 'Manually highlighted';
 
 /** Who set a highlight, as the page says it: you, or their name. */
 function useSetBy() {
@@ -925,7 +1012,7 @@ interface CommunityState {
 
 /**
  * A highlight for the community managers, a planner's, a dev's or a
- * maintainer's (docs/showcase.md, "Manually Highlighted"), worked into its card rather than a box of its
+ * maintainer's (docs/showcase.md, "Manually highlighted"), worked into its card rather than a box of its
  * own: the card's edge and a wash in the issue and PR pages' green, the star
  * among the card's buttons (filled: remove it), a green tag beside the title
  * where a plan's violet Highlight would be, and its note under the
@@ -1077,11 +1164,12 @@ function CommunityEditor({
   onSave: (note: string) => void;
 }) {
   const [text, setText] = useState(note);
-  const box = useRef<HTMLInputElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  const self = useRef<HTMLFormElement>(null);
+  useFormFocus(self);
   const canSave = !busy && text.length <= MAX_HIGHLIGHT_NOTE;
   return (
     <form
+      ref={self}
       className="showcase-hl-edit"
       aria-label="Highlight manually"
       onSubmit={(ev) => {
@@ -1091,7 +1179,7 @@ function CommunityEditor({
     >
       <IconStarFilled size={14} className="showcase-hl-icon" aria-hidden />
       <input
-        ref={box}
+        className="field"
         aria-label="Note"
         placeholder="For the community managers: what to write about (optional)"
         maxLength={MAX_HIGHLIGHT_NOTE}
@@ -1104,11 +1192,11 @@ function CommunityEditor({
           }
         }}
       />
-      <button type="button" className="button" onClick={onCancel}>
-        Cancel
-      </button>
       <button type="submit" className="button primary" disabled={!canSave}>
         Highlight
+      </button>
+      <button type="button" className="button" onClick={onCancel}>
+        Cancel
       </button>
     </form>
   );
@@ -1150,17 +1238,29 @@ function PrLink({ p, withTitle = false }: { p: ReleasePr; withTitle?: boolean })
 function LeftOut({ prs, onShow }: { prs: LeftOutPr[]; onShow: (p: LeftOutPr) => void }) {
   return (
     <details className="showcase-leftout">
-      <summary>Left out ({prs.length})</summary>
-      <ul className="prs">
+      <summary className="fold">
+        Left out <span className="muted">{prs.length}</span>
+      </summary>
+      <p className="muted showcase-leftout-lead">
+        Internal PRs (CI, tests, docs, tooling…) and the ones hidden: Show puts one back among the entries.
+      </p>
+      <ul className="rows">
         {prs.map((p) => (
-          <li key={p.number} className="pr">
-            <span className="pr-number">#{p.number}</span>
-            <PrLink p={p} withTitle />
-            <span className="muted">{p.why === 'hidden' ? 'hidden' : 'internal'}</span>
-            <button type="button" className="button showcase-hide" onClick={() => onShow(p)}>
-              Show
-            </button>
-          </li>
+          <WorkRow
+            key={p.number}
+            kind="pr"
+            prState="merged"
+            title={p.title}
+            number={p.number}
+            url={p.url}
+            panel={!p.githubOnly}
+            tags={[<RowTag key="why">{p.why === 'hidden' ? 'hidden' : 'internal'}</RowTag>]}
+            end={
+              <button type="button" className="button showcase-hide" onClick={() => onShow(p)}>
+                Show
+              </button>
+            }
+          />
         ))}
       </ul>
     </details>
@@ -1293,7 +1393,7 @@ function PlanPanel({
             </div>
           ) : null}
           <details>
-            <summary className="muted">Order, what users notice most first</summary>
+            <summary className="fold muted">Order, what users notice most first</summary>
             <ol className="showcase-plan-list">
               {named(g, suggestion.order).map((e) => (
                 <li key={e.prs[0]?.number}>{e.draft?.title ?? e.title}</li>
@@ -1373,11 +1473,21 @@ function HintForm({
   const [hint, setHint] = useState('');
   const [drafting, setDrafting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const self = useRef<HTMLFormElement>(null);
+  useFormFocus(self);
   return (
     <form
+      ref={self}
       id={id}
       className="showcase-hint"
       aria-label="Redraft with a hint"
+      // Escape closes it, as it does the highlight's line.
+      onKeyDown={(ev) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          onCancel();
+        }
+      }}
       onSubmit={async (ev) => {
         ev.preventDefault();
         setDrafting(true);
@@ -1428,9 +1538,12 @@ function EntryForm({
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
+  const self = useRef<HTMLFormElement>(null);
+  useFormFocus(self);
   const name = draft.at === null ? 'Fold into one entry' : draft.id === null ? 'Write the entry' : 'Edit the entry';
   return (
     <form
+      ref={self}
       className="card idea-form showcase-form"
       aria-label={name}
       onSubmit={(e) => {
@@ -1438,13 +1551,18 @@ function EntryForm({
         onSave(d);
       }}
     >
+      {draft.folding ? (
+        <p className="showcase-form-what">
+          Fold {plural(draft.folding.length, 'entry', 'entries')} into one: {draft.folding.join(', ')}
+        </p>
+      ) : null}
       <div className="showcase-form-row">
         <label className="idea-field">
           <span>Section</span>
           <select className="field" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as Kind })}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
-                {KIND_TITLES[k]}
+                {sectionName(k)}
               </option>
             ))}
           </select>
@@ -1512,7 +1630,7 @@ const DROPPED_TITLE = 'readers no longer see it. Take it off, or keep it while y
 
 const STATUS_TAG: Record<RoadmapItem['status'], Tag> = {
   planned: null,
-  'in-progress': { label: 'In progress', tone: 'tone-success', title: 'Its issue is in progress on the board' },
+  'in-progress': { label: 'In progress', tone: 'tone-muted', title: 'Its issue is in progress on the board' },
   shared: {
     label: 'Shipped with another item',
     tone: 'tone-warn',
@@ -1585,7 +1703,7 @@ function IdeaTag({ idea }: { idea: ShowcaseEntry['idea'] }) {
   const to = `/ideas#idea-${idea.id}`;
   return (
     <a
-      className="tag tone-violet showcase-idea"
+      className="tag tone-muted showcase-idea"
       href={to}
       onClick={follow(to)}
       title={`From the Feature idea “${idea.title}”, voted ${idea.score > 0 ? '+' : ''}${idea.score}`}
@@ -1629,6 +1747,8 @@ function Picked({
   busy: boolean;
 }) {
   const [draft, setDraft] = useState<RoadmapDraft | null>(null);
+  // The item whose Take off asks first, under it.
+  const [asking, setAsking] = useState<number | null>(null);
   const [highlighting, setHighlighting] = useState<number | null>(null);
   const [removed, setRemoved] = useState<Record<number, CommunityHighlight>>({});
   const setBy = useSetBy();
@@ -1641,11 +1761,12 @@ function Picked({
   if (!items.length && !canEdit) return null;
   const say = PICKED[what];
   const Icon = say.icon;
+  const here: Run = (call) => run(call, what);
   const save = async (d: RoadmapDraft) => {
     const words = { kind: d.kind, title: d.title, blurb: d.blurb };
     const path = `${say.api}/${Number(d.issue)}`;
     // A new item is added (refused when it is there already); one there has its words changed.
-    const ok = await run(() =>
+    const ok = await here(() =>
       d.isNew ? api(path, { method: 'POST', body: JSON.stringify(words) }) : put(path, words),
     );
     if (ok) setDraft(null);
@@ -1661,19 +1782,21 @@ function Picked({
     >
       <header className="card-head">
         <h2 className="showcase-roadmap-title">
-          <Icon size={16} className="tone-teal" aria-hidden /> {say.heading}
+          <Icon size={16} className="muted" aria-hidden /> {say.heading}
         </h2>
         <span className="muted release-when">{say.when}</span>
         <span className="count">{plural(views.filter((i) => i.status !== 'dropped').length, 'item')}</span>
         {items.length ? <CopyText text={() => say.markdown(items, titlesOnly)} title={say.copy} /> : null}
       </header>
       <div className="card-body showcase-body">
+        <FailedLine at={what} />
         {canEdit && !draft ? (
           <div className="showcase-fold-bar">
             <span className="muted">{say.hint}</span>
             <button
               type="button"
-              className="button primary"
+              className="button"
+              id={`add-${say.anchor}`}
               onClick={() => setDraft({ issue: '', isNew: true, kind: 'new', title: '', blurb: '' })}
             >
               <IconPlus size={14} aria-hidden /> {say.add}
@@ -1686,8 +1809,8 @@ function Picked({
           const of = views.filter((r) => r.kind === kind);
           if (!of.length) return null;
           return (
-            <section key={kind} className="showcase-kind" aria-label={KIND_TITLES[kind]}>
-              <h3 className={`showcase-kind-title kind-${kind}`}>{KIND_TITLES[kind]}</h3>
+            <section key={kind} className="showcase-kind" aria-label={sectionName(kind)}>
+              <h3 className={`showcase-kind-title kind-${kind}`}>{sectionName(kind)}</h3>
               <ul className="showcase-entries">
                 {of.map((r, i) => {
                   // A reader the issue or PR is hidden from has its words, not its number.
@@ -1705,7 +1828,7 @@ function Picked({
                     removed: n !== null ? (removed[n] ?? null) : null,
                     onRemoved: (h) =>
                       n !== null && setRemoved(({ [n]: _, ...rest }) => (h ? { ...rest, [n]: h } : rest)),
-                    run,
+                    run: here,
                     busy,
                     setBy,
                   });
@@ -1756,16 +1879,25 @@ function Picked({
                               type="button"
                               className="icon-button"
                               title={say.takeOff}
-                              onClick={() => {
-                                if (window.confirm(`${say.takeOff}: “${r.title}”?`))
-                                  void run(() => api(`${say.api}/${n}`, { method: 'DELETE' }));
-                              }}
+                              onClick={() => setAsking(n)}
                             >
                               <IconTrash size={14} aria-label="Take it off" />
                             </button>
                           </span>
                         ) : null}
                       </div>
+                      {n !== null && asking === n ? (
+                        <ConfirmLine
+                          text={`${say.takeOff}: “${r.title}”?`}
+                          yes="Take it off"
+                          busy={busy}
+                          onNo={() => setAsking(null)}
+                          onYes={() => {
+                            setAsking(null);
+                            void here(() => api(`${say.api}/${n}`, { method: 'DELETE' }));
+                          }}
+                        />
+                      ) : null}
                       {hl.edit}
                       {r.blurb && !titlesOnly ? <p className="showcase-blurb">{r.blurb}</p> : null}
                       {hl.note}
@@ -1795,6 +1927,9 @@ function RoadmapForm({
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
+  const self = useRef<HTMLFormElement>(null);
+  // Opened by Add, which the form replaces: back to Add, drawn again.
+  useFormFocus(self, `add-${PICKED[what].anchor}`);
   // The number typed now, for a title read after another was typed.
   const typed = useRef(d.issue);
   typed.current = d.issue;
@@ -1818,6 +1953,7 @@ function RoadmapForm({
   const valid = /^[1-9]\d{0,8}$/.test(d.issue) && !!d.title.trim();
   return (
     <form
+      ref={self}
       className="card idea-form showcase-form"
       aria-label={d.isNew ? say.form.add : say.form.edit}
       onSubmit={(e) => {
@@ -1844,7 +1980,7 @@ function RoadmapForm({
           <select className="field" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as Kind })}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
-                {KIND_TITLES[k]}
+                {sectionName(k)}
               </option>
             ))}
           </select>

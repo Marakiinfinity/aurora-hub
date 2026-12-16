@@ -16,7 +16,7 @@ import { Tag, type Tone, WorkRow } from './WorkRow';
 /** Whose move it is, in the order they are listed: also the My PRs page's (web/src/MyPrs.tsx). */
 export const GROUPS: { id: PrGroup; label: string; tone: Tone | null }[] = [
   { id: 'you', label: 'Needs you', tone: 'amber' },
-  { id: 'team', label: 'With the team', tone: 'violet' },
+  { id: 'team', label: 'With the team', tone: null },
   { id: 'line', label: 'In line', tone: null },
   { id: 'parked', label: 'Not in review yet', tone: null },
 ];
@@ -77,8 +77,11 @@ export function YourPrs({ yours }: { yours: YourWork }) {
 }
 
 /** One of their PRs: its status sentence and track; `chips`, more beside its own (My PRs: CI, the review claim). */
+/** Broken (red CI, a conflict) is red, as on Today; another move of theirs amber; nobody else's coloured. */
+const BROKEN = new Set(['ci-failed', 'conflict']);
+
 export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
-  const tone: Tone | null = p.group === 'you' ? 'amber' : p.group === 'team' ? 'violet' : null;
+  const tone: Tone | null = p.group === 'you' ? (BROKEN.has(p.reason) ? 'danger' : 'amber') : null;
   const [open, setOpen] = useState(false);
   return (
     <WorkRow
@@ -87,7 +90,7 @@ export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
       title={p.pr.title}
       number={p.pr.number}
       url={p.pr.url}
-      rail={p.group === 'you' ? 'amber' : null}
+      rail={tone}
       detail={
         <span className={`your-status${tone ? ` tone-${tone}` : ''}`}>
           {p.status.lead}
@@ -121,7 +124,7 @@ export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
             ) : null}
           </div>
         ) : null}
-        <Track p={p} />
+        <Track done={p.track.done} now={p.track.now} broken={BROKEN.has(p.reason)} />
       </div>
       {open && p.description ? (
         <ul className="your-desc-list" id={`desc-${p.pr.number}`}>
@@ -135,20 +138,29 @@ export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
   );
 }
 
-/** Opened, Checks, Review, Ready, Merged: the steps done, and the next one in whose colour. */
-function Track({ p }: { p: ExplainedPr }) {
-  const { done, now } = p.track;
+/**
+ * Opened, Checks, Review, Ready, Merged: the steps done in green, and the next one amber when it is
+ * theirs, violet when the team's, grey in line, red when the PR is broken: the one track of a PR, on
+ * My PRs, Contribute and Today's side card.
+ */
+export function Track({ done, now, broken }: { done: number; now: ExplainedPr['track']['now']; broken: boolean }) {
   const label = `${TRACK.slice(0, done).join(', ') || 'Nothing'} done${now ? `; ${TRACK[done]} next` : ''}`;
   return (
     <div className="track" role="img" aria-label={label} title={label}>
       <div className="track-bar">
         {TRACK.map((s, i) => (
-          <span key={s} className={`track-step${i < done ? ' done' : i === done && now ? ` now-${now}` : ''}`} />
+          <span
+            key={s}
+            className={`track-step${i < done ? ' done' : i === done && now ? ` now-${now}${broken ? ' broken' : ''}` : ''}`}
+          />
         ))}
       </div>
+      {/* The next step's name in ink and bold: done and next differ by more than their hue. */}
       <div className="track-labels" aria-hidden>
-        {TRACK.map((s) => (
-          <span key={s}>{s}</span>
+        {TRACK.map((s, i) => (
+          <span key={s} className={i === done && now ? 'track-now' : undefined}>
+            {s}
+          </span>
         ))}
       </div>
     </div>
@@ -202,7 +214,7 @@ export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }
         ) : (
           <p className="muted">
             Optional:{' '}
-            <a href={MACHINES} onClick={follow(MACHINES)}>
+            <a className="prose-link" href={MACHINES} onClick={follow(MACHINES)}>
               the desktop app
             </a>{' '}
             shows your Claude sessions and work in progress here.
@@ -210,7 +222,7 @@ export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }
         )}
       </section>
       {yours.merged ? null : (
-        <section className="side-panel" aria-labelledby="your-guide">
+        <section className="side-panel your-guide-panel" aria-labelledby="your-guide">
           <h3 id="your-guide">First time here?</h3>
           <ol className="your-guide">
             <li>
@@ -218,7 +230,7 @@ export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }
               {yours.repo ? (
                 <>
                   {': '}
-                  <a href={`${yours.repo.url}#readme`} target="_blank" rel="noreferrer">
+                  <a className="prose-link" href={`${yours.repo.url}#readme`} target="_blank" rel="noreferrer">
                     how
                   </a>
                 </>

@@ -254,7 +254,7 @@ describe('the tools', () => {
     expect(set.isError).toBeUndefined();
     expect(set.structuredContent).toEqual({ status: 'writing the HUD tests' });
     expect(set.content[0].text).toMatch(
-      /^Your status is "writing the HUD tests"\. The Hub shows it once your PC's desktop app/,
+      /^Your status is "writing the HUD tests"\. The Hub shows it once your PC's reporter \(the desktop app or hub-reporter\.ps1\) reports it/,
     );
     const long = (await callTool('set_status', { text: 'x'.repeat(200) })).json().result;
     expect([...long.structuredContent.status]).toHaveLength(80);

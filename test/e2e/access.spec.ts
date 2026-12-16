@@ -1,12 +1,12 @@
 // Access, on the Team page: a planner gives the QA role its rule in the
 // access table, and a QA signing in sees only what it shows; a person's
-// exceptions in their sheet; the ways in (Sign-In: teams and logins),
+// exceptions in their sheet; the ways in (Sign-in: teams and logins),
 // each with one of the fixed roles.
 
 import { expect, type Page, test } from '@playwright/test';
 
 /** The Team page, from the sidebar's foot, at a tab. */
-async function team(page: Page, tab?: 'Access' | 'Sign-In' | 'History' | 'People') {
+async function team(page: Page, tab?: 'Access' | 'Sign-in' | 'History' | 'People') {
   await page.getByRole('link', { name: 'Team: who signs in, the Team Focus, who sees what' }).click();
   const pane = page.getByRole('region', { name: 'Team' });
   if (tab) await pane.getByRole('link', { name: tab, exact: true }).click();
@@ -24,12 +24,12 @@ test.describe.configure({ mode: 'serial' });
 
 test('a planner sets what the QAs see', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page, 'People');
   // Grouped by highest role: qa-ann with the QAs, not signed in yet.
   const qaGroup = pane.getByRole('list', { name: 'QA', exact: true });
   await expect(qaGroup.locator('.team-row', { hasText: 'qa-ann' })).toContainText('QA');
-  await expect(qaGroup.locator('.team-row', { hasText: 'qa-ann' })).toContainText('Not yet');
+  await expect(qaGroup.locator('.team-row', { hasText: 'qa-ann' })).toContainText('Never signed in');
   await pane.getByRole('link', { name: 'Access', exact: true }).click();
   await expect(page).toHaveURL(/\/plan\/team\/access$/);
   // The fixed roles, in order, the planner's locked.
@@ -71,14 +71,14 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   page,
 }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page);
-  const row = pane.getByRole('button', { name: 'Open someone' });
-  await expect(row).not.toContainText('Custom Access');
+  const row = pane.locator('.team-row[title="@someone"]');
+  await expect(row).not.toContainText('Custom access');
   await row.click();
   const panel = page.getByRole('dialog', { name: 'someone' });
-  await expect(panel).toContainText('Role Default');
-  await panel.getByRole('button', { name: 'Give someone an exception' }).click();
+  await expect(panel).toContainText('Role default');
+  await panel.getByRole('button', { name: "Customize someone's access" }).click();
   // Their roles' level first: the dev's.
   await expect(panel.getByLabel('PRs level').locator('option').first()).toHaveText(
     'As their roles (their own, labels and Team Focus)',
@@ -89,11 +89,11 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   await expect(panel.locator('.access .tag')).toHaveText(['PRs none', 'QA all']);
   await expect(panel).toContainText('Customized');
   // The roster's row says so too.
-  await expect(row).toContainText('Custom Access');
+  await expect(row).toContainText('Custom access');
 
-  page.once('dialog', (d) => d.accept());
   await panel.getByRole('button', { name: "Remove someone's exceptions" }).click();
-  await expect(panel).toContainText('Role Default');
+  await panel.getByRole('alert').getByRole('button', { name: 'Remove' }).click();
+  await expect(panel).toContainText('Role default');
   await panel.getByRole('button', { name: 'Close' }).click();
   const log = await history(page);
   await expect(log).toContainText("tester set someone's exceptions: PRs none, QA all");
@@ -103,7 +103,7 @@ test("a planner gives someone an exception to their roles' rule in their side pa
 test('a QA sees their QA work and the issues their rule lists, and nothing else', async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'qa-ann', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/qa');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
     // A QA alone: their Test bench is home, and counts their tests that wait; no Today nor PRs; Releases and Ideas; the project.
     'Test bench, 2 to act on now',
@@ -155,8 +155,8 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
 
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
-  const pane = await team(page, 'Sign-In');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
+  const pane = await team(page, 'Sign-in');
   const teams = pane.locator('.rules').first();
   await expect(teams.locator('li')).toHaveCount(2);
   // The config's teams, added at start, are changed here like any other.
@@ -188,15 +188,15 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   const roles = pane.locator('.access-table tbody tr');
   await pane.getByRole('link', { name: 'Access', exact: true }).click();
   await expect(roles.filter({ has: page.locator('b', { hasText: /^QA$/ }) })).toContainText('team QA, team QA Mac');
-  await pane.getByRole('link', { name: 'Sign-In', exact: true }).click();
+  await pane.getByRole('link', { name: 'Sign-in', exact: true }).click();
 
   await pane.getByRole('button', { name: "Change the QA Mac team's role" }).click();
   await pane.getByLabel('Role', { exact: true }).selectOption({ label: 'Contributor' });
   await pane.getByRole('button', { name: 'Save' }).click();
   await expect(mac.locator('.tag')).toHaveText('Contributor');
 
-  page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Remove the QA Mac team' }).click();
+  await pane.getByRole('alert').getByRole('button', { name: 'Remove' }).click();
   await expect(teams.locator('li')).toHaveCount(2);
   const log = await history(page);
   await expect(log).toContainText('tester removed the sign-in team QA Mac (contributor)');
@@ -208,8 +208,8 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   browser,
 }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
-  const pane = await team(page, 'Sign-In');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
+  const pane = await team(page, 'Sign-in');
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
   await pane.getByRole('button', { name: 'Add a login' }).click();
   await expect(pane.getByLabel('Role', { exact: true })).toHaveValue('contributor');
@@ -233,7 +233,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await theirs.addCookies([{ name: 'e2e-as', value: 'Cleo', url: 'http://localhost:18087' }]);
   const them = await theirs.newPage();
   await them.goto('/auth/login');
-  await expect(them.locator('.live')).toHaveText('Live');
+  await expect(them.locator('.live')).toHaveAttribute('data-socket', 'live');
   expect(await (await them.request.get('/api/me')).json()).toMatchObject({
     login: 'Cleo',
     roles: ['contributor'],
@@ -255,7 +255,8 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   // A planner's Contribute is their Offers, under the Control room.
   await page.goto('/contribute');
   await expect(page).toHaveURL(/\/plan\/offers$/);
-  const theirSection = page.locator('section', { has: page.locator('h2', { hasText: /^Cleo$/ }) });
+  // Each contributor's section is named by their avatar and name.
+  const theirSection = page.locator('section', { has: page.getByRole('heading', { name: 'Cleo', exact: true }) });
   await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
   await expect(theirSection).toContainText('offered by tester');
@@ -271,7 +272,15 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.locator('li', { hasText: 'Weather menu' })).toContainText('Start it');
   await page.reload();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
+  // A planner's Release asks first: it can't be undone as theirs.
   await theirSection.getByRole('button', { name: 'Release #902' }).click();
+  await theirSection.getByRole('alert').getByRole('button', { name: 'Release' }).click();
+  await expect(theirSection).toContainText('offered by tester');
+  // A withdrawal says so, with Undo for a few seconds.
+  await theirSection.getByRole('button', { name: 'Withdraw #902' }).click();
+  await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
+  await expect(theirSection.getByRole('status')).toContainText('Withdrawn: #902');
+  await theirSection.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect(theirSection).toContainText('offered by tester');
   await theirSection.getByRole('button', { name: 'Withdraw #902' }).click();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
@@ -281,7 +290,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
 
   // Their assigned labels, set in their sheet, offer them the Todo issues carrying one.
   const roster = await team(page, 'People');
-  await roster.getByRole('button', { name: 'Open Cleo' }).click();
+  await roster.locator('.team-row[title="@Cleo"]').click();
   const panel = page.getByRole('dialog', { name: 'Cleo' });
   await panel.getByRole('button', { name: 'Assign labels and epics to Cleo' }).click();
   await panel.getByRole('combobox', { name: 'Add a label' }).fill('good first issue');
@@ -296,10 +305,10 @@ test('a planner lets someone outside the teams sign in by their login, offers th
       timeout: 1000,
     });
   }).toPass({ timeout: 10_000 });
-  await pane.getByRole('link', { name: 'Sign-In', exact: true }).click();
+  await pane.getByRole('link', { name: 'Sign-in', exact: true }).click();
 
-  page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Take Cleo off the list' }).click();
+  await pane.getByRole('alert').getByRole('button', { name: 'Take them off' }).click();
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
   const log = await history(page);
   await expect(log).toContainText('tester no longer lets Cleo sign in (contributor)');
@@ -308,4 +317,25 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   // Signed out at once.
   expect((await them.request.get('/api/me')).status()).toBe(401);
   await theirs.close();
+});
+
+test("the Access tab fits a phone: its table scrolls in its box, the page doesn't pan", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/auth/login?next=/plan/team/access');
+  await expect(page.locator('.plan-table')).toBeVisible();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(wide).toBe(0);
+});
+
+test('an Access change says Saved, with Undo for a few seconds', async ({ page }) => {
+  await page.goto('/auth/login?next=/plan/team/access');
+  const pane = page.getByRole('region', { name: 'Team' });
+  const level = pane.getByLabel('Maintainer: QA');
+  const was = await level.inputValue();
+  await level.selectOption(was === 'none' ? 'mine' : 'none');
+  const saved = pane.getByRole('status').filter({ hasText: 'Saved: what the Maintainer role sees.' });
+  await expect(saved).toBeVisible();
+  await saved.getByRole('button', { name: 'Undo' }).click();
+  await expect(level).toHaveValue(was);
+  await expect(saved).toBeHidden();
 });

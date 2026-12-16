@@ -114,7 +114,7 @@ export function HighlightBar({ n, open }: { n: number; open: boolean }) {
             <IconStar size={16} aria-hidden />
             Highlight
           </span>
-          <span className="hlb-body hlb-hint">for someone, with a note. Click to pick people.</span>
+          <span className="hlb-body hlb-hint">Highlight it for someone, with a note</span>
         </button>
         {errorLine}
       </div>

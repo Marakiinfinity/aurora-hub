@@ -7,15 +7,15 @@
 // The planner reading it isn't listed: their own Today says it.
 
 import { IconInfoCircle, IconStarFilled } from '@tabler/icons-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useHighlightPeople, useHighlights } from './Highlight';
 import { usePlanner } from './HighlightBar';
 import { useProfiles } from './names';
-import { reasonWords } from './WorkRow';
-import { type InQueue, ordinal, whoSees } from './whoSees';
+import { AvatarDot, reasonWords } from './WorkRow';
+import { type InQueue, ordinal, whoSees, yourPlace } from './whoSees';
 
 const HOW =
-  "Where it is in each person's own Today. You aren't listed: your Today shows it. Can see it: devs whose Areas or the Team Focus bring it to them.";
+  "Where it is in each person's own Today, yours said apart. Can see it: devs whose Areas or the Team Focus bring it to them.";
 
 /** The card for issue or PR `n`: nothing for anyone but a planner, nor on a closed or merged item. */
 export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
@@ -24,6 +24,7 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
   const highlights = useHighlights(planner);
   const { nameOf } = useProfiles();
   const people = useHighlightPeople(n, planner && open);
+  const [how, setHow] = useState(false);
   if (!planner || !open) return null;
   const lines = people.data ? whoSees(people.data, me?.login ?? null) : null;
   const queued = (list: InQueue[], top: boolean) =>
@@ -32,6 +33,7 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
         {p.highlighted ? (
           <IconStarFilled size={12} className="ws-star" role="img" aria-label="highlighted for them" />
         ) : null}
+        <AvatarDot login={p.login} />
         {nameOf(p.login)} <i>{ordinal(p.place)}</i>
       </span>
     ));
@@ -47,9 +49,25 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
   const nobody = lines && !lines.top.length && !lines.further.length && !lines.author && !lines.canSee.length;
   return (
     <section className="who-sees" aria-label={`Who sees #${n}`}>
-      <h3 className="ws-head" title={HOW}>
-        Who sees it <span className="tag tone-violet ws-tag">Planners only</span>
+      <h3 className="ws-head">
+        Who sees it <span className="tag tone-muted ws-tag">Planners only</span>
+        {/* Its rule on demand, as Today's stages say theirs: a tooltip alone, keyboard and touch never reach. */}
+        <button
+          type="button"
+          className="icon-button bare"
+          aria-label="How Who sees it reads"
+          aria-expanded={how}
+          aria-controls={`ws-how-${n}`}
+          onClick={() => setHow(!how)}
+        >
+          <IconInfoCircle size={14} />
+        </button>
       </h3>
+      {how ? (
+        <p className="hint stage-hint" id={`ws-how-${n}`}>
+          {HOW}
+        </p>
+      ) : null}
       {people.isLoading ? <p className="empty">Reading the team…</p> : null}
       {people.error ? <p className="empty tone-danger">{people.error.message}</p> : null}
       {lines && !nobody ? (
@@ -60,6 +78,7 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
             ? line(
                 'Author',
                 <span className="ws-who" title={`@${lines.author.login}`}>
+                  <AvatarDot login={lines.author.login} />
                   {nameOf(lines.author.login)}
                 </span>,
                 reasonWords(lines.author.reason),
@@ -70,6 +89,7 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
                 'Can see it',
                 lines.canSee.map((p) => (
                   <span key={p.login} className="ws-who" title={`@${p.login}`}>
+                    <AvatarDot login={p.login} />
                     {nameOf(p.login)} <i>{p.area}</i>
                   </span>
                 )),
@@ -78,7 +98,15 @@ export function WhoSeesIt({ n, open }: { n: number; open: boolean }) {
             : null}
         </dl>
       ) : null}
-      {nobody ? <p className="empty">Nobody has it in their queue, their Areas or the Team Focus.</p> : null}
+      {nobody ? (
+        <p className="empty">
+          {lines?.mine
+            ? `Nobody else has it in their queue, their Areas or the Team Focus; it's ${yourPlace(lines.mine)}.`
+            : 'Nobody has it in their queue, their Areas or the Team Focus.'}
+        </p>
+      ) : lines?.mine ? (
+        <p className="ws-note">Yours: {yourPlace(lines.mine)}.</p>
+      ) : null}
       {people.data && !people.data.priority ? (
         <p className="ws-note">
           <IconInfoCircle size={14} className="ws-note-icon" aria-hidden />

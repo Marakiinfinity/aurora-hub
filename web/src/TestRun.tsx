@@ -25,6 +25,7 @@ import {
   withVerdict,
 } from '../../src/domain/qa-runs';
 import { HINT_MAX } from '../../src/domain/steps-draft';
+import { ConfirmLine } from './ConfirmLine';
 import { Shell, Status, useTitle } from './Pages';
 import { PersonLink } from './PersonLink';
 import { follow, signIn } from './route';
@@ -100,10 +101,23 @@ export function TestRunPage({ number }: { number: number }) {
     },
   });
   useTitle(`Test #${number}`);
+  // The QA page is a QA's Test bench, everyone else's QA (their sidebar's names).
+  const roles = useQuery<{ roles?: string[] }>({ queryKey: ['me'], enabled: false }).data?.roles;
+  const qaPage = roles?.includes('qa') ? 'the Test bench' : 'the QA page';
   return (
-    <Shell title={`Test #${number}`} github={data?.issue.url}>
+    <Shell lead={`Test #${number}`} github={data?.issue.url}>
       {!data ? (
-        <Status error={error} what="this test" invalid="That address names no issue." />
+        (error as Error | null)?.message === '404' ? (
+          // The server answers 404 for an issue outside the reader's QA work: say so, and the way back.
+          <p className="empty">
+            This test isn't in your QA work: it's someone else's, or the issue isn't a QA one.{' '}
+            <a className="prose-link" href="/qa" onClick={follow('/qa')}>
+              Back to {qaPage}
+            </a>
+          </p>
+        ) : (
+          <Status error={error} what="this test" invalid="That address names no issue." />
+        )
       ) : (
         <TestBody n={number} data={data} queryKey={key} />
       )}
@@ -115,6 +129,8 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
   const qc = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Drop asks on a line in place first (docs/design.md): its results stay, but the test ends.
+  const [asking, setAsking] = useState(false);
   const { issue, fix, run } = data;
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -133,35 +149,41 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
     });
   const drop = () =>
     act(async () => {
-      if (!window.confirm('Drop this test? Its results stay in the history.')) return;
+      setAsking(false);
       await call(n, 'POST', '/drop');
       await qc.invalidateQueries({ queryKey });
     });
   return (
     <div className="test-run">
+      {/* Each part ends with its own separator, so a wrapped line never starts with one (style.css .test-lead). */}
       <p className="test-lead">
         <strong>{issue.title}</strong>
+        {issue.status ? <span className="muted">{issue.status}</span> : null}
         <span className="muted">
-          {issue.status ? ` · ${issue.status}` : ''}
-          {issue.qa ? ' · given to ' : ' · no QA named'}
-          {issue.qa ? <PersonLink login={issue.qa} /> : null}
-          {fix ? (
+          {issue.qa ? (
             <>
-              {' · fixed by '}
-              <a href={fix.url} target="_blank" rel="noreferrer">
-                PR #{fix.number}
-              </a>
-              {fix.mergedAt ? (
-                <>
-                  {', merged '}
-                  <Since at={fix.mergedAt} />
-                </>
-              ) : (
-                ', still open'
-              )}
+              given to <PersonLink login={issue.qa} />
             </>
-          ) : null}
+          ) : (
+            'no QA named'
+          )}
         </span>
+        {fix ? (
+          <span className="muted">
+            {'fixed by '}
+            <a href={fix.url} target="_blank" rel="noreferrer">
+              PR #{fix.number}
+            </a>
+            {fix.mergedAt ? (
+              <>
+                {', merged '}
+                <Since at={fix.mergedAt} />
+              </>
+            ) : (
+              ', still open'
+            )}
+          </span>
+        ) : null}
       </p>
       {message ? (
         <p className="test-error" role="alert">
@@ -181,9 +203,24 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
                 : fix?.notApplicable
                   ? `PR #${fix.number} has no steps: “${fix.notApplicable}”. Follow the issue.`
                   : data.drafting
-                    ? 'No steps yet: have the Hub draft them above, or follow the issue and note what you did.'
+                    ? // The drafting card above says there are none: this one only offers the other way.
+                      'Or start without steps: follow the issue and note what you did.'
                     : 'No steps from a fix PR: follow the issue, and note what you did.'}
           </p>
+          {fix?.steps.length ? (
+            // Read them before starting: starting is a write.
+            <details className="bench-steps">
+              <summary className="fold">The steps</summary>
+              <ol>
+                {fix.steps.map((s) => (
+                  <li key={s.number}>
+                    <span>{s.step}</span>
+                    {s.expect ? <span className="bench-expect">Expect: {s.expect}</span> : null}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
           <p className="test-start-text muted">
             Each result is saved as you go: you can carry on from another device.
             {data.builds[0] ? ` It starts on ${data.builds[0].tag}.` : ''}
@@ -199,9 +236,19 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
             This issue is no longer given to you to test. Your test stays under way, as you left it, until you drop it.
           </p>
           <History runs={[run]} />
-          <button type="button" className="button test-start-button" disabled={busy} onClick={drop}>
-            Drop this test
-          </button>
+          {asking ? (
+            <ConfirmLine
+              text="Drop this test? Its results stay in the history."
+              yes="Drop it"
+              busy={busy}
+              onYes={drop}
+              onNo={() => setAsking(false)}
+            />
+          ) : (
+            <button type="button" className="button test-start-button" disabled={busy} onClick={() => setAsking(true)}>
+              Drop this test
+            </button>
+          )}
         </section>
       ) : (
         <p className="muted">Only the QA the board gives this issue to, with the qa-assigned label, runs its test.</p>
@@ -326,6 +373,8 @@ function RunForm({
   const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  // Start over asks on a line under the footer first: nothing is posted, the test is set aside.
+  const [asking, setAsking] = useState(false);
   const timers = useRef(new Map<Field, ReturnType<typeof setTimeout>>());
   const latest = useRef(drafts);
   latest.current = drafts;
@@ -477,12 +526,7 @@ function RunForm({
   };
   // Testers took "Drop" for "done" (the QA's feedback, 2026-12-11): it says what it costs, and where finishing is.
   const drop = async () => {
-    if (
-      !window.confirm(
-        "Start over? Nothing is posted: this test is kept in the issue's Runs as dropped, and a new one starts empty.\n\nTo finish the test instead, post your report, Pass or Fail.",
-      )
-    )
-      return;
+    setAsking(false);
     setError(null);
     try {
       if (!(await saveAll())) return;
@@ -653,17 +697,25 @@ function RunForm({
         ) : null}
         <span className="spacer" />
         <a className="button" href="/qa" onClick={follow('/qa')} title="Your results are saved: carry on any time">
-          Back to my tests
+          Back to the Test bench
         </a>
         <button
           type="button"
           className="button"
-          onClick={drop}
+          onClick={() => setAsking(true)}
           title="Set this test aside, unposted, and begin an empty one"
         >
           Start over
         </button>
       </footer>
+      {asking ? (
+        <ConfirmLine
+          text="Start over? Nothing is posted: this test is kept in the issue's Runs as dropped, and a new one starts empty. To finish it instead, post your report, Pass or Fail."
+          yes="Start over"
+          onYes={() => void drop()}
+          onNo={() => setAsking(false)}
+        />
+      ) : null}
     </section>
   );
 }

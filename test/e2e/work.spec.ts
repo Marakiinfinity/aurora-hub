@@ -1,12 +1,13 @@
 // Work in progress: a reporter's report reaches the card live.
 
 import { expect, type Page, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
-const card = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: 'Work in progress' }) });
+const card = (page: Page) => cardOf(page, 'Work in progress');
 
 test('a report token sends tasks that show in Work in progress, and only reports', async ({ page, request }) => {
   await page.goto('/auth/login?next=/people');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(card(page)).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -49,7 +50,7 @@ test('a report token sends tasks that show in Work in progress, and only reports
   await expect(card(page)).toContainText('PR #42');
   await expect(card(page)).toContainText('reporting');
   // Its PR's state on the task line.
-  await expect(card(page).locator('.work-tasks li', { hasText: 'review-flow' })).toContainText('CI OK');
+  await expect(card(page).locator('.work-tasks li', { hasText: 'review-flow' })).toContainText('Ready to merge');
   // The waiting session in the Needs you strip.
   await expect(card(page).locator('.needs-you')).toContainText('tester');
   await expect(card(page).locator('.needs-you')).toContainText('review-flow · e2e-pc');

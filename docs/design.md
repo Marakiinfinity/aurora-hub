@@ -36,14 +36,16 @@ paint.
 
 ## Surfaces
 
-Four levels, from the page up, flat (no glow):
+Four levels, from the page up, flat, in a warm navy that leans to violet.
+Behind the top of every page, a soft aurora (`--glow`: violet, green and a
+touch of pink) sits on the page level, under everything else:
 
 | Token         | Dark      | Light     | For                                                                              |
 | ------------- | --------- | --------- | -------------------------------------------------------------------------------- |
-| `--surface-0` | `#080b1d` | `#eceef6` | the page, and what is set into a card: fields, tags, a card's or a dialog's head |
-| `--surface-1` | `#10132a` | `#ffffff` | cards, dialogs, the bar, the sidebar                                             |
-| `--surface-2` | `#1c2141` | `#e2e5ee` | what is raised on them: a row that needs you, a key, a hover                     |
-| `--surface-3` | `#1a1640` | `#ede9fe` | a highlight: the current view, the selection                                     |
+| `--surface-0` | `#0d0a20` | `#efecf7` | the page, and what is set into a card: fields, tags, a card's or a dialog's head |
+| `--surface-1` | `#16112f` | `#ffffff` | cards, dialogs, the bar, the sidebar                                             |
+| `--surface-2` | `#241c48` | `#e5e1f0` | what is raised on them: a row that needs you, a key, a hover                     |
+| `--surface-3` | `#2c1f5a` | `#ede9fe` | a highlight: the current view, the selection                                     |
 
 ## Shape and motion
 
@@ -82,26 +84,80 @@ The bar names the page: a page never repeats it as a title. It opens on one
 muted lead line (`.page-lead`: counts, or what the page is for), with its
 tools on the right of it (View as, a search). Every page is centred beside
 the sidebar: 920 px wide to read, 1180 px for the pages of columns and tiles
-(Today, Pulse, Pull requests, the Control room, My machines).
+(Today, Pulse, Pull requests, the Control room, My machines once a PC
+reports).
 
 Until its first read, a card says `Loading…`; when the read fails, why, in
 red (`Pending` in `web/src/widgets.tsx`), never `Loading…` for ever. An
 empty list says so in muted words. What folds shows one chevron before its
-summary (`summary.fold`), turned down when open.
+summary (`summary.fold`), turned down when open. A rule or an explanation
+longer than a line goes in a **How … works** fold (`.how-fold`: How levels
+work, How the bench sorts, How offers work, Settings' How it works) under a
+one-line hint. Settings reads in four parts: You, This device, Agents and
+tokens, The Hub; its header stays at the top as it scrolls.
 
 An address that is no page answers a browser with a page in the sign-in
 pages' look that says so and leads to the start page; an API call keeps
 its JSON 404.
 
-## Colour means state
+## Colour means something
 
-Violet for focus, selection and the one primary button; red for broken (red
-CI, a conflict, stuck, Urgent); orange for a decision a human must take;
-amber for slow, or waiting on you; teal for QA and builds; green only for a
-status dot: a healthy row shows no colour, and a healthy tile's value is in
-ink after a green dot (`Big` in `web/src/Pulse.tsx`).
+The Hub is warm and encouraging, in its colours as in its words: every
+colour has a meaning, and there are more meanings than trouble.
 
-Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
+- **States**: red for broken (red CI, a conflict, stuck, Urgent); orange
+  for a decision a human must take; amber for slow, or waiting on you; teal
+  for QA and builds. These keep their one meaning each, so what needs a
+  hand still stands out.
+- **What invites you**, violet: the words of a row that asks you to do
+  something easy ("Review it", "Start it"), a row's icon when it carries no
+  state, and a next action with no state of its own.
+- **Good news**, green: done, merged, approved, passed, main's CI green, a
+  count that moved the right way; a list or a stage that is clear says so
+  with a green check and kind words ("All clear: nothing waits on you"),
+  and Done today, once something is in it, has a green edge and wash and
+  thanks you. A good tile's value is green after its dot (`Big` in
+  `web/src/Pulse.tsx`); the Hub's state is green when updates arrive and
+  GitHub is read (`web/src/Status.tsx`).
+- **Where you are**: each sidebar zone's icons in a hue of their own (Me
+  violet, Team blue, Project pink, the planners' Team page gold), on the
+  phone's tab bar too; each Pulse and Control room tile its topic's hue on
+  its name and a top edge (builds and QA teal, releases pink, PRs violet,
+  the merge queue periwinkle, the board blue, milestones and To close
+  green, contributors and offers gold, crashes red).
+- **Data**: a chart's series a hue each (`.stack-0` to `.stack-6`: violet,
+  periwinkle, blue, sky, pink, gold, green), the legend naming them in words
+  and counts; a lane with no state of its own is violet; a progress bar
+  grows from violet into green (red once overdue); a PR's track is green
+  for the steps done.
+- **People**: each person's avatar on a bright colour of their own, the
+  same lightness at every hue (OKLCH) so the white initial reads on all.
+
+The hues (`--blue`, `--pink`, `--gold`, `--periwinkle`, `--sky`) are never
+a state, but for one: sky blue is something working. A healthy row still has no rail, and a list writes only what
+needs a hand (no "CI OK" on every row): the colour goes on what invites and
+what went well, not on noise. The current choice (the sidebar's page, a tab, a span, a segmented option)
+sits on the one violet wash (20% violet on the card's level, in ink); a
+pressed chip is solid violet. A board Priority is a muted tag, Urgent in
+red, wherever it shows. Something working (an agent, a session, a reporter
+reporting) is sky blue (`.tone-sky`, the Agents lanes): alive, asking
+nothing; teal stays QA's and builds', amber what waits for someone. An undoable change says so with **Undo**
+for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first. One
+that can't be undone (words lost, a write to GitHub) asks on a line in its
+place, what will happen and two buttons (`web/src/ConfirmLine.tsx`, focus on
+Cancel), never the browser's own dialog. A change that didn't go through says so where it
+was asked, under its idea, release or form (`web/src/FailedLine.tsx`), not
+at the top of the page.
+Where a row's state is a fact rather than something to act on (an idea's
+stage, where a Showcase entry came from, a section's name), it is a muted
+tag or a muted part name; good news among them (merged, approved, done) is
+green, and a merged PR's icon too. One primary
+button at a time: an open form's submit; the button that opens a form is
+plain. An inline form takes focus into its first field and gives it back
+to what opened it once it closes (`web/src/useFormFocus.ts`); placeholders
+are in the muted ink.
+
+Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light`, the hues and the
 state colours) reads at 4.5:1 or more on the page and the cards, in both
 themes; ink, muted and violet-light on every level; white (`--on-accent`) on
 violet and indigo. The state colours are not checked on the raised and
@@ -121,8 +177,9 @@ Contribute keep Contribute's rows).
 - **The keyboard**: `j`/`k` put the focus on a row's title (its own focus
   ring), or on the row itself when it has no link.
 - **Line 2**: what to do or what it waits on, in a few words, in the
-  state's colour ("Fix red CI", "Rebase", "Review it", "Test it",
-  "Decide"; on someone else's page, what they wait on), then one detail.
+  state's colour ("Fix red CI", "Rebase", "Test it", "Decide"), violet
+  when it is an invitation with no state ("Review it", "Start it"); on
+  someone else's page, what they wait on; then one detail.
   Healthy states (CI OK, a review pending) are not written.
 - **At the end**: at most two tags (the hat, when someone wears several; the
   Priority, or the entry that placed it), the avatar of whose it is (their
@@ -130,6 +187,8 @@ Contribute keep Contribute's rows).
   slow and red when stuck, never coloured otherwise. On a phone, one tag and
   never the hat: the role picker already says which.
 - **The rail** on the left is the state's colour; a healthy row has none.
+  The icon is the state's colour, violet when the row carries none (muted
+  on a row of less interest), green for a merged PR.
 - **An Urgent issue** (Today, the Board, Contribute) has a red rail and a
   red tint fading to the right, and on Today and the Board a filled alert
   icon. Where it moves, a red glow swells and fades round it every 2.6

@@ -48,7 +48,10 @@ AI assistant named.
 - **The score is up minus down.** It tells the planners how much the team
   wants the idea; it never approves it, however high.
 - **A planner approves it**, by hand: **Approve** on an idea that is
-  voting (the page asks first). The idea is then **approved**: its votes
+  voting (the page asks first, in place, as it does for Withdraw). Its
+  author's Edit and Withdraw sit on the left, a planner's Approve and
+  Decline on the right. Once voting is over, the idea shows its score
+  alone, no arrows. The idea is then **approved**: its votes
   stop, it can no longer be edited or withdrawn, the planner who approved
   it is named on it ("approved by"), and its issue is opened (below). The
   PM decides which features become issues, so an issue is never opened by

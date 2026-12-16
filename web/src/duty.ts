@@ -10,7 +10,7 @@ export type DutyKind = ReviewDuty['kind'] | 'none';
 /** A duty's kind as the Team page names it: Off, Always First, Goal, Limit. */
 export const DUTY_NAMES: Record<DutyKind, string> = {
   none: 'Off',
-  most: 'Always First',
+  most: 'Always first',
   atLeast: 'Goal',
   upTo: 'Limit',
 };

@@ -3,9 +3,9 @@
 // progress issues, the rest folded; then the In progress issues nobody is
 // assigned to.
 
-import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
+import { IconBriefcase, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { LensLeftOut, useLens } from './lens';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
@@ -21,7 +21,8 @@ import type {
   WorkSession,
   WorkTask,
 } from './types';
-import { Card, Pending, useWidget } from './widgets';
+import { AvatarDot, Tag, WorkRow } from './WorkRow';
+import { Card, CardAlone, CardFilter, Pending, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
 function useNow() {
@@ -57,11 +58,16 @@ export function Work() {
     ? [...data.people].sort((a, b) => Number(b.login.toLowerCase() === mine) - Number(a.login.toLowerCase() === mine))
     : [];
   const tasks = data?.people.reduce((n, p) => n + p.tasks.length, 0) ?? 0;
+  const prs = data?.people.reduce((n, p) => n + p.prs.length, 0) ?? 0;
+  // Alone on the People page, under the bar's h1: its parts are h2s, and a lead line says what is in it.
+  const alone = useContext(CardAlone);
+  const filterBar = useContext(CardFilter);
+  const H = alone ? 'h2' : 'h3';
   return (
     <Card
       title="Work in progress"
-      icon={<IconBriefcaseFilled size={18} />}
-      tone="teal"
+      icon={<IconBriefcase size={18} />}
+      tone="muted"
       count={data ? tasks : undefined}
       wide
     >
@@ -69,20 +75,48 @@ export function Work() {
         <Pending error={error} />
       ) : (
         <>
-          <NeedsYou model={data} now={now} mine={mine} />
+          {alone ? (
+            // The lead line first, its tool (the PRs' filter) to its right (docs/design.md, "Pages").
+            <div className="work-lead-row">
+              <p className="page-lead work-lead">
+                {[
+                  `${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} at work`,
+                  `${prs} open PR${prs === 1 ? '' : 's'}`,
+                  `${tasks} agent task${tasks === 1 ? '' : 's'}`,
+                  data.unassigned.total ? `${data.unassigned.total} in progress with nobody assigned` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {filterBar}
+            </div>
+          ) : null}
+          <NeedsYou model={data} now={now} mine={mine} heading={H} />
           {data.people.length === 0 ? (
             <p className="empty">No open PR, In progress issue or reporter on the team.</p>
           ) : (
             people.map((p) => (
-              <Person key={p.login} person={p} model={data} now={now} me={p.login.toLowerCase() === mine} />
+              <Person
+                key={p.login}
+                person={p}
+                model={data}
+                now={now}
+                me={p.login.toLowerCase() === mine}
+                heading={alone ? 'h3' : 'h4'}
+              />
             ))
           )}
           {data.unassigned.total ? (
             <>
-              <h3>
-                In progress, nobody assigned ({data.unassigned.total}
-                {data.unassigned.stale ? `, ${data.unassigned.stale} untouched for ${data.staleDays} days` : ''})
-              </h3>
+              <H className="card-part">
+                In progress, nobody assigned <span className="count-after">{data.unassigned.total}</span>
+                {data.unassigned.stale ? (
+                  <span className="count-after">
+                    {' '}
+                    · {data.unassigned.stale} untouched for {data.staleDays} days
+                  </span>
+                ) : null}
+              </H>
               <Issues items={data.unassigned.oldest} />
               {data.unassigned.total > data.unassigned.oldest.length ? (
                 <p className="footnote">The oldest {data.unassigned.oldest.length} shown.</p>
@@ -95,15 +129,29 @@ export function Work() {
   );
 }
 
-function Person({ person, model, now, me }: { person: WorkPerson; model: WorkModel; now: number; me: boolean }) {
+function Person({
+  person,
+  model,
+  now,
+  me,
+  heading: H,
+}: {
+  person: WorkPerson;
+  model: WorkModel;
+  now: number;
+  me: boolean;
+  /** A heading under the card's parts: their group has a place in the page's outline. */
+  heading: 'h3' | 'h4';
+}) {
   const online = person.machines.filter((m) => since(now, m.reportedAt) < model.offlineMs);
   return (
     <div className={me ? 'person me' : 'person'}>
       <div className="person-head">
-        <b>
+        <H className="person-name">
+          <AvatarDot login={person.login} />
           <PersonLink login={person.login} />
-        </b>
-        {me ? <span className="tag tone-violet">you</span> : null}
+        </H>
+        {me ? <span className="tag tone-muted">you</span> : null}
         <span className="muted">
           {[
             person.tasks.length ? `${person.tasks.length} task${person.tasks.length > 1 ? 's' : ''}` : null,
@@ -119,7 +167,7 @@ function Person({ person, model, now, me }: { person: WorkPerson; model: WorkMod
               no reporter
             </span>
           ) : online.length ? (
-            <span className="tone-teal" title={online.map((m) => m.machine).join(', ')}>
+            <span className="tone-sky" title={online.map((m) => m.machine).join(', ')}>
               <IconDeviceDesktopFilled size={13} /> reporting
             </span>
           ) : (
@@ -192,13 +240,13 @@ function GithubList({ person }: { person: WorkPerson }) {
   const prs = person.github.flatMap((x) => (x.kind === 'pr' ? [x.pr] : []));
   return (
     <>
-      <GithubRows items={shown} />
+      <GithubRows items={shown} login={person.login} />
       {rest.length ? (
         <details className="older-tasks">
           <summary className="fold">
             {rest.length} more PR{rest.length > 1 ? 's' : ''} or issue{rest.length > 1 ? 's' : ''}
           </summary>
-          <GithubRows items={rest} />
+          <GithubRows items={rest} login={person.login} />
         </details>
       ) : null}
       {prs.length ? <LensLeftOut prs={prs} /> : null}
@@ -207,7 +255,7 @@ function GithubList({ person }: { person: WorkPerson }) {
 }
 
 /** PRs and issues in their order: each run of one kind in its own list, styled as that kind. */
-function GithubRows({ items }: { items: WorkGithubItem[] }) {
+function GithubRows({ items, login }: { items: WorkGithubItem[]; login: string }) {
   const runs: WorkGithubItem[][] = [];
   for (const x of items) {
     const last = runs.at(-1);
@@ -220,7 +268,12 @@ function GithubRows({ items }: { items: WorkGithubItem[] }) {
       {runs.map((run) =>
         run[0].kind === 'pr' ? (
           <ul key={key(run[0])} className="prs">
-            {run.flatMap((x) => (x.kind === 'pr' ? [<PrRow key={x.pr.number} pr={x.pr} />] : []))}
+            {/* Under their own heading: their own PRs drop the avatar and hat, it's all them. */}
+            {run.flatMap((x) =>
+              x.kind === 'pr'
+                ? [<PrRow key={x.pr.number} pr={x.pr} theirs={x.pr.author?.toLowerCase() === login.toLowerCase()} />]
+                : [],
+            )}
           </ul>
         ) : (
           <Issues key={key(run[0])} items={run.flatMap((x) => (x.kind === 'issue' ? [x.issue] : []))} />
@@ -234,9 +287,10 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
   const openPr = useOpenPr();
   const offline = since(now, task.reportedAt) >= model.offlineMs;
   const active = !offline && since(now, task.lastActivityAt) < model.activeMs;
-  const state = offline ? 'amber' : active ? 'teal' : 'muted';
+  // Working in sky blue (docs/design.md, "Colour"); a rail only for a state to see to.
+  const state = offline ? 'amber' : active ? 'sky' : 'muted';
   return (
-    <li className={`pr status-${state}`}>
+    <li className={`pr${state === 'amber' ? ' status-amber' : ''}`}>
       <div className="pr-head">
         <span
           className={`dot tone-${state}`}
@@ -305,7 +359,7 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
           </a>
           {task.review.author ? <span className="author">by {task.review.author}</span> : null}
           {task.review.postedAt ? (
-            <span className="tag tone-success" title="Their review comment is on GitHub">
+            <span className="tag tone-muted" title="Their review comment is on GitHub">
               review posted <Ago at={task.review.postedAt} />
             </span>
           ) : (
@@ -321,47 +375,41 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
 
 function Issues({ items, nested }: { items: WorkIssue[]; nested?: boolean }) {
   return (
-    <ul className={`issues${nested ? ' nested' : ''}`}>
+    <ul className={`rows${nested ? ' nested' : ''}`}>
       {items.map((i) => (
-        <li key={i.number} className={i.stale ? 'dim' : ''}>
-          <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-            #{i.number}
-          </a>
-          <a className="issue-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-            {i.title}
-          </a>
-          {i.epic ? (
-            <a
-              className="epic-of"
-              href={i.epic.url}
-              target="_blank"
-              rel="noreferrer"
-              title={`Epic #${i.epic.number}: ${i.epic.title}`}
-              aria-label={`Epic: ${i.epic.title}`}
-            >
-              {i.epic.title}
-            </a>
-          ) : null}
-          {i.pr ? (
-            <a className="tag tone-violet" href={i.pr.url} target="_blank" rel="noreferrer">
-              PR #{i.pr.number}
-            </a>
-          ) : i.stale ? (
-            <span className="tag tone-amber" title="No PR, and no update for a while">
-              stale
-            </span>
-          ) : null}
-          <span className="ago">
-            <Ago at={i.updatedAt} />
-          </span>
-        </li>
+        <WorkRow
+          key={i.number}
+          kind="issue"
+          title={i.title}
+          number={i.number}
+          url={i.url}
+          dim={i.stale}
+          tags={[
+            i.epic ? (
+              <Tag key="e" title={`Epic #${i.epic.number}: ${i.epic.title}`}>
+                {i.epic.title}
+              </Tag>
+            ) : null,
+            i.pr ? (
+              <a key="p" className="tag tone-muted" href={i.pr.url} target="_blank" rel="noreferrer">
+                PR #{i.pr.number}
+              </a>
+            ) : i.stale ? (
+              <Tag key="s" tone="amber" title="No PR, and no update for a while">
+                stale
+              </Tag>
+            ) : null,
+          ].filter(Boolean)}
+          since={i.updatedAt}
+          sinceTitle="Last update"
+        />
       ))}
     </ul>
   );
 }
 
 const SESSION = {
-  working: { tone: 'teal', label: () => 'working' },
+  working: { tone: 'sky', label: () => 'working' },
   waiting: { tone: 'amber', label: (login: string) => `waiting for ${login}` },
   idle: { tone: 'muted', label: () => 'idle' },
 } as const;
@@ -411,14 +459,26 @@ const WAITS_FOR = {
 } as const;
 
 /** Claude sessions blocked on their human, across the team, the longest waiting first. */
-function NeedsYou({ model, now, mine }: { model: WorkModel; now: number; mine: string | undefined }) {
+function NeedsYou({
+  model,
+  now,
+  mine,
+  heading: H,
+}: {
+  model: WorkModel;
+  now: number;
+  mine: string | undefined;
+  heading: 'h2' | 'h3';
+}) {
   const current = model.waiting.filter((w) => since(now, w.reportedAt) < model.offlineMs);
   if (!current.length) return null;
   const label = (w: WaitingSession) =>
     [w.task ?? 'main checkout', w.machine, w.pr ? `#${w.pr}` : null].filter(Boolean).join(' · ');
   return (
     <div className="needs-you" role="status">
-      <h3>Needs you ({current.length})</h3>
+      <H>
+        Needs you <span className="count-after">{current.length}</span>
+      </H>
       <ul>
         {current.map((w) => (
           <li

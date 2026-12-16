@@ -48,7 +48,7 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/showcase$/);
   const next = page.locator('#showcase-next');
-  const fixes = next.getByRole('region', { name: '🐛 Fixes' });
+  const fixes = next.getByRole('region', { name: 'Fixes' });
   const entry = (title: string) => fixes.locator('.showcase-entry', { hasText: title });
 
   // Both PRs merged since v0.9.0 have their auto entry, the fix type under Fixes.
@@ -72,6 +72,8 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await entry('Tabs keep their order').getByRole('checkbox').check();
   await next.getByRole('button', { name: 'Fold together' }).click();
   const fold = next.getByRole('form', { name: 'Fold into one entry' });
+  // It says what it folds, by their titles.
+  await expect(fold).toContainText('Fold 2 entries into one: Clouds cast their shadows again, Tabs keep their order');
   await expect(fold.getByLabel('Title')).toHaveValue('Clouds cast their shadows again');
   await expect(fold.locator('.chip')).toHaveText(['#61', '#60']);
   await fold.getByLabel('Title').fill('Sharper skies and steadier chat');
@@ -99,6 +101,13 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   // v0.9.0's auto entry hidden, then shown again.
   const v090 = page.locator('#showcase-v0\\.9\\.0');
   await v090.getByRole('button', { name: 'v0.9.0' }).click();
+  await v090.locator('.showcase-entry', { hasText: 'Screen layout' }).getByRole('button', { name: 'Hide' }).click();
+  await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
+  // Undone in a click for a few seconds, no question before.
+  await expect(v090.getByRole('status').filter({ hasText: 'now under Left out' })).toBeVisible();
+  await v090.getByRole('button', { name: 'Undo' }).click();
+  await expect(v090.locator('.showcase-entry', { hasText: 'Screen layout' })).toBeVisible();
+  // Hidden again, then shown from Left out.
   await v090.locator('.showcase-entry', { hasText: 'Screen layout' }).getByRole('button', { name: 'Hide' }).click();
   await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
   await v090.locator('details.showcase-leftout summary').click();
@@ -195,7 +204,7 @@ test('a community manager puts an issue on the roadmap in their words, a dev rea
   await add.getByLabel('Title').fill('A clearer map tooltip');
   await add.getByLabel('Blurb').fill('The map says what it means.');
   await add.getByRole('button', { name: 'Save' }).click();
-  const item = roadmap.getByRole('region', { name: '🐛 Fixes' }).locator('.showcase-entry');
+  const item = roadmap.getByRole('region', { name: 'Fixes' }).locator('.showcase-entry');
   await expect(item).toContainText('A clearer map tooltip');
   await expect(item.getByRole('link', { name: '#930' })).toBeVisible();
 
@@ -210,9 +219,9 @@ test('a community manager puts an issue on the roadmap in their words, a dev rea
   await expect(devRoadmap.getByRole('button', { name: 'Add an issue' })).toHaveCount(0);
   await dev.close();
 
-  // Taken off.
-  page.once('dialog', (d) => void d.accept());
+  // Taken off, once asked in place.
   await item.getByRole('button', { name: 'Take it off' }).click();
+  await item.getByRole('alert').getByRole('button', { name: 'Take it off' }).click();
   await expect(roadmap.getByText('Nothing on it yet.')).toBeVisible();
 });
 
@@ -256,9 +265,9 @@ test('a community manager puts an open PR In the works in their words, a dev rea
   await expect(devPage.getByText('Spatial audio for voice chat').first()).toBeVisible();
   await dev.close();
 
-  // Taken out.
-  page.once('dialog', (d) => void d.accept());
+  // Taken out, once asked in place.
   await item.getByRole('button', { name: 'Take it off' }).click();
+  await item.getByRole('alert').getByRole('button', { name: 'Take it off' }).click();
   await expect(works.locator('.showcase-entry', { hasText: 'A tidier inventory' })).toHaveCount(0);
 });
 
@@ -268,7 +277,7 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   const drafts = settings.locator('#showcase-drafts');
-  await expect(drafts.getByRole('heading', { name: 'Showcase drafts' })).toBeVisible();
+  await expect(drafts.getByRole('heading', { name: 'Drafts by the Hub' })).toBeVisible();
   // This month's drafts, redrafts and plans, and last month's backfill at half price.
   const months = drafts.getByRole('table');
   await expect(months).toHaveCount(2);
@@ -289,7 +298,7 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
   await expect(
     dev.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'API tokens' }),
   ).toBeVisible();
-  await expect(dev.getByRole('heading', { name: 'Showcase drafts' })).toHaveCount(0);
+  await expect(dev.getByRole('heading', { name: 'Drafts by the Hub' })).toHaveCount(0);
   await theirs.close();
 });
 
@@ -309,7 +318,7 @@ test('a planner highlights an entry manually, first in the community managers’
   const form = entry.getByRole('form', { name: 'Highlight manually' });
   await form.getByLabel('Note').fill('Worth a post before the release');
   await form.getByLabel('Note').press('Enter');
-  await expect(entry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(entry.locator('.tag.tone-hl')).toHaveText('Manually highlighted');
   const note = entry.locator('.showcase-hl-line');
   await expect(note).toContainText('“Worth a post before the release”');
   await expect(note).toContainText('you ·');
@@ -327,7 +336,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await expect(line).toContainText(title);
   await expect(line).toContainText(/Manually highlighted by .+: “Worth a post before the release”/);
   const cmEntry = cmPage.locator('#showcase-next .showcase-entry', { hasText: title });
-  await expect(cmEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(cmEntry.locator('.tag.tone-hl')).toHaveText('Manually highlighted');
   const cmNote = cmEntry.locator('.showcase-hl-line');
   await expect(cmNote).toContainText('“Worth a post before the release”');
   // Nothing to change but whether it is written.
@@ -351,7 +360,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await devPage.goto('/auth/login');
   await devPage.goto('/showcase');
   const devEntry = devPage.locator('#showcase-next .showcase-entry', { hasText: title });
-  await expect(devEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(devEntry.locator('.tag.tone-hl')).toHaveText('Manually highlighted');
   await expect(devEntry.getByRole('button', { name: 'Remove the manual highlight' })).toBeVisible();
   // Written, it reads; only an editor marks it.
   await expect(devEntry.locator('.showcase-hl-written')).toContainText(/Written by .+ · /);
@@ -369,7 +378,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await qaPage.goto('/auth/login');
   await qaPage.goto('/showcase');
   await expect(qaPage.locator('#showcase-next .showcase-entry').first()).toBeVisible();
-  await expect(qaPage.getByText('Manually Highlighted')).toHaveCount(0);
+  await expect(qaPage.getByText('Manually highlighted')).toHaveCount(0);
   await expect(qaPage.getByRole('button', { name: 'Highlight manually', exact: true })).toHaveCount(0);
   await qa.close();
 
@@ -397,8 +406,8 @@ test('a community manager accepts the drafts ticked, then all the release’s le
     next.locator('.showcase-entry', { has: page.getByRole('link', { name: `#${n}`, exact: true }) });
 
   // The entry the test before folded, deleted: #60 and #61 auto again, then drafted with a hint.
-  page.once('dialog', (d) => void d.accept());
   await byPr(61).getByRole('button', { name: 'Delete' }).click();
+  await byPr(61).getByRole('alert').getByRole('button', { name: 'Delete' }).click();
   await expect(next.locator('.showcase-entry.auto')).toHaveCount(2);
   for (const n of [60, 61]) {
     await byPr(n).getByRole('button', { name: 'Redraft with a hint' }).click();
@@ -408,7 +417,7 @@ test('a community manager accepts the drafts ticked, then all the release’s le
     await expect(byPr(n)).toContainText(`Redrafted: take ${n}.`);
   }
   const accept = next.locator('.showcase-fold-bar').getByRole('button', { name: /^Accept/ });
-  await expect(accept).toHaveText('Accept all 2 drafts');
+  await expect(accept).toHaveText('Accept all 2 drafts…');
   // An entry's form open: what is typed in it would be lost, so not while it is.
   await byPr(61).getByRole('button', { name: 'Edit' }).click();
   await expect(accept).toBeDisabled();
@@ -424,15 +433,14 @@ test('a community manager accepts the drafts ticked, then all the release’s le
   await expect(byPr(61)).toContainText('Drafted');
 
   // None ticked: all the release's left, once confirmed; turned down, nothing changes.
-  await expect(accept).toHaveText('Accept all 1 draft');
-  page.once('dialog', (d) => void d.dismiss());
+  await expect(accept).toHaveText('Accept all 1 draft…');
   await accept.click();
+  const asked = next.getByRole('alert');
+  await expect(asked).toContainText('Accept all 1 draft of this release? Readers see their words.');
+  await asked.getByRole('button', { name: 'Cancel' }).click();
   await expect(byPr(61)).toContainText('Drafted');
-  page.once('dialog', (d) => {
-    expect(d.message()).toBe('Accept all 1 draft of this release? Readers see their words.');
-    void d.accept();
-  });
   await accept.click();
+  await next.getByRole('alert').getByRole('button', { name: 'Accept all' }).click();
   await expect(byPr(61)).not.toContainText('Drafted');
   await expect(byPr(61)).toContainText('Redrafted: take 61.');
   await expect(next.locator('.showcase-entry.auto')).toHaveCount(0);

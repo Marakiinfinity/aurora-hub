@@ -223,7 +223,7 @@ export interface ShowcaseEntry {
 
 /**
  * A highlight on the Showcase, a planner's, a dev's or a maintainer's
- * (docs/showcase.md, "Manually Highlighted"): what the community managers
+ * (docs/showcase.md, "Manually highlighted"): what the community managers
  * are asked to write about.
  * Set by hand, unlike a plan's highlights, which Claude suggests.
  */

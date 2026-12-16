@@ -6,21 +6,26 @@
 // the highest score first; then those on their way, then the declined,
 // folded. A contributor reads them; the server refuses their votes.
 
-import { IconArrowBigDown, IconArrowBigUp, IconBrandGithubFilled } from '@tabler/icons-react';
+import { IconArrowBigDown, IconArrowBigUp, IconBrandGithub } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ConfirmLine } from './ConfirmLine';
+import { type Failed, FailedAt, FailedLine } from './FailedLine';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { IdeaStage, IdeasAnswer, IdeaView, Similar } from './types';
+import { Tag, WorkRow } from './WorkRow';
+import { Pending } from './widgets';
 
+// Where an idea stands is a fact: muted, but for the good news (approved, merged, done) in green.
 const STAGES: Record<IdeaStage, { text: string; tone: string }> = {
   voting: { text: 'Voting', tone: 'tone-muted' },
-  approved: { text: 'Approved', tone: 'tone-violet' },
+  approved: { text: 'Approved', tone: 'tone-success' },
   declined: { text: 'Declined', tone: 'tone-muted' },
-  'issue-open': { text: 'Issue open', tone: 'tone-teal' },
-  'in-pr': { text: 'In a PR', tone: 'tone-amber' },
+  'issue-open': { text: 'Issue open', tone: 'tone-muted' },
+  'in-pr': { text: 'In a PR', tone: 'tone-muted' },
   merged: { text: 'Merged', tone: 'tone-success' },
   done: { text: 'Done', tone: 'tone-success' },
   closed: { text: 'Closed', tone: 'tone-muted' },
@@ -52,29 +57,24 @@ export function IdeasPage() {
     const id = location.hash.slice(1);
     if (loaded && id.startsWith('idea-')) document.getElementById(id)?.scrollIntoView({ block: 'center' });
   }, [loaded]);
-  const [failed, setFailed] = useState<string | null>(null);
+  // A change that failed says so where it was asked: under its idea, or under Propose.
+  const [failed, setFailed] = useState<Failed>(null);
   const change = useMutation({
-    mutationFn: (call: () => Promise<unknown>) => call(),
+    mutationFn: ({ call }: { call: () => Promise<unknown>; at: string }) => call(),
     onSuccess: () => setFailed(null),
-    onError: (e) => setFailed((e as Error).message),
+    onError: (e, { at }) => setFailed({ at, text: (e as Error).message }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['ideas'] }),
   });
-  const run = (call: () => Promise<unknown>) =>
-    change.mutateAsync(call).then(
+  const run: Run = (call, at = 'page') =>
+    change.mutateAsync({ call, at }).then(
       () => true,
       () => false,
     );
 
-  if (error && !data)
-    return (
-      <main className="page ideas">
-        <p className="empty">{(error as Error).message}</p>
-      </main>
-    );
   if (!data)
     return (
       <main className="page ideas">
-        <p className="empty">Loading…</p>
+        <Pending error={error} />
       </main>
     );
   const { voting, onTheirWay, declined } = order(data.ideas);
@@ -87,72 +87,71 @@ export function IdeasPage() {
             Feature ideas the team votes on. The votes help the planners decide: an idea a planner approves{' '}
             {data.opensIssues
               ? 'gets its feature request issue opened on GitHub, and is followed here to its merge.'
-              : 'waits for its issue until writes.ideas is on here.'}
+              : 'gets its issue once this Hub may open issues (ask whoever runs it).'}
           </p>
         </div>
       </header>
-      {failed ? (
-        <p className="hint tone-danger" role="alert">
-          {failed}
-        </p>
-      ) : null}
+      <FailedAt.Provider value={failed}>
+        <FailedLine at="page" />
 
-      {data.canVote ? (
-        <Propose
-          areas={data.areas}
-          onPropose={(d) => run(() => api('/api/ideas', { method: 'POST', body: JSON.stringify(d) }))}
-        />
-      ) : (
-        <p className="hint">The team proposes and votes on ideas; you can follow them here.</p>
-      )}
-
-      <section className="plan-section" aria-labelledby="ideas-voting">
-        <h2 id="ideas-voting">
-          Voting <span className="muted">{voting.length}</span>
-        </h2>
-        {voting.length ? (
-          <ul className="idea-list">
-            {voting.map((i) => (
-              <Idea key={i.id} idea={i} data={data} run={run} />
-            ))}
-          </ul>
+        {data.canVote ? (
+          <Propose
+            areas={data.areas}
+            onPropose={(d) => run(() => api('/api/ideas', { method: 'POST', body: JSON.stringify(d) }), 'propose')}
+          />
         ) : (
-          <p className="muted">No idea is waiting for votes.</p>
+          <p className="hint">The team proposes and votes on ideas; you can follow them here.</p>
         )}
-      </section>
 
-      {onTheirWay.length ? (
-        <section className="plan-section" aria-labelledby="ideas-approved">
-          <h2 id="ideas-approved">
-            Approved <span className="muted">{onTheirWay.length}</span>
+        <section className="plan-section" aria-labelledby="ideas-voting">
+          <h2 id="ideas-voting">
+            Voting <span className="muted">{voting.length}</span>
           </h2>
-          <ul className="idea-list">
-            {onTheirWay.map((i) => (
-              <Idea key={i.id} idea={i} data={data} run={run} />
-            ))}
-          </ul>
+          {voting.length ? (
+            <ul className="idea-list">
+              {voting.map((i) => (
+                <Idea key={i.id} idea={i} data={data} run={run} />
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No idea is waiting for votes.</p>
+          )}
         </section>
-      ) : null}
 
-      {declined.length ? (
-        <details className="plan-section idea-declined">
-          <summary className="fold">
-            <h2>
-              Declined <span className="muted">{declined.length}</span>
+        {onTheirWay.length ? (
+          <section className="plan-section" aria-labelledby="ideas-approved">
+            <h2 id="ideas-approved">
+              Approved <span className="muted">{onTheirWay.length}</span>
             </h2>
-          </summary>
-          <ul className="idea-list">
-            {declined.map((i) => (
-              <Idea key={i.id} idea={i} data={data} run={run} />
-            ))}
-          </ul>
-        </details>
-      ) : null}
+            <ul className="idea-list">
+              {onTheirWay.map((i) => (
+                <Idea key={i.id} idea={i} data={data} run={run} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {declined.length ? (
+          <details className="plan-section idea-declined">
+            <summary className="fold">
+              <h2>
+                Declined <span className="muted">{declined.length}</span>
+              </h2>
+            </summary>
+            <ul className="idea-list">
+              {declined.map((i) => (
+                <Idea key={i.id} idea={i} data={data} run={run} />
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </FailedAt.Provider>
     </main>
   );
 }
 
-type Run = (call: () => Promise<unknown>) => Promise<boolean>;
+/** What was asked, and where: `idea-<id>`, `propose`, or the page. */
+type Run = (call: () => Promise<unknown>, at?: string) => Promise<boolean>;
 
 type Draft = { title: string; body: string; areas: string[] };
 
@@ -160,9 +159,9 @@ type Draft = { title: string; body: string; areas: string[] };
 function AreaPicker({ all, picked, onChange }: { all: string[]; picked: string[]; onChange: (a: string[]) => void }) {
   return (
     <fieldset className="idea-areas">
-      <legend className="idea-areas-legend">Areas</legend>
+      <legend className="idea-areas-legend">Areas (one or more)</legend>
       {all.map((a) => (
-        <label key={a} className={`tag idea-area-choice${picked.includes(a) ? ' picked' : ' tone-muted'}`}>
+        <label key={a} className={`chip idea-area-choice${picked.includes(a) ? ' picked' : ''}`}>
           <input
             className="idea-area-box"
             type="checkbox"
@@ -216,16 +215,26 @@ function Propose({ areas, onPropose }: { areas: string[]; onPropose: (d: Draft) 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
+  // The form replaces the button: focus into its first field, and back to the button once it closes.
+  const formRef = useRef<HTMLFormElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) formRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+    else if (wasOpen.current) button.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   if (!open)
     return (
       <div>
-        <button className="button primary" type="button" onClick={() => setOpen(true)}>
+        <button ref={button} className="button primary" type="button" onClick={() => setOpen(true)}>
           Propose an idea
         </button>
       </div>
     );
   return (
     <form
+      ref={formRef}
       className="card idea-form"
       onSubmit={async (e) => {
         e.preventDefault();
@@ -272,7 +281,15 @@ function Propose({ areas, onPropose }: { areas: string[]; onPropose: (d: Draft) 
         <button className="button" type="button" onClick={() => setOpen(false)}>
           Cancel
         </button>
+        {/* Why Propose waits, rather than a button that just won't press. */}
+        {!title.trim() || !picked.length ? (
+          <span className="muted idea-why">
+            {!title.trim() ? 'A title first' : ''}
+            {!title.trim() && !picked.length ? ', and an area' : !picked.length ? 'An area first' : ''}
+          </span>
+        ) : null}
       </div>
+      <FailedLine at="propose" />
     </form>
   );
 }
@@ -285,35 +302,43 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
   const [title, setTitle] = useState(i.title);
   const [body, setBody] = useState(i.body);
   const [areas, setAreas] = useState(i.areas);
-  const vote = (v: 1 | -1) => run(() => put(`/api/ideas/${i.id}/vote`, { value: i.mine === v ? 0 : v }));
+  const at = `idea-${i.id}`;
+  const vote = (v: 1 | -1) => run(() => put(`/api/ideas/${i.id}/vote`, { value: i.mine === v ? 0 : v }), at);
 
   return (
     <li className="card idea" id={`idea-${i.id}`}>
-      <div className="idea-score">
-        <button
-          type="button"
-          className={`icon-button${i.mine === 1 ? ' active' : ''}`}
-          disabled={!mineToChange}
-          aria-pressed={i.mine === 1}
-          title={i.mine === 1 ? 'Take your vote back' : 'Vote up'}
-          aria-label="Vote up"
-          onClick={() => vote(1)}
-        >
-          <IconArrowBigUp size={18} />
-        </button>
-        <b title={`${i.score.up} up, ${i.score.down} down`}>{i.score.net}</b>
-        <button
-          type="button"
-          className={`icon-button${i.mine === -1 ? ' active' : ''}`}
-          disabled={!mineToChange}
-          aria-pressed={i.mine === -1}
-          title={i.mine === -1 ? 'Take your vote back' : 'Vote down'}
-          aria-label="Vote down"
-          onClick={() => vote(-1)}
-        >
-          <IconArrowBigDown size={18} />
-        </button>
-      </div>
+      {voting ? (
+        <div className="idea-score">
+          <button
+            type="button"
+            className={`icon-button${i.mine === 1 ? ' active' : ''}`}
+            disabled={!mineToChange}
+            aria-pressed={i.mine === 1}
+            title={i.mine === 1 ? 'Take your vote back' : 'Vote up'}
+            aria-label="Vote up"
+            onClick={() => vote(1)}
+          >
+            <IconArrowBigUp size={18} />
+          </button>
+          <b title={`${i.score.up} up, ${i.score.down} down`}>{i.score.net}</b>
+          <button
+            type="button"
+            className={`icon-button${i.mine === -1 ? ' active' : ''}`}
+            disabled={!mineToChange}
+            aria-pressed={i.mine === -1}
+            title={i.mine === -1 ? 'Take your vote back' : 'Vote down'}
+            aria-label="Vote down"
+            onClick={() => vote(-1)}
+          >
+            <IconArrowBigDown size={18} />
+          </button>
+        </div>
+      ) : (
+        // Voting is over: the score alone, no arrows that look pressable.
+        <div className="idea-score settled">
+          <b title={`${i.score.up} up, ${i.score.down} down`}>{i.score.net}</b>
+        </div>
+      )}
       <div className="idea-main">
         {editing ? (
           <form
@@ -321,8 +346,9 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
             onSubmit={async (e) => {
               e.preventDefault();
               if (
-                await run(() =>
-                  api(`/api/ideas/${i.id}`, { method: 'PATCH', body: JSON.stringify({ title, body, areas }) }),
+                await run(
+                  () => api(`/api/ideas/${i.id}`, { method: 'PATCH', body: JSON.stringify({ title, body, areas }) }),
+                  at,
                 )
               )
                 setEditing(false);
@@ -365,6 +391,7 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
         <div className="idea-meta muted">
           <PersonLink login={i.author} />
           {i.via === 'agent' ? "'s agent" : null} · <Since at={i.createdAt} /> · {i.score.up} up, {i.score.down} down
+          {!voting && i.mine ? ` · you voted ${i.mine === 1 ? 'up' : 'down'}` : null}
           {i.areas.map((a) => (
             <span key={a} className="tag tone-muted idea-area">
               {a}
@@ -380,6 +407,7 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
           ) : null}
         </div>
         <IdeaProgress idea={i} data={data} run={run} />
+        <FailedLine at={at} />
         {voting && !editing ? (
           <IdeaChanges
             idea={i}
@@ -409,7 +437,7 @@ function IdeaProgress({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswe
   if (i.state === 'approved') {
     const w = i.write;
     const why = !data.opensIssues
-      ? 'The Hub does not open issues here (writes.ideas is off): it opens it once the switch is on.'
+      ? "This Hub doesn't open issues yet: it opens this one once whoever runs it turns that on."
       : !w || w.state === 'queued' || w.state === 'sending'
         ? 'Its issue is being opened on GitHub.'
         : `Its issue could not be opened: ${w.error ?? w.state}.`;
@@ -421,7 +449,7 @@ function IdeaProgress({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswe
           <button
             type="button"
             className="link-button"
-            onClick={() => run(() => api(`/api/ideas/${i.id}/retry`, { method: 'POST' }))}
+            onClick={() => run(() => api(`/api/ideas/${i.id}/retry`, { method: 'POST' }), `idea-${i.id}`)}
           >
             Try again (check GitHub first: it may have opened it)
           </button>
@@ -431,28 +459,33 @@ function IdeaProgress({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswe
   }
   if (!i.issue) return null;
   return (
-    <ul className="idea-links">
-      <li>
-        <IconBrandGithubFilled size={14} aria-hidden />{' '}
-        <a href={i.issue.url} target="_blank" rel="noreferrer">
-          #{i.issue.number}
-        </a>{' '}
-        <span className="muted">issue, {i.issue.state}</span>
-      </li>
-      {i.prs.map((p) => (
-        <li key={p.number}>
-          <a href={p.url} target="_blank" rel="noreferrer">
-            #{p.number}
+    <>
+      <ul className="idea-links">
+        <li>
+          <IconBrandGithub size={14} aria-hidden />{' '}
+          <a href={i.issue.url} target="_blank" rel="noreferrer">
+            #{i.issue.number}
           </a>{' '}
-          {p.title}{' '}
-          <span
-            className={`tag ${p.state === 'merged' ? 'tone-success' : p.state === 'open' ? 'tone-amber' : 'tone-muted'}`}
-          >
-            {p.state}
-          </span>
+          <span className="muted">issue, {i.issue.state}</span>
         </li>
-      ))}
-    </ul>
+      </ul>
+      {i.prs.length ? (
+        // Its PRs in the one row: the state's icon, the side panel on a click.
+        <ul className="rows idea-prs">
+          {i.prs.map((p) => (
+            <WorkRow
+              key={p.number}
+              kind="pr"
+              prState={p.state === 'merged' ? 'merged' : 'open'}
+              title={p.title}
+              number={p.number}
+              url={p.url}
+              tags={p.state === 'closed' ? [<Tag key="closed">closed</Tag>] : []}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }
 
@@ -472,47 +505,67 @@ function IdeaChanges({
   const mine = !!me && me.login.toLowerCase() === i.author.toLowerCase();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
+  // Withdraw and Approve ask first, in place: words lost, or a write to GitHub.
+  const [asking, setAsking] = useState<'withdraw' | 'approve' | null>(null);
+  const at = `idea-${i.id}`;
   if (!mine && !data.planner) return null;
+  if (asking === 'withdraw')
+    return (
+      <ConfirmLine
+        text={`Withdraw “${i.title}”? It goes, with its votes.`}
+        yes="Withdraw"
+        returnTo={`idea-withdraw-${i.id}`}
+        onNo={() => setAsking(null)}
+        onYes={() => {
+          setAsking(null);
+          void run(() => api(`/api/ideas/${i.id}`, { method: 'DELETE' }), at);
+        }}
+      />
+    );
+  if (asking === 'approve')
+    return (
+      <ConfirmLine
+        text={`Approve “${i.title}”? Its votes stop, and you are named as approving it.${
+          data.opensIssues ? ' The Hub opens its feature request issue on GitHub.' : ''
+        }`}
+        yes="Approve"
+        returnTo={`idea-approve-${i.id}`}
+        onNo={() => setAsking(null)}
+        onYes={() => {
+          setAsking(null);
+          void run(() => api(`/api/ideas/${i.id}/approve`, { method: 'POST' }), at);
+        }}
+      />
+    );
   return (
     <div className="idea-actions">
+      {/* Its author's changes on the left; a planner's call on the right. */}
       {data.canVote ? (
-        <>
+        <span className="idea-own">
           <button type="button" className="link-button" onClick={onEdit}>
             Edit
           </button>
           <button
             type="button"
             className="link-button"
-            onClick={() => {
-              if (window.confirm(`Withdraw “${i.title}”? It goes, with its votes.`))
-                void run(() => api(`/api/ideas/${i.id}`, { method: 'DELETE' }));
-            }}
+            id={`idea-withdraw-${i.id}`}
+            onClick={() => setAsking('withdraw')}
           >
             Withdraw
           </button>
-        </>
-      ) : null}
-      {data.planner && !declining ? (
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            const issue = data.opensIssues ? ' The Hub opens its feature request issue on GitHub.' : '';
-            if (window.confirm(`Approve “${i.title}”? Its votes stop, and you are named as approving it.${issue}`))
-              void run(() => api(`/api/ideas/${i.id}/approve`, { method: 'POST' }));
-          }}
-        >
-          Approve
-        </button>
+        </span>
       ) : null}
       {data.planner ? (
         declining ? (
           <form
-            className="idea-decline"
+            className="idea-decline idea-plan"
             onSubmit={async (e) => {
               e.preventDefault();
               if (
-                await run(() => api(`/api/ideas/${i.id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }))
+                await run(
+                  () => api(`/api/ideas/${i.id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }),
+                  at,
+                )
               )
                 setDeclining(false);
             }}
@@ -526,7 +579,7 @@ function IdeaChanges({
               aria-label="Why it is declined"
               required
             />
-            <button className="button" type="submit" disabled={!reason.trim()}>
+            <button className="button primary" type="submit" disabled={!reason.trim()}>
               Decline
             </button>
             <button className="button" type="button" onClick={() => setDeclining(false)}>
@@ -534,9 +587,14 @@ function IdeaChanges({
             </button>
           </form>
         ) : (
-          <button type="button" className="link-button" onClick={() => setDeclining(true)}>
-            Decline
-          </button>
+          <span className="idea-plan">
+            <button type="button" className="button" id={`idea-approve-${i.id}`} onClick={() => setAsking('approve')}>
+              Approve
+            </button>
+            <button type="button" className="link-button" onClick={() => setDeclining(true)}>
+              Decline
+            </button>
+          </span>
         )
       ) : null}
     </div>

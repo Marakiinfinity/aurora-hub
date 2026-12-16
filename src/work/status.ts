@@ -1,6 +1,7 @@
 // An agent's status line (`set_status` on the MCP server, docs/reporter.md
-// "Status"): cleaned the same way by the tool, the desktop app
-// (desktop/src/sessions.rs `status_text`) and the report.
+// "Status"): cleaned the same way by the tool, the reporter (the desktop
+// app's desktop/src/sessions.rs `status_text`, hub-reporter.ps1's
+// Get-StatusText) and the report.
 
 /** One line, this long at most: the desktop app's STATUS_MAX. */
 export const STATUS_MAX = 80;

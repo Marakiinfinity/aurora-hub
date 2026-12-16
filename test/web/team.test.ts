@@ -74,13 +74,13 @@ describe('the Highlighted list', () => {
     const at = (d: number, hour: number) => new Date(2026, 11, d, hour).toISOString();
     expect(dayGroup(at(8, 1), now)).toBe('Today');
     expect(dayGroup(at(7, 23), now)).toBe('Yesterday');
-    expect(dayGroup(at(2, 12), now)).toBe('Earlier This Week');
+    expect(dayGroup(at(2, 12), now)).toBe('Earlier this week');
     expect(dayGroup(at(1, 12), now)).toBe('Older');
     const days = byDay([h(at(8, 1)), h(at(7, 9)), h(at(8, 9)), h(at(3, 9))], now);
     expect(days.map((g) => [g.name, g.items.map((i) => new Date(i.setAt).getHours())])).toEqual([
       ['Today', [9, 1]],
       ['Yesterday', [9]],
-      ['Earlier This Week', [9]],
+      ['Earlier this week', [9]],
     ]);
   });
 });

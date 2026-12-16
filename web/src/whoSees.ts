@@ -24,6 +24,8 @@ export interface WhoSees {
   author: HighlightPeopleAnswer['author'];
   /** Not in their queue, but in their Areas or the Team Focus: what matched. */
   canSee: { login: string; area: string }[];
+  /** The planner reading it, where it is in their own queue: said apart, as theirs. */
+  mine: Place | null;
 }
 
 const byLogin = (a: { login: string }, b: { login: string }) =>
@@ -49,8 +51,12 @@ export function whoSees(answer: HighlightPeopleAnswer, reader: string | null): W
     further: line(false),
     author: answer.author,
     canSee: others.flatMap((p) => (!p.queue && p.area ? [{ login: p.login, area: p.area }] : [])).sort(byLogin),
+    mine: answer.people.find((p) => reader && p.login.toLowerCase() === reader.toLowerCase())?.queue ?? null,
   };
 }
+
+/** Where it is in the reader's own queue: "8th in your Up next". */
+export const yourPlace = (q: Place) => `${ordinal(q.place)} in your ${STAGE_NAMES[q.stage]}`;
 
 /** 1st, 2nd, 3rd, 4th… 11th, 12th, 13th, 21st. */
 export function ordinal(n: number): string {

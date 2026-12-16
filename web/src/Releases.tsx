@@ -7,18 +7,18 @@
 // widget's merges and latest stable release changing means a merge or a
 // release came: the list is asked again.
 
-import { IconBrandGithubFilled, IconChevronDown, IconChevronRight, IconTag } from '@tabler/icons-react';
+import { IconBrandGithub, IconChevronDown, IconChevronRight, IconTag } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { PersonLink } from './PersonLink';
-import { useOpenPr } from './PrPanel';
 import { plural } from './Pulse';
-import { prPath, signIn } from './route';
+import { signIn } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { BuildsModel, ReleaseGroup, ReleasePr, ReleasesModel } from './types';
 import { useViewAs, viewedPath } from './viewAs';
-import { useWidget } from './widgets';
+import { WorkRow } from './WorkRow';
+import { Pending, useWidget } from './widgets';
 
 /** The releases shown first (folded, a line each), how many more "Show older" reads, and the most the Hub gives. */
 const FIRST = 10;
@@ -72,9 +72,9 @@ export function ReleasesPage() {
   }, []);
   if (!data)
     return (
-      <p className="empty page">
-        {error ? `The releases could not be read (${(error as Error).message}).` : 'Loading…'}
-      </p>
+      <main className="page">
+        <Pending error={error} />
+      </main>
     );
   const latest = data.releases[0];
   return (
@@ -83,7 +83,7 @@ export function ReleasesPage() {
         What each stable release brought: the PRs merged since the release before it. Nightlies and file packs are left
         out.
       </p>
-      {error ? <p className="empty tone-danger">The releases could not be read again: reload the page.</p> : null}
+      {error ? <Pending error={error} /> : null}
       <section className="card page-section release unreleased">
         <header className="card-head">
           <h2>{latest ? 'Not released yet' : 'Merged, no stable release yet'}</h2>
@@ -153,7 +153,7 @@ function Release({ r, oldest }: { r: ReleaseGroup; oldest: boolean }) {
         <span className="count">{plural(r.total, 'PR')}</span>
         {r.url ? (
           <a className="icon-button" href={r.url} target="_blank" rel="noreferrer" title={`${r.tag} on GitHub`}>
-            <IconBrandGithubFilled size={16} />
+            <IconBrandGithub size={16} />
           </a>
         ) : null}
       </header>
@@ -174,7 +174,7 @@ function Release({ r, oldest }: { r: ReleaseGroup; oldest: boolean }) {
 function Prs({ prs, total, empty }: { prs: ReleasePr[]; total: number; empty: string }) {
   if (!prs.length) return <p className="empty">{empty}</p>;
   return (
-    <ul className="prs release-prs">
+    <ul className="rows release-prs">
       {prs.map((p) => (
         <Merged key={p.number} p={p} />
       ))}
@@ -184,34 +184,24 @@ function Prs({ prs, total, empty }: { prs: ReleasePr[]; total: number; empty: st
 }
 
 function Merged({ p }: { p: ReleasePr }) {
-  const open = useOpenPr()(p.number);
-  // One the reader's access hides opens on GitHub: the Hub's panel would say there is no such PR.
-  const link = p.githubOnly
-    ? { href: p.url, target: '_blank', rel: 'noreferrer' }
-    : { href: prPath(p.number), onClick: open };
+  // Merged is every row's state here: no rail, as a healthy row has none (docs/design.md). One the
+  // reader's access hides opens on GitHub: the Hub's panel would say there is no such PR.
   return (
-    <li className="pr status-success">
-      <div className="pr-head">
-        <a className="pr-number" {...link}>
-          #{p.number}
-        </a>
-        <a className="pr-title" {...link} title={p.title}>
-          {p.title}
-        </a>
-      </div>
-      <div className="pr-meta">
+    <WorkRow
+      kind="pr"
+      prState="merged"
+      title={p.title}
+      number={p.number}
+      url={p.url}
+      panel={!p.githubOnly}
+      detail={
         <span>
-          <span className="muted">by </span>
-          {p.author ? <PersonLink login={p.author} /> : 'ghost'}
+          merged by {p.mergedBy ? <PersonLink login={p.mergedBy} /> : <span className="muted">someone unknown</span>}
         </span>
-        <span>
-          <span className="muted">merged by </span>
-          {p.mergedBy ? <PersonLink login={p.mergedBy} /> : <span className="muted">unknown</span>}
-        </span>
-        <time className="ago" dateTime={p.mergedAt} title={new Date(p.mergedAt).toLocaleString()}>
-          {when(p.mergedAt)}
-        </time>
-      </div>
-    </li>
+      }
+      person={p.author ?? null}
+      since={p.mergedAt}
+      sinceTitle={`Merged ${new Date(p.mergedAt).toLocaleString()}`}
+    />
   );
 }

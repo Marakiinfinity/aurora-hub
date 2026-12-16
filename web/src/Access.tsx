@@ -6,17 +6,11 @@
 // issues and QA work a level each (all, their own, none); PRs and issues can
 // also list labels shown whatever the level.
 
-import {
-  IconLogin2,
-  IconPencilFilled,
-  IconPlus,
-  IconShieldCheckFilled,
-  IconTrashFilled,
-  IconX,
-} from '@tabler/icons-react';
+import { IconLogin2, IconPencil, IconPlus, IconShieldCheck, IconTrash, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { GITHUB_LOGIN, LEVEL_WORDS, LEVELS, LOGIN_ROLE, QA_LEVELS, type Role } from '../../src/access/access';
+import { ConfirmLine } from './ConfirmLine';
 import { Picker } from './Picker';
 import { api, put } from './Priorities';
 import { Since } from './time';
@@ -33,6 +27,7 @@ import type {
   Scope,
   ScopeException,
 } from './types';
+import { UndoLine } from './UndoLine';
 
 const teamPath = (team: string) => `/api/access/teams/${encodeURIComponent(team)}`;
 const loginPath = (login: string) => `/api/access/logins/${encodeURIComponent(login)}`;
@@ -132,6 +127,8 @@ type SourceEditing = { team: string } | { adding: true } | { listed: string } | 
 /** The ways in: the sign-in teams and the sign-in logins, each with its role. */
 export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer }) {
   const [editing, setEditing] = useState<SourceEditing>(null);
+  // Removing a team or a login signs people out: it asks on a line in place first.
+  const [asking, setAsking] = useState<{ team: string } | { login: string } | null>(null);
   const isEditing = (e: SourceEditing) => JSON.stringify(e) === JSON.stringify(editing);
   const close = { onSuccess: () => setEditing(null) };
   const roleNames = data.roleNames;
@@ -143,11 +140,19 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
   return (
     <div className="setting access">
       <h3>Sign-in teams</h3>
-      <p className="hint">
-        The members of these GitHub teams may sign in, with the team's role (Planner makes them planners). A change
-        reaches those signed in at their next membership check: within a minute, while GitHub answers. The owners in
-        hub.config.yaml are planners whatever the teams.
-      </p>
+      <p className="hint">The members of these GitHub teams may sign in, with the team's role.</p>
+      <details className="access-how">
+        <summary className="fold access-how-head">How sign-in works</summary>
+        <p className="hint">
+          Planner makes a team's members planners. A change reaches those signed in at their next membership check:
+          within a minute, while GitHub answers. The owners in hub.config.yaml are planners whatever the teams.
+        </p>
+        <p className="hint">
+          A sign-in login lets in someone outside the teams (a contributor outside the organisation, say), with a role.
+          It is kept by their GitHub account, so whoever takes up a login they give up is not let in, and the sign-in
+          page doesn't name them. A new role reaches them at their next request; taking them off signs them out at once.
+        </p>
+      </details>
       <ul className="rules">
         {data.teams.map((t) => (
           <li key={t.team}>
@@ -159,7 +164,7 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                   · added by {t.addedBy}, <Since at={t.addedAt} />
                 </span>
               </span>
-              <span className="tag tone-violet">{ROLE_TITLES[t.role as Role] ?? t.role}</span>
+              <span className="tag tone-muted">{ROLE_TITLES[t.role as Role] ?? t.role}</span>
               <button
                 type="button"
                 className="icon-button"
@@ -167,25 +172,30 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                 aria-label={`Change the ${t.name} team's role`}
                 onClick={() => setEditing({ team: t.team })}
               >
-                <IconPencilFilled size={16} />
+                <IconPencil size={16} />
               </button>
               <button
                 type="button"
                 className="icon-button"
                 title="Remove the team"
                 aria-label={`Remove the ${t.name} team`}
-                onClick={() => {
-                  if (
-                    confirm(
-                      `Remove the sign-in team ${t.name}? Its members on no other sign-in team or login are signed out, planners too: only the owners in hub.config.yaml stay in.`,
-                    )
-                  )
-                    saveTeam.mutate({ team: t.team, role: null });
-                }}
+                onClick={() => setAsking({ team: t.team })}
               >
-                <IconTrashFilled size={16} />
+                <IconTrash size={16} />
               </button>
             </div>
+            {asking && 'team' in asking && asking.team === t.team ? (
+              <ConfirmLine
+                text={`Remove the sign-in team ${t.name}? Its members on no other sign-in team or login are signed out, planners too: only the owners in hub.config.yaml stay in.`}
+                yes="Remove"
+                busy={saveTeam.isPending}
+                onYes={() => {
+                  setAsking(null);
+                  saveTeam.mutate({ team: t.team, role: null });
+                }}
+                onNo={() => setAsking(null)}
+              />
+            ) : null}
             {isEditing({ team: t.team }) ? (
               <TeamEditor
                 start={t}
@@ -218,11 +228,7 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
       )}
 
       <h3>Sign-in logins</h3>
-      <p className="hint">
-        People outside the teams (contributors outside the organisation, say) who may sign in, with a role. Kept by
-        their GitHub account, so whoever takes up a login they give up is not let in. The sign-in page doesn't name
-        them. A new role reaches them at their next request; taking them off signs them out at once.
-      </p>
+      <p className="hint">People outside the teams who may sign in, with a role.</p>
       {data.logins.length ? (
         <ul className="rules">
           {data.logins.map((l) => (
@@ -235,7 +241,7 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                     · added by {l.addedBy}, <Since at={l.addedAt} />
                   </span>
                 </span>
-                <span className="tag tone-violet">{ROLE_TITLES[l.role as Role] ?? l.role}</span>
+                <span className="tag tone-muted">{ROLE_TITLES[l.role as Role] ?? l.role}</span>
                 <button
                   type="button"
                   className="icon-button"
@@ -243,25 +249,30 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                   aria-label={`Change ${l.login}'s role`}
                   onClick={() => setEditing({ listed: l.login })}
                 >
-                  <IconPencilFilled size={16} />
+                  <IconPencil size={16} />
                 </button>
                 <button
                   type="button"
                   className="icon-button"
                   title="Take them off the list"
                   aria-label={`Take ${l.login} off the list`}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `Take ${l.login} off the list? They are signed out at once, their API tokens revoked; a sign-in team that still lets them in lets them sign in again.`,
-                      )
-                    )
-                      saveLogin.mutate({ login: l.login, role: null });
-                  }}
+                  onClick={() => setAsking({ login: l.login })}
                 >
-                  <IconTrashFilled size={16} />
+                  <IconTrash size={16} />
                 </button>
               </div>
+              {asking && 'login' in asking && asking.login === l.login ? (
+                <ConfirmLine
+                  text={`Take ${l.login} off the list? They are signed out at once, their API tokens revoked; a sign-in team that still lets them in lets them sign in again.`}
+                  yes="Take them off"
+                  busy={saveLogin.isPending}
+                  onYes={() => {
+                    setAsking(null);
+                    saveLogin.mutate({ login: l.login, role: null });
+                  }}
+                  onNo={() => setAsking(null)}
+                />
+              ) : null}
               {isEditing({ listed: l.login }) ? (
                 <LoginEditor
                   start={l}
@@ -301,43 +312,69 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
 /** Who sees what: a row per role, a menu per level, saved as it changes; the labels from the pencil. */
 export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer }) {
   const [editing, setEditing] = useState<{ role: string } | null>(null);
+  // The last change, with Undo for a few seconds: its rule before (null: the role had none).
+  const [undo, setUndo] = useState<{ id: number; path: string; name: string; before: Rule | null } | null>(null);
   const isEditing = (e: { role: string }) => editing?.role === e.role;
   const save = a.save;
   const rolePath = (role: string) => `/api/access/roles/${encodeURIComponent(role)}`;
-  const editor = (start: Rule, path: string) => (
+  const saveRole = (r: AccessRole, rule: Rule, then?: () => void) => {
+    const path = rolePath(r.role);
+    save.mutate(
+      { path, rule },
+      {
+        onSuccess: () => {
+          then?.();
+          setUndo({ id: Date.now(), path, name: ROLE_TITLES[r.role], before: r.rule });
+        },
+      },
+    );
+  };
+  const editor = (r: AccessRole) => (
     <RuleEditor
-      start={start}
+      start={r.rule ?? data.ownRule}
       known={data.labels}
       saving={save.isPending}
       onCancel={() => setEditing(null)}
-      onSave={(rule) => save.mutate({ path, rule }, { onSuccess: () => setEditing(null) })}
+      onSave={(rule) => saveRole(r, rule, () => setEditing(null))}
     />
   );
   return (
     <div className="setting access">
-      <p className="hint">
-        Who sees what in the Hub: the server leaves out of every view, page and search what someone's rule doesn't show.
-        A rule gives <b>PRs</b>, <b>issues</b> and <b>QA</b> work a level each: <b>all</b>, <b>their own</b> (the PRs
-        they wrote, are reviewing or reviewed lately, the issues assigned to them or opened by them, the QA issues the
-        board's QA field gives them) or <b>none</b>. PRs and issues have two more: <b>their own and labels</b> adds
-        those carrying one of the person's assigned labels or epics, <b>their own, labels and Team Focus</b> those the
-        Team Focus names too. PRs and issues can also list labels, shown whatever the level. Each person follows the
-        rule of their roles (the widest, with several), with their exceptions if they have some. Planners see
-        everything.
-      </p>
-      <p className="hint">
-        Each role's level for PRs, issues and QA work: a change applies at once. A role without a rule sees only its
-        own. Planners see everything.
-      </p>
-      <div className="plan-table-wrap">
+      <p className="hint">Each role's level for PRs, issues and QA work: a change applies at once.</p>
+      <details className="access-how">
+        <summary className="fold access-how-head">How levels work</summary>
+        <p className="hint">
+          The server leaves out of every view, page and search what someone's rule doesn't show. A rule gives <b>PRs</b>
+          , <b>issues</b> and <b>QA</b> work a level each: <b>all</b>, <b>their own</b> (the PRs they wrote, are
+          reviewing or reviewed lately, the issues assigned to them or opened by them, the QA issues the board's QA
+          field gives them) or <b>none</b>. PRs and issues have two more: <b>their own and labels</b> adds those
+          carrying one of the person's assigned labels or epics, <b>their own, labels and Team Focus</b> those the Team
+          Focus names too. PRs and issues can also list labels, shown whatever the level.
+        </p>
+        <p className="hint">
+          Each person follows the rule of their roles (the widest, with several), with their exceptions if they have
+          some. A role without a rule sees only its own. Planners see everything.
+        </p>
+      </details>
+      {/* It scrolls sideways on a phone: a named stop for the keyboard, so the arrows can scroll it. */}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to be scrolled by keyboard */}
+      <section className="plan-table-wrap" tabIndex={0} aria-label="Each role's access">
         <table className="plan-table access-table">
           <thead>
             <tr>
-              <th className="plan-cell">Role</th>
-              <th className="plan-cell">PRs</th>
-              <th className="plan-cell">Issues</th>
-              <th className="plan-cell">QA</th>
-              <th className="plan-cell">
+              <th scope="col" className="plan-cell">
+                Role
+              </th>
+              <th scope="col" className="plan-cell">
+                PRs
+              </th>
+              <th scope="col" className="plan-cell">
+                Issues
+              </th>
+              <th scope="col" className="plan-cell">
+                QA
+              </th>
+              <th scope="col" className="plan-cell">
                 <span className="visually-hidden">Labels</span>
               </th>
             </tr>
@@ -349,18 +386,27 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
                 role={r}
                 own={data.ownRule}
                 saving={save.isPending}
-                onSave={(rule) => save.mutate({ path: rolePath(r.role), rule })}
+                onSave={(rule) => saveRole(r, rule)}
                 onLabels={() => setEditing({ role: r.role })}
               />
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
+      {undo ? (
+        <UndoLine
+          key={undo.id}
+          text={`Saved: what the ${undo.name} role sees.`}
+          busy={save.isPending}
+          onUndo={() => save.mutate({ path: undo.path, rule: undo.before }, { onSuccess: () => setUndo(null) })}
+          onGone={() => setUndo(null)}
+        />
+      ) : null}
       {data.roles.map((r) =>
         isEditing({ role: r.role }) ? (
           <div key={r.role}>
             <h4>{ROLE_TITLES[r.role]}: labels shown whatever the level</h4>
-            {editor(r.rule ?? data.ownRule, rolePath(r.role))}
+            {editor(r)}
           </div>
         ) : null,
       )}
@@ -371,6 +417,8 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
 /** Someone's access, in their side panel: their exceptions, and their role when they are listed by login. */
 export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessAnswer; login: string }) {
   const [editing, setEditing] = useState<'exceptions' | 'role' | null>(null);
+  // Their exceptions are lost once removed: it asks on a line in place first.
+  const [asking, setAsking] = useState(false);
   const p = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const listed = data.logins.find((l) => l.login.toLowerCase() === login.toLowerCase());
   const close = { onSuccess: () => setEditing(null) };
@@ -385,18 +433,18 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
           </div>
         ) : p.planner ? (
           <div className="group-row">
-            <IconShieldCheckFilled size={20} className="group-icon" aria-hidden />
+            <IconShieldCheck size={20} className="group-icon" aria-hidden />
             <span className="group-text">
-              <span className="group-title">Full Access</span>
+              <span className="group-title">Full access</span>
               <span className="group-line">Planners see everything.</span>
             </span>
           </div>
         ) : (
           <>
             <div className="group-row">
-              <IconShieldCheckFilled size={20} className="group-icon" aria-hidden />
+              <IconShieldCheck size={20} className="group-icon" aria-hidden />
               <span className="group-text">
-                <span className="group-title">{p.exceptions ? 'Customized' : 'Role Default'}</span>
+                <span className="group-title">{p.exceptions ? 'Customized' : 'Role default'}</span>
                 <span className="group-line">
                   {p.exceptions ? (
                     <ExceptionTags ex={p.exceptions} />
@@ -409,7 +457,7 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
                 <button
                   type="button"
                   className="button"
-                  aria-label={p.exceptions ? `Edit ${p.login}'s exceptions` : `Give ${p.login} an exception`}
+                  aria-label={`Customize ${p.login}'s access`}
                   onClick={() => setEditing('exceptions')}
                 >
                   Customize
@@ -420,16 +468,25 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
                     className="icon-button"
                     title="Back to their roles' access"
                     aria-label={`Remove ${p.login}'s exceptions`}
-                    onClick={() => {
-                      if (confirm(`Remove ${p.login}'s exceptions? They then follow their roles.`))
-                        a.saveExceptions.mutate({ login: p.login, exceptions: null });
-                    }}
+                    onClick={() => setAsking(true)}
                   >
-                    <IconTrashFilled size={16} />
+                    <IconTrash size={16} />
                   </button>
                 ) : null}
               </span>
             </div>
+            {asking ? (
+              <ConfirmLine
+                text={`Remove ${p.login}'s exceptions? They then follow their roles.`}
+                yes="Remove"
+                busy={a.saveExceptions.isPending}
+                onYes={() => {
+                  setAsking(false);
+                  a.saveExceptions.mutate({ login: p.login, exceptions: null });
+                }}
+                onNo={() => setAsking(false)}
+              />
+            ) : null}
             {editing === 'exceptions' ? (
               <div className="group-row group-editor">
                 <ExceptionsEditor
@@ -448,19 +505,20 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
             <div className="group-row">
               <IconLogin2 size={20} className="group-icon" aria-hidden />
               <span className="group-text">
-                <span className="group-title">Signed In by Login</span>
+                <span className="group-title">Signed in by login</span>
                 <span className="group-line">
                   Added by {listed.addedBy}, <Since at={listed.addedAt} />
                 </span>
               </span>
-              <span className="tag tone-violet">{ROLE_TITLES[listed.role as Role] ?? listed.role}</span>
+              <span className="tag tone-muted">{ROLE_TITLES[listed.role as Role] ?? listed.role}</span>
               <button
                 type="button"
                 className="button"
-                aria-label={`Change ${listed.login}'s role`}
+                // Its name starts with what it says (WCAG 2.5.3).
+                aria-label={`Change role of ${listed.login}`}
                 onClick={() => setEditing('role')}
               >
-                Change Role
+                Change role
               </button>
             </div>
             {editing === 'role' ? (
@@ -702,7 +760,7 @@ function RoleRow({
                   aria-label={`Edit the ${name} role's labels`}
                   onClick={onLabels}
                 >
-                  <IconPencilFilled size={16} />
+                  <IconPencil size={16} />
                 </button>
               )}
             </span>
@@ -730,7 +788,9 @@ function ExceptionsEditor({
   onCancel: () => void;
   onSave: (ex: Exceptions) => void;
 }) {
-  const [ex, setEx] = useState<Exceptions>(person.exceptions ?? { prs: { labels: [] }, issues: { labels: [] } });
+  const start = person.exceptions ?? { prs: { labels: [] }, issues: { labels: [] } };
+  const [ex, setEx] = useState<Exceptions>(start);
+  const changed = JSON.stringify(ex) !== JSON.stringify(start);
   const base = person.rolesRule;
   const setScope = (key: 'prs' | 'issues', s: ScopeException) => setEx({ ...ex, [key]: s });
   return (
@@ -778,7 +838,7 @@ function ExceptionsEditor({
         <button type="button" className="button" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="button primary" disabled={saving} onClick={() => onSave(ex)}>
+        <button type="button" className="button primary" disabled={saving || !changed} onClick={() => onSave(ex)}>
           Save
         </button>
       </div>
@@ -838,6 +898,7 @@ function RuleEditor({
   onSave: (r: Rule) => void;
 }) {
   const [rule, setRule] = useState<Rule>(start);
+  const changed = JSON.stringify(rule) !== JSON.stringify(start);
   const setScope = (key: 'prs' | 'issues', s: Scope) => setRule({ ...rule, [key]: s });
   return (
     <div className="rule-editor">
@@ -880,7 +941,7 @@ function RuleEditor({
         <button type="button" className="button" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="button primary" disabled={saving} onClick={() => onSave(rule)}>
+        <button type="button" className="button primary" disabled={saving || !changed} onClick={() => onSave(rule)}>
           Save
         </button>
       </div>

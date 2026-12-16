@@ -31,12 +31,12 @@ test('someone names themselves; a planner gives them a custom role; both show in
   // A planner: the roster names them, their login kept beside it; the search finds either.
   await page.goto('/auth/login?next=/plan/team');
   const pane = page.getByRole('region', { name: 'Team' });
-  const row = pane.getByRole('button', { name: 'Open river' });
+  const row = pane.locator('.team-row[title="@river"]');
   await expect(row).toContainText('River Song');
   await expect(row).toContainText('@river');
   await pane.getByRole('searchbox').fill('song');
   await expect(row).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Open someone' })).toHaveCount(0);
+  await expect(pane.locator('.team-row[title="@someone"]')).toHaveCount(0);
   await pane.getByRole('searchbox').fill('rive');
   await expect(row).toBeVisible();
 
@@ -44,9 +44,9 @@ test('someone names themselves; a planner gives them a custom role; both show in
   await row.click();
   const sheet = page.getByRole('dialog', { name: /River Song/ });
   await expect(sheet.getByLabel("river's nickname")).toHaveValue('River Song');
-  await sheet.getByRole('button', { name: 'Role Icon' }).click();
-  await sheet.getByLabel('Search Icons').fill('release');
-  await expect(sheet.getByRole('listbox', { name: 'Role Icon' }).getByRole('option')).not.toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Role icon' }).click();
+  await sheet.getByLabel('Search icons').fill('release');
+  await expect(sheet.getByRole('listbox', { name: 'Role icon' }).getByRole('option')).not.toHaveCount(0);
   await sheet.getByRole('option', { name: 'rocket' }).click();
   await sheet.getByLabel("river's custom role").fill('Release Captain');
   await sheet.getByLabel("river's custom role").press('Enter');
