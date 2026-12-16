@@ -462,3 +462,8 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - ⬜ Later: the board's Status move was tested against a stub `gh` only, not on the real board.
 - 🟡 Ready to go public (task `public-repo-safety`, 2026-11-29): the desktop workflow's job is `desktop-check`, so no second `check` can stand in for CI's required one; `docs/maintaining.md` adds the release tags' ruleset, SHA-pinned actions, and why there is no merge queue (GitHub offers none to a personal account's repository). History, PR refs, issues and `pr-screenshots` scanned: no secret; the e-mails are GitHub's noreply ones.
   - Check once public: the settings of `docs/maintaining.md` applied (the three rulesets, fork approval, code security), and a pull request touching `desktop/` shows `desktop-check`.
+- ✅ Three flaky browser tests made steady (No issue; task `e2e-flakes`, 2026-12-16), found when PR #213's e2e job failed twice on races unrelated to it:
+  - A reviewer's weekly duty dropped a count typed right after picking Goal or Limit: the field stayed enabled until the save's pending state reached the sheet, a timer later, and the save's success then cleared what was typed. The sheet is now busy from the click, and a save clears only the count it sent.
+  - Contribute's "Offered to you" was folded after the planner's offer, so whether the fold counted it depended on the websocket: the test folds it before the offer.
+  - A route still reading the server when its test ended failed the next test (`route.fetch: Test ended`): `review-starts`, `starts` and `qa-assign` let their routes go after each test.
+  - ⬜ Later: every spec shares one fixture server, so one failing test can fail the next ones in its file on the state it left.

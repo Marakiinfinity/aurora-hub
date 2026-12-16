@@ -7,6 +7,11 @@
 
 import { expect, type Page, test } from '@playwright/test';
 
+// A route still reading the server when the test ends would fail the next test ("route.fetch: Test ended").
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 const PC = 'e2e-review';
 
 /** The Hub as it is with claims on and a PC that takes reviews; `state`, the request's, once asked. */

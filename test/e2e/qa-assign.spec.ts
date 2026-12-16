@@ -7,6 +7,11 @@
 
 import { expect, type Page, test } from '@playwright/test';
 
+// A route still reading the server when the test ends would fail the next test ("route.fetch: Test ended").
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 const OPTIONS = ['qa-ann', 'qa-ben', 'qa-cy'];
 
 /** The server's answer at `url`, with `extra` put in. */

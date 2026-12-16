@@ -250,6 +250,10 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.getByText('Nothing offered to you yet.')).toBeHidden();
   await them.getByRole('button', { name: 'Fold Offered to you', expanded: false }).click();
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
+  // Folded with nothing offered, before any offer: a new offer opens it again. Folded once
+  // the offer has reached this page over the websocket, it would stay folded, as it should.
+  await them.getByRole('button', { name: 'Fold Offered to you', expanded: true }).click();
+  await expect(them.getByText('Nothing offered to you yet.')).toBeHidden();
 
   // A planner offers them an issue, they claim it: theirs, in their Today, until the planner releases it.
   // A planner's Contribute is their Offers, under the Control room.
@@ -260,8 +264,6 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
   await expect(theirSection).toContainText('offered by tester');
-  // Folded with nothing offered: a new offer opens it again.
-  await them.getByRole('button', { name: 'Fold Offered to you', expanded: true }).click();
   await them.reload();
   await expect(them.getByRole('button', { name: 'Fold Offered to you', expanded: true })).toBeVisible();
   await them.locator('li', { hasText: 'Weather menu' }).getByRole('button', { name: 'Claim #902' }).click();
