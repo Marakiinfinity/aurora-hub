@@ -454,6 +454,8 @@ export function HighlightedCard({ me }: { me: string }) {
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
+    // Its Undo goes with the dialog: reopened later, it would bring back a highlight long gone.
+    if (!open) setRemoved(null);
   }, [open]);
   useEffect(() => {
     const d = ref.current;
@@ -497,6 +499,8 @@ export function HighlightedCard({ me }: { me: string }) {
         className="dialog highlighted-dialog"
         aria-labelledby="highlighted-title"
         onClose={() => setOpen(false)}
+        // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+        onCancel={() => setOpen(false)}
       >
         {open ? (
           <div className="dialog-body">

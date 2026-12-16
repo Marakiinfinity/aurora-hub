@@ -139,8 +139,9 @@ export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
 }
 
 /**
- * Opened, Checks, Review, Ready, Merged: the steps done, and the next one, coloured only when it
- * is theirs: the one track of a PR, on My PRs, Contribute and Today's side card.
+ * Opened, Checks, Review, Ready, Merged: the steps done in green, and the next one amber when it is
+ * theirs, violet when the team's, grey in line, red when the PR is broken: the one track of a PR, on
+ * My PRs, Contribute and Today's side card.
  */
 export function Track({ done, now, broken }: { done: number; now: ExplainedPr['track']['now']; broken: boolean }) {
   const label = `${TRACK.slice(0, done).join(', ') || 'Nothing'} done${now ? `; ${TRACK[done]} next` : ''}`;

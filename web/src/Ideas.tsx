@@ -514,6 +514,7 @@ function IdeaChanges({
       <ConfirmLine
         text={`Withdraw “${i.title}”? It goes, with its votes.`}
         yes="Withdraw"
+        returnTo={`idea-withdraw-${i.id}`}
         onNo={() => setAsking(null)}
         onYes={() => {
           setAsking(null);
@@ -528,6 +529,7 @@ function IdeaChanges({
           data.opensIssues ? ' The Hub opens its feature request issue on GitHub.' : ''
         }`}
         yes="Approve"
+        returnTo={`idea-approve-${i.id}`}
         onNo={() => setAsking(null)}
         onYes={() => {
           setAsking(null);
@@ -543,7 +545,12 @@ function IdeaChanges({
           <button type="button" className="link-button" onClick={onEdit}>
             Edit
           </button>
-          <button type="button" className="link-button" onClick={() => setAsking('withdraw')}>
+          <button
+            type="button"
+            className="link-button"
+            id={`idea-withdraw-${i.id}`}
+            onClick={() => setAsking('withdraw')}
+          >
             Withdraw
           </button>
         </span>
@@ -581,7 +588,7 @@ function IdeaChanges({
           </form>
         ) : (
           <span className="idea-plan">
-            <button type="button" className="button" onClick={() => setAsking('approve')}>
+            <button type="button" className="button" id={`idea-approve-${i.id}`} onClick={() => setAsking('approve')}>
               Approve
             </button>
             <button type="button" className="link-button" onClick={() => setDeclining(true)}>

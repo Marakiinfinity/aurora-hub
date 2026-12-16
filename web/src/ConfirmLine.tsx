@@ -12,6 +12,7 @@ export function ConfirmLine({
   busy = false,
   onYes,
   onNo,
+  returnTo,
 }: {
   /** What will happen, in a sentence. */
   text: string;
@@ -20,12 +21,15 @@ export function ConfirmLine({
   busy?: boolean;
   onYes: () => void;
   onNo: () => void;
+  /** The id of what asked, when the line took its place: focus goes back there once it is drawn again. */
+  returnTo?: string;
 }) {
   const self = useRef<HTMLParagraphElement>(null);
   // Focus back to what asked, once answered.
-  useFormFocus(self);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => button.current?.focus(), []);
+  useFormFocus(self, returnTo);
+  // Focus on Cancel, not on the change: a held or repeated Enter on what asked must not answer yes.
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
   return (
     <p
       ref={self}
@@ -39,10 +43,10 @@ export function ConfirmLine({
       }}
     >
       <span>{text}</span>
-      <button ref={button} type="button" className="button primary" disabled={busy} onClick={onYes}>
+      <button type="button" className="button primary" disabled={busy} onClick={onYes}>
         {yes}
       </button>
-      <button type="button" className="button" onClick={onNo}>
+      <button ref={cancel} type="button" className="button" onClick={onNo}>
         Cancel
       </button>
     </p>

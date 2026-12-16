@@ -404,6 +404,9 @@ export function TabBar(p: ShellProps) {
         onClose={(e) => {
           if (e.target === e.currentTarget) setMenu(false);
         }}
+        onCancel={(e) => {
+          if (e.target === e.currentTarget) setMenu(false);
+        }}
       >
         {menu ? <Sidebar {...p} onClose={() => setMenu(false)} /> : null}
       </dialog>

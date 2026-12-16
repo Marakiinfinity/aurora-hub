@@ -144,9 +144,8 @@ reporting) is sky blue (`.tone-sky`, the Agents lanes): alive, asking
 nothing; teal stays QA's and builds', amber what waits for someone. An undoable change says so with **Undo**
 for 8 seconds (`web/src/UndoLine.tsx`) rather than a confirm first. One
 that can't be undone (words lost, a write to GitHub) asks on a line in its
-place, what will happen and two buttons (`web/src/ConfirmLine.tsx`), not
-the browser's own dialog (Ideas and the Showcase so far; the other pages
-still use it). A change that didn't go through says so where it
+place, what will happen and two buttons (`web/src/ConfirmLine.tsx`, focus on
+Cancel), never the browser's own dialog. A change that didn't go through says so where it
 was asked, under its idea, release or form (`web/src/FailedLine.tsx`), not
 at the top of the page.
 Where a row's state is a fact rather than something to act on (an idea's

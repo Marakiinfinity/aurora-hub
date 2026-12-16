@@ -166,8 +166,10 @@ export function issueError(e: unknown, number: number) {
     : `Issue #${number} could not be read (${(e as Error).message}).`;
 }
 
-/** What the panel and the issue page show: its facts, then On GitHub. */
-/** `asPage`: on the issue's own page, whose bar names it: no title of its own. */
+/**
+ * What the panel and the issue page show: its facts, then On GitHub. `asPage`: on the issue's own
+ * page, whose bar names it: no title of its own.
+ */
 export function IssueView({ d, asPage = false }: { d: IssueDetail; asPage?: boolean }) {
   return (
     <>

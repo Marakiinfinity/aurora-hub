@@ -302,6 +302,8 @@ function WeekCell({ reviewer }: { reviewer: Member['reviewer'] }) {
       </span>
       <span className="meter">
         <span
+          // A Limit reached is a state (no more suggested to them): amber, not the gradient's good news.
+          className={duty?.kind === 'upTo' && goal !== null && week >= goal ? 'full' : ''}
           style={{ width: `${goal !== null ? Math.min(100, Math.round((week / goal) * 100)) : week ? 100 : 0}%` }}
         />
       </span>
@@ -464,6 +466,8 @@ function PersonSheet({
       className="pr-panel team-panel"
       aria-label={member ? nameOf(member.login) : 'Person'}
       onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
     >
       {member ? (
         <div className="dialog-body">
@@ -578,7 +582,7 @@ function History({ access, priorities }: { access: AccessAnswer; priorities: Pri
         // biome-ignore lint/suspicious/noArrayIndexKey: two identical changes at the same moment are two lines.
         <li key={`${i}-${l.at}`} className="team-line">
           <span className={`tag ${l.failed ? 'tone-warn' : 'tone-muted'}`}>{l.about}</span>{' '}
-          {/* The Hub's own (a quiet claim's release): src/github/write-queue.ts HUB. */}
+          {/* The Hub's own: a quiet claim's release (src/github/write-queue.ts HUB), a sign-in team's change (src/auth/sign-in-teams.ts). */}
           <b>{l.by === 'aurora-hub' || l.by === 'hub' ? 'The Hub' : l.by}</b> <LineText text={l.text} url={l.url} />,{' '}
           <Since at={l.at} />
         </li>

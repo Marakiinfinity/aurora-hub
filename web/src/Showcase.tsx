@@ -52,6 +52,7 @@ import {
   type CommunityHighlight,
   HEADLINE_MAX,
   HINT_MAX,
+  isInternal,
   KIND_TITLES,
   KINDS,
   type Kind,
@@ -565,11 +566,13 @@ function Group({
               onFold={(of, title, blurb) => setDraft({ ...foldOf(of), title, blurb })}
             />
           ) : null}
-          {asking && 'accept' in asking ? (
+          {/* Ticking an entry meanwhile turns the button into Accept N: the question no longer holds. */}
+          {asking && 'accept' in asking && !picked.length && toAccept.length ? (
             <ConfirmLine
               text={`Accept all ${plural(toAccept.length, 'draft', 'drafts')} of this release? Readers see their words.`}
               yes="Accept all"
               busy={busy}
+              returnTo={`showcase-accept-${at}`}
               onYes={() => void acceptDrafts()}
               onNo={() => setAsking(null)}
             />
@@ -587,6 +590,7 @@ function Group({
                   <button
                     type="button"
                     className="button"
+                    id={`showcase-accept-${at}`}
                     title="Accept the drafted words of the entries ticked, else of all this release's: readers see them"
                     // A form open (an entry's or a fold's) would lose what was typed in it, as Fold together's would.
                     disabled={!toAccept.length || busy || !!draft}
@@ -613,12 +617,17 @@ function Group({
           ) : null}
           {hidden ? (
             <UndoLine
+              // A second entry hidden gets its own 8 seconds, not what is left of the first's.
+              key={hidden.prs[0]?.number}
               text={`Hidden: “${hidden.draft?.title ?? hidden.title}”, now under Left out.`}
               busy={busy}
               onUndo={() => {
-                const n = hidden.prs[0]?.number;
+                const pr = hidden.prs[0];
                 setHidden(null);
-                void here(() => put(`/api/showcase/prs/${n}`, { mark: null }));
+                // An internal PR is an entry only once shown: back to shown, or it would land in Left out.
+                void here(() =>
+                  put(`/api/showcase/prs/${pr?.number}`, { mark: pr && isInternal(pr.title) ? 'shown' : null }),
+                );
               }}
               onGone={() => setHidden(null)}
             />

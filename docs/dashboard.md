@@ -85,6 +85,11 @@ what they did; a planner's `/contribute` leads to their Offers. Search and
 the Start page offer the Control room, Offers and the Team page to the
 planners alone.
 
+A card page opens with one lead line under its title, the page in a
+sentence: on People, its count (the people at work, the open PRs, the agent
+tasks and what is in progress with nobody assigned), the PRs' filter to its
+right; on Builds, what it gathers.
+
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a
 contributor alone, Contribute; a QA alone, the QA page; anyone
@@ -833,8 +838,8 @@ run copied included, but not the fix, shown to the QA given it only
 - **QAs**: each login the board names on an issue, with the open issues given
   to them, those done in the last 30 days and in all, and when they last had
   one done; the busiest lately first. A QA's filter button narrows the page
-  to their issues. On a phone, the name, Testing and Done in 30 days; the
-  rest in the row's tooltip.
+  to their issues. On a phone, the name, Testing and Done in 30 days as
+  columns; Done in all and the last done under the name.
 - **Open**: the open issues by QA, those with none named first, then each
   QA's, the furthest along the board first (those off the board last). An
   issue with a QA named but without the label is shown, says so, and is
@@ -1025,7 +1030,8 @@ whose asking.
     requested`; a team member's, not the author's own, nor a bot's; logins are public on
     GitHub), and a track of five steps (Opened,
     Checks, Review, Ready, Merged): the steps done in green, the next one
-    amber when it is theirs, violet when the team's, grey when in line; the
+    amber when it is theirs, violet when the team's, grey when in line, red
+    when the PR is broken (red CI, a conflict); the
     next one stands taller and its name is bold, so it needs no colour to be
     told apart.
   - **The description is a chip**, not a checklist: only a PR carrying
@@ -1040,7 +1046,7 @@ whose asking.
     the longest waiting), with why it is offered (who offered it, when; or
     the label it matched), and **Claim**; it folds to its title and its
     count (kept in this browser), and opens again when something new is
-    offered; with none, how offers arrive and the Board's Todo meanwhile.
+    offered; with none, how offers arrive.
     **Claimed by you**: their claims, oldest first, each with **Never
     mind**, then Undo for 8 seconds (claimed again). **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
@@ -1549,6 +1555,13 @@ Aurora logo), and a service worker (`sw.js`) that keeps only the build files
 (the newest 40), the icons (refreshed in the background), and an offline page
 for when there is no network, in the theme chosen in Settings. The pages
 and the API are never cached.
+
+Settings reads in four parts (`web/src/Settings.tsx`): **You** (the
+nickname, the Start page, commenting on GitHub as you), **This device** (the
+theme, the density, notifications, the keyboard shortcuts), **Agents and
+tokens** (API tokens, your agents, the agent task reporter) and **The Hub**
+(Planner access, drafts by the Hub); a part with nothing for you is left
+out, and long explanations wait in a **How it works** fold.
 
 Settings has the theme: System (the default, following the OS), Dark or
 Light, the density: Comfortable (the default) or Compact, for more on a

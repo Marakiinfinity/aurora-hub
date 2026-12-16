@@ -105,7 +105,11 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
   // Undone in a click for a few seconds, no question before.
   await expect(v090.getByRole('status').filter({ hasText: 'now under Left out' })).toBeVisible();
-  await expect(v090.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await v090.getByRole('button', { name: 'Undo' }).click();
+  await expect(v090.locator('.showcase-entry', { hasText: 'Screen layout' })).toBeVisible();
+  // Hidden again, then shown from Left out.
+  await v090.locator('.showcase-entry', { hasText: 'Screen layout' }).getByRole('button', { name: 'Hide' }).click();
+  await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
   await v090.locator('details.showcase-leftout summary').click();
   await v090.locator('details.showcase-leftout li', { hasText: '#59' }).getByRole('button', { name: 'Show' }).click();
   // By its PR: a redraft and an accept change its words.

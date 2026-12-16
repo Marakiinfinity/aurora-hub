@@ -324,7 +324,7 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
         </label>
         {askingFirst ? (
           <ConfirmLine
-            text={`Only reviewers will get PRs to review: everyone else stops seeing them until they're named too. Name ${login} the first reviewer?`}
+            text={`Only reviewers will get PRs to review: everyone else stops getting them in Up next until they're named too. Name ${login} the first reviewer?`}
             yes="Name them"
             busy={busy}
             onYes={() => {

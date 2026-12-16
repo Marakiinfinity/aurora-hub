@@ -368,7 +368,7 @@ function Redirect({ to }: { to: string }) {
 
 /** A card page's lead line, where its cards don't say it themselves (People's card does, alone). */
 const CARD_PAGE_LEADS: Record<string, string> = {
-  '/builds': "main's CI, the nightly and the release, the merge queue and the runners.",
+  '/builds': 'CI on main, the nightly and the release, the merge queue and the runners.',
 };
 
 /** The card pages of columns and long rows, in the wide frame (docs/design.md, "Pages"); the others read at 920 px. */

@@ -31,7 +31,10 @@ export function UndoLine({
       <button type="button" className="link-button" disabled={busy} onClick={onUndo}>
         Undo
       </button>
-      <span className="muted">{Math.max(0, left)} s</span>
+      {/* The seconds for the eye: a live line read again every second would say nothing else. */}
+      <span className="muted" aria-hidden>
+        {Math.max(0, left)} s
+      </span>
     </p>
   );
 }

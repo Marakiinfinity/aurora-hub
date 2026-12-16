@@ -2,6 +2,14 @@
 // "decide: REVIEW WARN") in the Hub's words, for the rows a planner or a maintainer reads.
 // The server keeps its labels (the API and the agents read them); the web app says them plainly.
 
+/** 1st, 2nd, 3rd, 4th… 11th, 12th, 13th, 21st. */
+function ordinal(n: string): string {
+  const v = Number(n);
+  const teen = v % 100 >= 11 && v % 100 <= 13;
+  const end = teen ? 'th' : (({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[v % 10] ?? 'th');
+  return `${v}${end}`;
+}
+
 const WORDS: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^CI FAIL(?: (.+))?$/, (m) => (m[1] ? `Red CI on ${m[1]}` : 'Red CI')],
   [/^CI RUN$|^CI running$/, () => 'CI running'],
@@ -13,9 +21,10 @@ const WORDS: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^REVIEWED$/, () => 'Reviewed'],
   [/^DRAFT$/, () => 'Draft'],
   [/^QUEUE BLOCKED$/, () => 'Blocked in the merge queue'],
-  [/^QUEUE #(\d+) TESTS$/, (m) => `#${m[1]} in the merge queue, testing`],
-  [/^QUEUE #(\d+) MERGING$/, (m) => `#${m[1]} in the merge queue, merging`],
-  [/^QUEUE #(\d+)$/, (m) => `#${m[1]} in the merge queue`],
+  // A place, said as one ("2nd"): "#2" would read as PR #2 on a row that names its own number.
+  [/^QUEUE #(\d+) TESTS$/, (m) => `${ordinal(m[1])} in the merge queue, testing`],
+  [/^QUEUE #(\d+) MERGING$/, (m) => `${ordinal(m[1])} in the merge queue, merging`],
+  [/^QUEUE #(\d+)$/, (m) => `${ordinal(m[1])} in the merge queue`],
   [/^AUTO-MERGE$/, () => 'Set to merge on its own'],
 ];
 

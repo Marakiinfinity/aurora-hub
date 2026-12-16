@@ -101,6 +101,9 @@ export function TestRunPage({ number }: { number: number }) {
     },
   });
   useTitle(`Test #${number}`);
+  // The QA page is a QA's Test bench, everyone else's QA (their sidebar's names).
+  const roles = useQuery<{ roles?: string[] }>({ queryKey: ['me'], enabled: false }).data?.roles;
+  const qaPage = roles?.includes('qa') ? 'the Test bench' : 'the QA page';
   return (
     <Shell lead={`Test #${number}`} github={data?.issue.url}>
       {!data ? (
@@ -109,7 +112,7 @@ export function TestRunPage({ number }: { number: number }) {
           <p className="empty">
             This test isn't in your QA work: it's someone else's, or the issue isn't a QA one.{' '}
             <a className="prose-link" href="/qa" onClick={follow('/qa')}>
-              Back to the Test bench
+              Back to {qaPage}
             </a>
           </p>
         ) : (

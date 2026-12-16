@@ -54,6 +54,8 @@ const TEXT = [
   'pink',
   'gold',
   'periwinkle',
+  // Something working: a session's words, "reporting" (web/src/work.tsx).
+  'sky',
 ];
 const EVERYWHERE = ['ink', 'muted', 'violet-light'];
 

@@ -626,8 +626,8 @@ function QaRow({ i, showQa, assign }: { i: QaIssue; showQa?: boolean; assign?: Q
       title={i.title}
       number={i.number}
       url={i.url}
-      // No QA named: the one state of the list, a decision for a planner, orange.
-      reason={!i.qa ? { text: 'No QA named', tone: 'warn' } : null}
+      // No QA named: the one state of the list, a decision for a planner, orange; none left on a done one.
+      reason={!i.qa && i.status !== 'Done' ? { text: 'No QA named', tone: 'warn' } : null}
       detail={
         i.assignees.length ? (
           <span className="muted">
@@ -745,6 +745,7 @@ export function QaPage() {
           bench={data.bench}
           days={data.days}
           done={data.people.find((p) => same(p.login, benchOf))?.doneRecent ?? 0}
+          ever={data.people.find((p) => same(p.login, benchOf))?.doneAll ?? 0}
           week={data.done.filter((i) => same(i.qa, benchOf) && i.closedAt && Date.parse(i.closedAt) > weekAgo).length}
         />
       ) : (
@@ -780,6 +781,10 @@ export function QaPage() {
                     >
                       <td>
                         <PersonLink login={p.login} />
+                        {/* A phone hides the last two columns: the same, under the name (a tooltip never shows on touch). */}
+                        <span className="qa-more-line muted">
+                          {p.doneAll} in all · {p.lastDoneAt ? <Ago at={p.lastDoneAt} /> : 'never'}
+                        </span>
                       </td>
                       <td>{p.open}</td>
                       <td>{p.doneRecent}</td>
@@ -1100,18 +1105,26 @@ export function ContributePage() {
           : { onSuccess: () => setUndo({ id: Date.now(), text: `Let go: #${n}.`, at: 'claimed', path: claimPath(n) }) },
       ),
   });
-  const undoLine = (at: string) =>
-    undo?.at === at ? (
-      <UndoLine
-        key={undo.id}
-        text={undo.text}
-        busy={change.isPending}
-        onUndo={() =>
-          change.mutate({ path: undo.path, method: 'PUT', at: undo.at }, { onSuccess: () => setUndo(null) })
-        }
-        onGone={() => setUndo(null)}
-      />
-    ) : null;
+  // The Undo, and in its place why it failed (taken meanwhile, or the network): never a line that just goes.
+  const undoLine = (at: string) => (
+    <>
+      {undo?.at === at ? (
+        <UndoLine
+          key={undo.id}
+          text={undo.text}
+          busy={change.isPending}
+          onUndo={() =>
+            change.mutate(
+              { path: undo.path, method: 'PUT', at: undo.at },
+              { onSuccess: () => setUndo(null), onError: () => setUndo(null) },
+            )
+          }
+          onGone={() => setUndo(null)}
+        />
+      ) : null}
+      <FailedLine at={at} />
+    </>
+  );
   const offered = (p: ContributePerson, planner: boolean) =>
     p.offered.length ? (
       <ul className="rows">
@@ -1143,12 +1156,9 @@ export function ContributePage() {
     ) : planner ? (
       <p className="empty">Nothing offered to {nameOf(p.login)} yet.</p>
     ) : (
+      // Not the Board: a contributor sees their own work there, and what is offered to them here.
       <p className="empty">
-        Nothing offered to you yet. A planner offers issues that match your areas; meanwhile, the{' '}
-        <a className="prose-link" href="/board" onClick={follow('/board')}>
-          Board
-        </a>
-        's Todo shows what's open.
+        Nothing offered to you yet. A planner offers issues that match your areas: they land here as they come.
       </p>
     );
   const offeredCount = data?.people.reduce((t, p) => t + p.offered.length, 0) ?? 0;

@@ -41,14 +41,15 @@ export function Crashes() {
                   reason={g.recent ? { text: `${g.recent} this week`, tone: 'amber' } : null}
                   detail={
                     <>
-                      {[
-                        g.versions.length
-                          ? `${g.versions.slice(0, 3).join(', ')}${g.versions.length > 3 ? '…' : ''}`
-                          : null,
-                        g.systems.length ? g.systems.join(', ') : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}{' '}
+                      {/* Three versions, and how many more: all of them on hover. */}
+                      {g.versions.length ? (
+                        <span title={g.versions.join(', ')}>
+                          {g.versions.slice(0, 3).join(', ')}
+                          {g.versions.length > 3 ? ` and ${g.versions.length - 3} more` : ''}
+                        </span>
+                      ) : null}
+                      {g.versions.length && g.systems.length ? ' · ' : null}
+                      {g.systems.length ? g.systems.join(', ') : null}{' '}
                       <code title="The crash triage's signature">{g.signature}</code>
                     </>
                   }

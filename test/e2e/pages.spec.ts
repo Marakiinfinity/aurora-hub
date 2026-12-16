@@ -86,7 +86,9 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   await expect(page.locator('.page-head-lead')).toContainText('7 open issues with a QA, 1 with none named');
   await expect(page.locator('.page-head-lead')).toContainText('2 done in 30 days, 3 in all');
   const ann = page.locator('.qa-people tr', { hasText: 'qa-ann' });
-  await expect(ann.locator('td')).toHaveText(['qa-ann', '3', '1', '2', '2 d', '']);
+  // The name cell holds the phone's line too (Done in all and Last done under the name), hidden here.
+  await expect(ann.locator('td')).toHaveText(['qa-ann2 in all · 2 d', '3', '1', '2', '2 d', '']);
+  await expect(ann.locator('.qa-more-line')).toBeHidden();
   const open = section(page, 'Open');
   await expect(open.locator('h3').first()).toContainText('No QA named');
   await expect(open.locator('li', { hasText: '#923' })).toContainText('no qa-assigned label');

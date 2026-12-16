@@ -75,7 +75,14 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
   const when = (at: string | null | undefined) => (at ? <Since at={at} /> : <span className="muted">never</span>);
 
   return (
-    <dialog ref={ref} className="dialog" aria-label="Hub status" onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-label="Hub status"
+      onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
+    >
       {open ? (
         <div className="dialog-body">
           <header className="dialog-head">

@@ -480,7 +480,7 @@ function ShowcaseDrafts() {
         </div>
       ))}
 
-      <h4>Older releases</h4>
+      <h5>Older releases</h5>
       {last?.state === 'running' ? (
         <p className="hint">
           Drafting {count(last.prs)} older {entries(last.prs)}, started by {by} <Ago at={last.startedAt} />: the drafts
@@ -863,9 +863,7 @@ export function Reporter() {
   return (
     <section className="setting">
       <h4>Agent task reporter</h4>
-      <p className="hint">
-        Shows your agents' tasks and Claude sessions in <b>People</b>; it never sends code.
-      </p>
+      <p className="hint">Shows your agents' tasks and Claude sessions on the Hub; it never sends code.</p>
       <details className="how-fold">
         <summary className="fold how-fold-head">How it works</summary>
         <p className="hint">

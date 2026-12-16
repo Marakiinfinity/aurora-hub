@@ -2,196 +2,84 @@
 
 name: Aurora Hub
 description: The team's GitHub work on one live, self-hosted page that says what waits on you, and why.
-colors:
-surface-0: "#0d0a20"
-surface-1: "#16112f"
-surface-2: "#241c48"
-surface-3: "#2c1f5a"
-ink: "#e8edfb"
-muted: "#9aa6c6"
-muted-dim: "#808cb0"
-on-accent: "#ffffff"
-violet: "#7c3aed"
-violet-light: "#a78bfa"
-indigo: "#4f46e5"
-hl-green: "#34d399"
-teal: "#5eead4"
-success: "#4ade80"
-amber: "#fcd34d"
-warn: "#fb923c"
-danger: "#f87171"
-blue: "#7cb7fb"
-pink: "#f49ac8"
-gold: "#f8c57a"
-periwinkle: "#a5b4fc"
+colors: {
+surface-0: "#0d0a20",
+surface-1: "#16112f",
+surface-2: "#241c48",
+surface-3: "#2c1f5a",
+ink: "#e8edfb",
+muted: "#9aa6c6",
+muted-dim: "#808cb0",
+on-accent: "#ffffff",
+violet: "#7c3aed",
+violet-light: "#a78bfa",
+indigo: "#4f46e5",
+hl-green: "#34d399",
+teal: "#5eead4",
+success: "#4ade80",
+amber: "#fcd34d",
+warn: "#fb923c",
+danger: "#f87171",
+blue: "#7cb7fb",
+pink: "#f49ac8",
+gold: "#f8c57a",
+periwinkle: "#a5b4fc",
 sky: "#38bdf8"
-typography:
-display:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "28px"
-fontWeight: 600
-lineHeight: 1.15
-letterSpacing: "-0.022em"
-fontFeature: "\"tnum\""
-headline:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "20px"
-fontWeight: 600
-lineHeight: 1.45
-title:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "16px"
-fontWeight: 600
-lineHeight: 1.45
-letterSpacing: "-0.011em"
-body:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "14px"
-fontWeight: 400
-lineHeight: 1.45
-row-title:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "14px"
-fontWeight: 500
-lineHeight: 1.45
-detail:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "13px"
-fontWeight: 400
-lineHeight: 1.45
-fontFeature: "\"tnum\""
-label:
-fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
-fontSize: "12px"
-fontWeight: 600
-lineHeight: 1.45
-letterSpacing: "0.04em"
-mono:
-fontFamily: "JetBrains Mono, ui-monospace, monospace"
-fontSize: "12px"
-fontWeight: 400
-lineHeight: 1.45
-rounded:
-radius: "3px"
-radius-sm: "2px"
+}
+typography: {
+display: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "28px", fontWeight: 600, lineHeight: 1.15, letterSpacing: "-0.022em", fontFeature: "\"tnum\"" },
+headline: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "20px", fontWeight: 600, lineHeight: 1.45 },
+title: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "16px", fontWeight: 600, lineHeight: 1.45, letterSpacing: "-0.011em" },
+body: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "14px", fontWeight: 400, lineHeight: 1.45 },
+row-title: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "14px", fontWeight: 500, lineHeight: 1.45 },
+detail: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "13px", fontWeight: 400, lineHeight: 1.45, fontFeature: "\"tnum\"" },
+label: { fontFamily: "Inter, system-ui, -apple-system, Segoe UI, sans-serif", fontSize: "12px", fontWeight: 600, lineHeight: 1.45, letterSpacing: "0.04em" },
+mono: { fontFamily: "JetBrains Mono, ui-monospace, monospace", fontSize: "12px", fontWeight: 400, lineHeight: 1.45 }
+}
+rounded: {
+radius: "3px",
+radius-sm: "2px",
 radius-pill: "999px"
-spacing:
-sp-half: "2px"
-sp-1: "4px"
-sp-2: "8px"
-sp-3: "12px"
-sp-4: "16px"
-sp-5: "24px"
+}
+spacing: {
+sp-half: "2px",
+sp-1: "4px",
+sp-2: "8px",
+sp-3: "12px",
+sp-4: "16px",
+sp-5: "24px",
 sp-6: "32px"
-components:
-button:
-backgroundColor: "{colors.surface-2}"
-textColor: "{colors.ink}"
-typography: "{typography.body}"
-rounded: "{rounded.radius}"
-padding: "8px 12px"
-button-primary:
-backgroundColor: "{colors.violet}"
-textColor: "{colors.on-accent}"
-typography: "{typography.body}"
-rounded: "{rounded.radius}"
-padding: "8px 12px"
-icon-button:
-backgroundColor: "{colors.surface-2}"
-textColor: "{colors.ink}"
-rounded: "{rounded.radius}"
-padding: "8px"
-chip:
-backgroundColor: "{colors.surface-0}"
-textColor: "{colors.muted}"
-typography: "{typography.label}"
-rounded: "{rounded.radius}"
-padding: "2px 8px"
-chip-active:
-backgroundColor: "{colors.violet}"
-textColor: "{colors.on-accent}"
-segmented:
-backgroundColor: "{colors.surface-0}"
-rounded: "{rounded.radius}"
-padding: "2px"
-segmented-option:
-textColor: "{colors.muted}"
-rounded: "{rounded.radius}"
-padding: "4px 12px"
-segmented-option-active:
-backgroundColor: "#261b51"
-textColor: "{colors.ink}"
-tag:
-backgroundColor: "{colors.surface-0}"
-typography: "{typography.label}"
-rounded: "{rounded.radius}"
-padding: "0 8px"
-field:
-backgroundColor: "{colors.surface-0}"
-textColor: "{colors.ink}"
-typography: "{typography.body}"
-rounded: "{rounded.radius}"
-padding: "8px 12px"
-card:
-backgroundColor: "{colors.surface-1}"
-rounded: "{rounded.radius}"
-card-head:
-backgroundColor: "{colors.surface-0}"
-textColor: "{colors.ink}"
-typography: "{typography.row-title}"
-padding: "12px 16px"
-row:
-textColor: "{colors.ink}"
-typography: "{typography.row-title}"
-padding: "8px 16px 8px 12px"
-row-hover:
-backgroundColor: "{colors.surface-0}"
-tile:
-backgroundColor: "{colors.surface-1}"
-textColor: "{colors.ink}"
-typography: "{typography.detail}"
-rounded: "{rounded.radius}"
-padding: "16px"
-tile-you:
-backgroundColor: "{colors.surface-3}"
-typography: "{typography.body}"
-nav-item:
-textColor: "{colors.muted}"
-typography: "{typography.body}"
-rounded: "{rounded.radius}"
-padding: "4px 8px"
-height: "32px"
-nav-item-hover:
-backgroundColor: "{colors.surface-2}"
-textColor: "{colors.ink}"
-nav-item-current:
-backgroundColor: "{colors.surface-3}"
-textColor: "{colors.ink}"
-next-action:
-backgroundColor: "{colors.surface-1}"
-textColor: "{colors.ink}"
-typography: "{typography.display}"
-rounded: "{rounded.radius}"
-padding: "24px"
-dialog:
-backgroundColor: "{colors.surface-1}"
-textColor: "{colors.ink}"
-rounded: "{rounded.radius}"
-width: "min(560px, calc(100vw - 24px))"
-bar:
-textColor: "{colors.ink}"
-typography: "{typography.title}"
-padding: "8px 16px"
-height: "52px"
-tab-bar-item:
-textColor: "{colors.muted}"
-typography: "{typography.label}"
-height: "48px"
+}
+components: {
+button: { backgroundColor: "{colors.surface-2}", textColor: "{colors.ink}", typography: "{typography.body}", rounded: "{rounded.radius}", padding: "8px 12px" },
+button-primary: { backgroundColor: "{colors.violet}", textColor: "{colors.on-accent}", typography: "{typography.body}", rounded: "{rounded.radius}", padding: "8px 12px" },
+icon-button: { backgroundColor: "{colors.surface-2}", textColor: "{colors.ink}", rounded: "{rounded.radius}", padding: "8px" },
+chip: { backgroundColor: "{colors.surface-0}", textColor: "{colors.muted}", typography: "{typography.label}", rounded: "{rounded.radius}", padding: "2px 8px" },
+chip-active: { backgroundColor: "{colors.violet}", textColor: "{colors.on-accent}" },
+segmented: { backgroundColor: "{colors.surface-0}", rounded: "{rounded.radius}", padding: "2px" },
+segmented-option: { textColor: "{colors.muted}", rounded: "{rounded.radius}", padding: "4px 12px" },
+segmented-option-active: { backgroundColor: "#261b51", textColor: "{colors.ink}" },
+tag: { backgroundColor: "{colors.surface-0}", typography: "{typography.label}", rounded: "{rounded.radius}", padding: "0 8px" },
+field: { backgroundColor: "{colors.surface-0}", textColor: "{colors.ink}", typography: "{typography.body}", rounded: "{rounded.radius}", padding: "8px 12px" },
+card: { backgroundColor: "{colors.surface-1}", rounded: "{rounded.radius}" },
+card-head: { backgroundColor: "{colors.surface-0}", textColor: "{colors.ink}", typography: "{typography.row-title}", padding: "12px 16px" },
+row: { textColor: "{colors.ink}", typography: "{typography.row-title}", padding: "8px 16px 8px 12px" },
+row-hover: { backgroundColor: "{colors.surface-0}" },
+tile: { backgroundColor: "{colors.surface-1}", textColor: "{colors.ink}", typography: "{typography.detail}", rounded: "{rounded.radius}", padding: "16px" },
+tile-you: { backgroundColor: "{colors.surface-3}", typography: "{typography.body}" },
+nav-item: { textColor: "{colors.muted}", typography: "{typography.body}", rounded: "{rounded.radius}", padding: "4px 8px", height: "32px" },
+nav-item-hover: { backgroundColor: "{colors.surface-2}", textColor: "{colors.ink}" },
+nav-item-current: { backgroundColor: "{colors.surface-3}", textColor: "{colors.ink}" },
+next-action: { backgroundColor: "{colors.surface-1}", textColor: "{colors.ink}", typography: "{typography.display}", rounded: "{rounded.radius}", padding: "24px" },
+dialog: { backgroundColor: "{colors.surface-1}", textColor: "{colors.ink}", rounded: "{rounded.radius}", width: "min(560px, calc(100vw - 24px))" },
+bar: { textColor: "{colors.ink}", typography: "{typography.title}", padding: "8px 16px", height: "52px" },
+tab-bar-item: { textColor: "{colors.muted}", typography: "{typography.label}", height: "48px" }
+}
 ---
 
 # Design System: Aurora Hub
 
-This file is the overview, in the Impeccable format. The detailed rulebook is
+This file is the overview, its tokens in the front matter. The detailed rulebook is
 [docs/design.md](docs/design.md): where the two seem to differ, docs/design.md
 wins and this file is the one to fix. The tokens below are copied from the top
 of `web/src/style.css` (dark theme, Comfortable density, the defaults);

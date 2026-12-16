@@ -31,6 +31,8 @@ export function keepNav(shape: NavShape) {
 export function forgetNav() {
   try {
     localStorage.removeItem(KEY);
+    // Search's recent titles too (web/src/Search.tsx RECENT_KEY): the next person here mustn't read them.
+    localStorage.removeItem('hub-search-recent');
   } catch {
     // Nothing kept.
   }

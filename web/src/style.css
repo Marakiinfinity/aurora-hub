@@ -225,11 +225,15 @@ code {
   border-bottom: 1px solid var(--surface-2);
 }
 .bar h1 {
+  /* A PR's or an issue's whole title can be the bar's: cut, never wider than the bar. */
+  min-width: 0;
+  overflow: hidden;
   margin: 0;
   font-size: var(--fs-16);
   font-weight: 600;
   letter-spacing: -0.011em;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .spacer {
   flex: 1;
@@ -833,7 +837,7 @@ code {
   font-weight: 600;
   color: var(--ink);
 }
-.setting :is(h3, h4) {
+.setting :is(h3, h4, h5) {
   margin: var(--sp-4) 0 var(--sp-2);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -1170,9 +1174,6 @@ code {
   white-space: nowrap;
   color: var(--ink);
 }
-.issues.nested li {
-  padding: var(--sp-half) 0;
-}
 .issues li.dim .issue-title {
   color: var(--muted);
 }
@@ -1336,18 +1337,6 @@ fieldset.segmented {
 .epic-progress .meter {
   width: 80px;
   margin: 0;
-}
-/* An In progress issue's epic: where it sits in the plan. */
-.epic-of {
-  /* Shrinks before the issue's own title does: the work item comes first. */
-  flex: 0 1 auto;
-  min-width: 3em;
-  max-width: 12em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-12);
-  color: var(--violet-light);
 }
 .task-lines {
   list-style: none;
@@ -1676,7 +1665,7 @@ fieldset.segmented {
   list-style: none;
 }
 /* Scoped to the page, these rows are no less specific than the earlier card
-   rules on the same elements (.issues.nested li, .issues li.dim .issue-title),
+   rules on the same elements (.issues li.dim .issue-title),
    which they never meet: a later, weaker rule would read as an override. Rows
    no card rule shares an element with stay unscoped. */
 .priorities .profiles > li {
@@ -2348,6 +2337,14 @@ summary.fold:hover::before {
   position: static;
   outline: 0;
 }
+@media (pointer: coarse) {
+  /* The phone's one way to the Hub status: a finger's size, not the dot's. */
+  .bar-live {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .zone-label {
   display: block;
   padding: 0 var(--sp-2) var(--sp-1);
@@ -2529,7 +2526,8 @@ summary.fold:hover::before {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--indigo);
+  /* Violet light: 3:1 and more on the bar in both themes, where indigo read at 2.9:1 on the dark one. */
+  background: var(--violet-light);
 }
 
 @media (max-width: 1199px) {
@@ -2915,23 +2913,8 @@ summary.fold:hover::before {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.fill-danger {
-  background: var(--danger);
-}
-.fill-violet {
-  background: var(--violet);
-}
 .fill-warn {
   background: var(--warn);
-}
-.fill-success {
-  background: var(--success);
-}
-.fill-teal {
-  background: var(--teal);
-}
-.fill-muted {
-  background: var(--muted-dim);
 }
 /* Main's CI when it is green: the dot, then the words in green (good news). */
 .ci-green {
@@ -3664,6 +3647,10 @@ button.showcase-hl-note {
 .qa-people td:last-child {
   padding: 0 var(--sp-2);
 }
+/* The phone's line under a QA's name: hidden where its columns show. */
+.qa-more-line {
+  display: none;
+}
 /* A phone: headings on two lines and closer columns, so the filter stays on screen. */
 @media (max-width: 720px) {
   .qa-people th,
@@ -3676,9 +3663,13 @@ button.showcase-hl-note {
   .qa-people td:last-child {
     padding: 0 var(--sp-1);
   }
-  /* Done in all and Last done: in the row's tooltip, the three that matter on screen. */
+  /* Done in all and Last done: under the name, the three that matter as columns. */
   .qa-people .qa-more {
     display: none;
+  }
+  .qa-people .qa-more-line {
+    display: block;
+    font-size: var(--fs-12);
   }
 }
 /* A name is a link: dotted, so it shows without a colour of its own. */
@@ -5402,6 +5393,9 @@ label.group-row {
 }
 .team-week .meter {
   margin: var(--sp-1) 0 0;
+}
+.meter span.full {
+  background: var(--amber);
 }
 @media (max-width: 860px) {
   /* Narrow: the name line (wrapping its tags) and the status line, then last seen; the weekly reviews are in the sheet. */

@@ -13,7 +13,7 @@ describe('plainWhy', () => {
 
   it("says a maintainer's decision and the queue in words", () => {
     expect(plainWhy('decide: REVIEW WARN')).toBe('A review that needs a decision');
-    expect(plainWhy('stuck: QUEUE #2 TESTS', 3)).toBe('#2 in the merge queue, testing for 3 days');
+    expect(plainWhy('stuck: QUEUE #2 TESTS', 3)).toBe('2nd in the merge queue, testing for 3 days');
     expect(plainWhy('stuck: QUEUE BLOCKED', 2)).toBe('Blocked in the merge queue for 2 days');
   });
 

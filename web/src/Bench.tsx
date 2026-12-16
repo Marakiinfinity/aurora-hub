@@ -28,11 +28,14 @@ const HINTS = {
 export function Bench({
   bench,
   done,
+  ever,
   week,
   days,
 }: {
   bench: BenchModel;
   done: number;
+  /** Done in all: a QA with none lately isn't on their first test. */
+  ever: number;
   /** Of `done`, those closed in the last 7 days. */
   week: number;
   days: number;
@@ -195,9 +198,11 @@ export function Bench({
               </>
             ) : (
               <p className="muted">
-                {ready.length
-                  ? 'Your first test is waiting in Ready to test.'
-                  : 'The issues a planner gives you land in Ready to test.'}
+                {ever
+                  ? `${ever} tested and done in all: thank you.`
+                  : ready.length
+                    ? 'Your first test is waiting in Ready to test.'
+                    : 'The issues a planner gives you land in Ready to test.'}
               </p>
             )}
           </section>

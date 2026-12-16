@@ -142,7 +142,16 @@ export function Board() {
           ))}
         </fieldset>
       </FilterBar>
-      {error && !data ? <Pending error={error} /> : null}
+      {/* A refetch that failed keeps the last list on screen: say so above it, or it reads as the answer. */}
+      {error ? (
+        data ? (
+          <p className="hint">
+            <Pending error={error} compact />
+          </p>
+        ) : (
+          <Pending error={error} />
+        )
+      ) : null}
       {!data ? (
         error ? null : (
           loading
@@ -301,7 +310,16 @@ export function Tasks() {
           ))}
         </select>
       </FilterBar>
-      {error && !data ? <Pending error={error} /> : null}
+      {/* A refetch that failed keeps the last list on screen: say so above it, or it reads as the answer. */}
+      {error ? (
+        data ? (
+          <p className="hint">
+            <Pending error={error} compact />
+          </p>
+        ) : (
+          <Pending error={error} />
+        )
+      ) : null}
       {!data ? (
         error ? null : (
           loading

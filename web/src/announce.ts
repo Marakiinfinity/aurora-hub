@@ -20,6 +20,8 @@ function regionOf(): HTMLElement {
 /** Announces `title`, a row that just arrived. */
 export function announceArrival(title: string) {
   pending.push(title);
+  // The region in the page before its words: one created and filled at once is often not read.
+  regionOf();
   if (timer) return;
   timer = setTimeout(() => {
     const said = pending.length === 1 ? `New: ${pending[0]}` : `${pending.length} new: ${pending.join('; ')}`;

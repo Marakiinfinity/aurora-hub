@@ -222,7 +222,8 @@ export function TodayPage() {
             id="act"
             label="Act now"
             note={first ? (rest.length ? `${rest.length} more` : null) : null}
-            empty={first ? 'Nothing else waits on you now.' : 'Nothing waits on you now.'}
+            // With the All clear line above, the empty stage says no more than that it is empty.
+            empty={first ? 'Nothing else waits on you now.' : 'Nothing here.'}
             clear
           >
             {rest.length ? (
