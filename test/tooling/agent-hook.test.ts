@@ -106,6 +106,11 @@ const REFUSED: [string, string][] = [
   ['gh pr merge 7 -dt --disable-auto', 'scripts/merge-pr.sh'],
   ['gh pr merge 7 -sb --disable-auto', 'scripts/merge-pr.sh'],
   ['gh pr merge 7 --subject -x --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 $X --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 "$X" --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 ${X} --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 ?t --disable-auto', 'scripts/merge-pr.sh'],
+  ['gh pr merge 7 {-t,--disable-auto}', 'scripts/merge-pr.sh'],
   ['gh pr comment 4 --body "@coderabbitai resolve"', 'resolves its own threads'],
   ['gh pr comment 4 --body "@coderabbitai approve"', 'resolves its own threads'],
   [

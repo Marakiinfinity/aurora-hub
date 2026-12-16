@@ -199,14 +199,17 @@ re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]
 re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)'
 re_quoted='"[^"]*"|'"'"'[^'"'"']*'"'"
 re_word_only='^[^[:space:]"'"'"'\\]*$'
-re_unread='["'"'"'\\]'
+# What the shell may turn into other words: an expansion ($X, ${X}), a
+# glob or a brace list can become -t, and a backslash or a stray quote
+# joins words.
+re_unread='["'"'"'\\$*?[{~]'
 # Turning an auto-merge off is no merge, but only --disable-auto as an
 # argument of its own: inside a quoted value (--subject "fix --disable-auto")
 # or as the value of an option that takes one (--subject --disable-auto,
 # -dt --disable-auto), gh still merges. Quotes are read as the shell joins them ("--disable-auto" is
 # the option, ''--disable-auto glued to --subject is its value); a value with
-# a space becomes one word, and what can't be read here (a backslash, a stray
-# quote) counts as a merge.
+# a space becomes one word, and what can't be read here (re_unread) counts as
+# a merge.
 merge_off() {
     local rest=$1 read= quoted inner word prev= IFS=$' \t'
     while [[ $rest =~ $re_quoted ]]; do
