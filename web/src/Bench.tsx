@@ -175,7 +175,10 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 ))}
               </ul>
             ) : (
-              <p className="muted">None.</p>
+              <p className="stage-clear">
+                <IconCircleCheck size={16} className="clear-check" aria-hidden />
+                No new crash since the nightly.
+              </p>
             )}
           </section>
           <section className="side-panel" aria-labelledby="bench-done">
