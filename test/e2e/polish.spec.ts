@@ -74,8 +74,9 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
     `claude mcp add --transport http aurora-hub ${origin}/mcp --header "Authorization: Bearer $HUB_TOKEN"`,
   ]);
 
-  page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Revoke e2e script' }).click();
+  // It asks on a line under the token first.
+  await dialog.getByRole('alert').getByRole('button', { name: 'Revoke' }).click();
   await expect(mine).toHaveCount(0);
   const after = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(after.status()).toBe(401);

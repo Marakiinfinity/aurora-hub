@@ -25,6 +25,7 @@ import {
   withVerdict,
 } from '../../src/domain/qa-runs';
 import { HINT_MAX } from '../../src/domain/steps-draft';
+import { ConfirmLine } from './ConfirmLine';
 import { Shell, Status, useTitle } from './Pages';
 import { PersonLink } from './PersonLink';
 import { follow, signIn } from './route';
@@ -115,6 +116,8 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
   const qc = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Drop asks on a line in place first (docs/design.md): its results stay, but the test ends.
+  const [asking, setAsking] = useState(false);
   const { issue, fix, run } = data;
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -133,7 +136,7 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
     });
   const drop = () =>
     act(async () => {
-      if (!window.confirm('Drop this test? Its results stay in the history.')) return;
+      setAsking(false);
       await call(n, 'POST', '/drop');
       await qc.invalidateQueries({ queryKey });
     });
@@ -199,9 +202,19 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
             This issue is no longer given to you to test. Your test stays under way, as you left it, until you drop it.
           </p>
           <History runs={[run]} />
-          <button type="button" className="button test-start-button" disabled={busy} onClick={drop}>
-            Drop this test
-          </button>
+          {asking ? (
+            <ConfirmLine
+              text="Drop this test? Its results stay in the history."
+              yes="Drop it"
+              busy={busy}
+              onYes={drop}
+              onNo={() => setAsking(false)}
+            />
+          ) : (
+            <button type="button" className="button test-start-button" disabled={busy} onClick={() => setAsking(true)}>
+              Drop this test
+            </button>
+          )}
         </section>
       ) : (
         <p className="muted">Only the QA the board gives this issue to, with the qa-assigned label, runs its test.</p>
@@ -326,6 +339,8 @@ function RunForm({
   const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  // Start over asks on a line under the footer first: nothing is posted, the test is set aside.
+  const [asking, setAsking] = useState(false);
   const timers = useRef(new Map<Field, ReturnType<typeof setTimeout>>());
   const latest = useRef(drafts);
   latest.current = drafts;
@@ -477,12 +492,7 @@ function RunForm({
   };
   // Testers took "Drop" for "done" (the QA's feedback, 2026-12-11): it says what it costs, and where finishing is.
   const drop = async () => {
-    if (
-      !window.confirm(
-        "Start over? Nothing is posted: this test is kept in the issue's Runs as dropped, and a new one starts empty.\n\nTo finish the test instead, post your report, Pass or Fail.",
-      )
-    )
-      return;
+    setAsking(false);
     setError(null);
     try {
       if (!(await saveAll())) return;
@@ -658,12 +668,20 @@ function RunForm({
         <button
           type="button"
           className="button"
-          onClick={drop}
+          onClick={() => setAsking(true)}
           title="Set this test aside, unposted, and begin an empty one"
         >
           Start over
         </button>
       </footer>
+      {asking ? (
+        <ConfirmLine
+          text="Start over? Nothing is posted: this test is kept in the issue's Runs as dropped, and a new one starts empty. To finish it instead, post your report, Pass or Fail."
+          yes="Start over"
+          onYes={() => void drop()}
+          onNo={() => setAsking(false)}
+        />
+      ) : null}
     </section>
   );
 }

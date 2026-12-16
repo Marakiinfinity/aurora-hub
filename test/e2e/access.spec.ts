@@ -91,8 +91,8 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   // The roster's row says so too.
   await expect(row).toContainText('Custom access');
 
-  page.once('dialog', (d) => d.accept());
   await panel.getByRole('button', { name: "Remove someone's exceptions" }).click();
+  await panel.getByRole('alert').getByRole('button', { name: 'Remove' }).click();
   await expect(panel).toContainText('Role default');
   await panel.getByRole('button', { name: 'Close' }).click();
   const log = await history(page);
@@ -195,8 +195,8 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   await pane.getByRole('button', { name: 'Save' }).click();
   await expect(mac.locator('.tag')).toHaveText('Contributor');
 
-  page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Remove the QA Mac team' }).click();
+  await pane.getByRole('alert').getByRole('button', { name: 'Remove' }).click();
   await expect(teams.locator('li')).toHaveCount(2);
   const log = await history(page);
   await expect(log).toContainText('tester removed the sign-in team QA Mac (contributor)');
@@ -299,8 +299,8 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   }).toPass({ timeout: 10_000 });
   await pane.getByRole('link', { name: 'Sign-in', exact: true }).click();
 
-  page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Take Cleo off the list' }).click();
+  await pane.getByRole('alert').getByRole('button', { name: 'Take them off' }).click();
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
   const log = await history(page);
   await expect(log).toContainText('tester no longer lets Cleo sign in (contributor)');

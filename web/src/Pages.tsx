@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Bench } from './Bench';
 import { ClaimButton } from './ClaimButton';
+import { type Failed, FailedAt, FailedLine } from './FailedLine';
 import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
@@ -52,6 +53,7 @@ import type {
 } from './types';
 import { useViewAs, viewedPath } from './viewAs';
 import { AvatarDot, Tag, WorkRow } from './WorkRow';
+import { Pending } from './widgets';
 import { YourPrs, YourSide } from './YourPrs';
 
 /** A page's data; refreshed every minute and when the Hub pushes a change (live.ts); someone's under View as. */
@@ -229,11 +231,8 @@ export function Status({ error, what, invalid }: { error: unknown; what: string;
   if (code === '400') return <p className="empty">{invalid ?? `That address names no ${what}.`}</p>;
   // The reader's access leaves it out (src/access/).
   if (code === '403') return <p className="empty">Not in your access: a planner decides who sees {what}.</p>;
-  return (
-    <p className="empty">
-      {what} could not be read ({code}).
-    </p>
-  );
+  // Anything else (the server, the network): the Hub's one "This didn't load" with Reload.
+  return <Pending error={error} />;
 }
 
 function Meter({ done, total }: { done: number; total: number }) {
@@ -582,7 +581,10 @@ function QaRow({ i, showQa, assign }: { i: QaIssue; showQa?: boolean; assign?: Q
         </a>
       </div>
       <div className="pr-meta">
-        {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
+        {i.status ? (
+          // Done is good news, green; any other Status is a fact, muted.
+          <span className={`tag ${i.status === 'Done' ? 'tone-success' : 'tone-muted'}`}>{i.status}</span>
+        ) : null}
         {i.unlabelled ? (
           <span className="tag tone-warn" title="A QA is named on the board, but the issue lacks the qa-assigned label">
             no qa-assigned label
@@ -644,7 +646,9 @@ export function QaPage() {
   const t = data?.totals;
   const chosen = who ? data?.people.find((p) => same(p.login, who)) : undefined;
   return (
+    // A home page reached from the sidebar and the tab bar: no Back arrow.
     <Shell
+      back={false}
       actions={
         <>
           <fieldset className="segmented" aria-label="Whose tests">
@@ -843,7 +847,7 @@ function OfferedRow({
         ) : (
           <button
             type="button"
-            className="button primary"
+            className="button"
             aria-label={`Claim #${i.number}`}
             data-writes=""
             disabled={busy}
@@ -853,7 +857,10 @@ function OfferedRow({
           </button>
         )
       }
-    />
+    >
+      {/* A claim or a withdrawal that didn't go through says so under its row. */}
+      <FailedLine at={`issue-${i.number}`} />
+    </WorkRow>
   );
 }
 
@@ -924,7 +931,9 @@ function TheirRows({
                 </button>
               ) : null
             }
-          />
+          >
+            <FailedLine at={`issue-${i.number}`} />
+          </WorkRow>
         );
       })}
     </ul>
@@ -953,42 +962,46 @@ function OfferForm({
     setN('');
   };
   return (
-    <form className="token-form" onSubmit={submit} data-writes="">
-      <select
-        className="field"
-        aria-label={`An issue to offer ${login}`}
-        value={n}
-        onChange={(e) => setN(e.target.value)}
-      >
-        <option value="">{free.length ? 'Pick an issue' : 'No unassigned issue'}</option>
-        {free.map((i) => (
-          <option key={i.number} value={i.number}>
-            #{i.number} {i.title}
-            {i.status ? ` (${i.status})` : ''}
-          </option>
-        ))}
-      </select>
-      <button type="submit" className="button" disabled={busy || !n}>
-        Offer
-      </button>
-    </form>
+    <>
+      <form className="token-form offer-form" onSubmit={submit} data-writes="">
+        <select
+          className="field"
+          aria-label={`An issue to offer ${login}`}
+          value={n}
+          onChange={(e) => setN(e.target.value)}
+        >
+          <option value="">{free.length ? 'Pick an issue' : 'No unassigned issue'}</option>
+          {free.map((i) => (
+            <option key={i.number} value={i.number}>
+              #{i.number} {i.title}
+              {i.status ? ` (${i.status})` : ''}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="button" disabled={busy || !n}>
+          Offer
+        </button>
+      </form>
+      <FailedLine at={`offer-${login}`} />
+    </>
   );
 }
 
 export function ContributePage() {
   const qc = useQueryClient();
   const { data, error } = usePage<ContributeModel>(CONTRIBUTE);
-  const [failed, setFailed] = useState<Error | null>(null);
+  // What didn't go through, and under which row or form it says so (docs/design.md).
+  const [failed, setFailed] = useState<Failed>(null);
   // A planner's is their Offers (OFFERS_PATH).
   const title = data?.planner ? 'Offers' : 'Contribute';
   useTitle(title);
   const { nameOf } = useProfiles();
   const change = useMutation({
-    mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'DELETE' }) =>
+    mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'DELETE'; at: string }) =>
       method === 'PUT' ? put(path, {}) : api<null>(path, { method: 'DELETE' }),
     onMutate: () => setFailed(null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['page', CONTRIBUTE] }),
-    onError: (e: Error) => setFailed(e),
+    onError: (e: Error, v) => setFailed({ at: v.at, text: e.message }),
   });
   const offerPath = (n: number, login: string) => `${CONTRIBUTE}/offers/${n}/${encodeURIComponent(login)}`;
   const claimPath = (n: number) => `${CONTRIBUTE}/claims/${n}`;
@@ -997,7 +1010,7 @@ export function ContributePage() {
   const release = (label: string) => ({
     label,
     busy: change.isPending,
-    onRelease: (n: number) => change.mutate({ path: claimPath(n), method: 'DELETE' }),
+    onRelease: (n: number) => change.mutate({ path: claimPath(n), method: 'DELETE', at: `issue-${n}` }),
   });
   const offered = (p: ContributePerson, planner: boolean) =>
     p.offered.length ? (
@@ -1009,8 +1022,10 @@ export function ContributePage() {
             i={i}
             planner={planner}
             busy={change.isPending}
-            onClaim={() => change.mutate({ path: claimPath(i.number), method: 'PUT' })}
-            onWithdraw={() => change.mutate({ path: offerPath(i.number, p.login), method: 'DELETE' })}
+            onClaim={() => change.mutate({ path: claimPath(i.number), method: 'PUT', at: `issue-${i.number}` })}
+            onWithdraw={() =>
+              change.mutate({ path: offerPath(i.number, p.login), method: 'DELETE', at: `issue-${i.number}` })
+            }
           />
         ))}
       </ul>
@@ -1020,134 +1035,137 @@ export function ContributePage() {
   const offeredCount = data?.people.reduce((t, p) => t + p.offered.length, 0) ?? 0;
   const claimedCount = data?.people.reduce((t, p) => t + p.claimed.length, 0) ?? 0;
   return (
-    <Shell
-      back={false}
-      lead={
-        data?.planner
-          ? `${data.people.length} contributor${data.people.length === 1 ? '' : 's'} · ${offeredCount} offered · ${claimedCount} claimed`
-          : null
-      }
-    >
-      {!data ? (
-        <Status error={error} what="the issues offered" />
-      ) : (
-        <>
-          {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
-          {data.planner ? (
-            <section className="card page-section">
-              <div className="card-body page-summary">
-                <p className="muted">
-                  The issues offered to each contributor: those a planner offered, then the Todo issues nobody is
-                  assigned that carry one of their assigned labels or sit under one of their assigned epics (on the Team
-                  page). A claim counts as the assignment in the Hub: the issue leaves everyone else's offers and goes
-                  in the claimer's Today, until they let it go, you release it, or someone is assigned on GitHub.
-                </p>
-              </div>
-            </section>
-          ) : null}
-          {data.planner ? (
-            data.people.length ? (
-              data.people.map((p) => (
-                <Section
-                  key={p.login}
-                  title={
-                    <span className="offers-who">
-                      <AvatarDot login={p.login} />
-                      {nameOf(p.login)}
-                    </span>
-                  }
-                  name={nameOf(p.login)}
-                  count={p.offered.length + p.claimed.length + p.theirs.length + p.prs.length}
-                >
-                  {offered(p, true)}
-                  {readOnly ? null : (
-                    <OfferForm
-                      login={p.login}
-                      offerable={data.offerable}
-                      taken={new Set(p.offered.filter((i) => i.why.from === 'planner').map((i) => i.number))}
-                      busy={change.isPending}
-                      onOffer={(n) => change.mutate({ path: offerPath(n, p.login), method: 'PUT' })}
-                    />
-                  )}
-                  {p.claimed.length ? (
-                    <>
-                      <h3>
-                        Claimed <span className="muted">{p.claimed.length}</span>
-                      </h3>
-                      <TheirRows items={p.claimed} release={readOnly ? undefined : release('Release')} />
-                    </>
-                  ) : null}
-                  {p.theirs.length ? (
-                    <>
-                      <h3>
-                        Assigned <span className="muted">{p.theirs.length}</span>
-                      </h3>
-                      <TheirRows items={p.theirs} />
-                    </>
-                  ) : null}
-                  {p.prs.length ? (
-                    <>
-                      <h3>
-                        Their PRs <span className="muted">{p.prs.length}</span>
-                      </h3>
-                      <PrList items={p.prs} empty="" />
-                    </>
-                  ) : null}
-                </Section>
-              ))
-            ) : (
-              <p className="empty">
-                No contributor yet: let someone sign in by their login, as contributor, on the{' '}
-                <a href={teamPath('sources')} onClick={follow(teamPath('sources'))}>
-                  Team page
-                </a>
-                .
-              </p>
-            )
-          ) : (
-            data.people.map((p) => (
-              <div key={p.login} className="contribute-mine">
-                <header className="contribute-hello">
-                  <h2>Hi {p.login}</h2>
+    <FailedAt.Provider value={failed}>
+      <Shell
+        back={false}
+        lead={
+          data?.planner
+            ? `${data.people.length} contributor${data.people.length === 1 ? '' : 's'} · ${offeredCount} offered · ${claimedCount} claimed`
+            : null
+        }
+      >
+        {!data ? (
+          <Status error={error} what="the issues offered" />
+        ) : (
+          <>
+            {data.planner ? (
+              <section className="card page-section">
+                <div className="card-body page-summary">
                   <p className="muted">
-                    Here is where your work stands: {data.yours?.prs.length ?? p.prs.length} pull request
-                    {(data.yours?.prs.length ?? p.prs.length) === 1 ? '' : 's'} open, {p.offered.length} issue
-                    {p.offered.length === 1 ? '' : 's'} offered to you.
+                    The issues offered to each contributor: those a planner offered, then the Todo issues nobody is
+                    assigned that carry one of their assigned labels or sit under one of their assigned epics (on the
+                    Team page). A claim counts as the assignment in the Hub: the issue leaves everyone else's offers and
+                    goes in the claimer's Today, until they let it go, you release it, or someone is assigned on GitHub.
                   </p>
-                </header>
-                <div className="contribute-grid">
-                  <div className="contribute-main">
-                    {data.yours ? (
-                      <YourPrs yours={data.yours} />
-                    ) : (
-                      <Section title="Your PRs" count={p.prs.length}>
-                        <PrList items={p.prs} empty="No open PR of yours." />
-                      </Section>
-                    )}
-                    <Section title="Offered to you" count={p.offered.length} fold="contribute-offered">
-                      {offered(p, false)}
-                    </Section>
-                    <Section title="Claimed by you" count={p.claimed.length}>
-                      {p.claimed.length ? (
-                        <TheirRows items={p.claimed} release={readOnly ? undefined : release('Never mind')} />
-                      ) : (
-                        <p className="empty">Nothing claimed yet.</p>
-                      )}
-                    </Section>
-                    {p.theirs.length ? (
-                      <Section title="Assigned to you" count={p.theirs.length}>
-                        <TheirRows items={p.theirs} />
-                      </Section>
-                    ) : null}
-                  </div>
-                  {data.yours ? <YourSide yours={data.yours} epics={data.epics} /> : null}
                 </div>
-              </div>
-            ))
-          )}
-        </>
-      )}
-    </Shell>
+              </section>
+            ) : null}
+            {data.planner ? (
+              data.people.length ? (
+                data.people.map((p) => (
+                  <Section
+                    key={p.login}
+                    title={
+                      <span className="offers-who">
+                        <AvatarDot login={p.login} />
+                        {nameOf(p.login)}
+                      </span>
+                    }
+                    name={nameOf(p.login)}
+                    count={p.offered.length + p.claimed.length + p.theirs.length + p.prs.length}
+                  >
+                    {offered(p, true)}
+                    {readOnly ? null : (
+                      <OfferForm
+                        login={p.login}
+                        offerable={data.offerable}
+                        taken={new Set(p.offered.filter((i) => i.why.from === 'planner').map((i) => i.number))}
+                        busy={change.isPending}
+                        onOffer={(n) =>
+                          change.mutate({ path: offerPath(n, p.login), method: 'PUT', at: `offer-${p.login}` })
+                        }
+                      />
+                    )}
+                    {p.claimed.length ? (
+                      <>
+                        <h3>
+                          Claimed <span className="muted">{p.claimed.length}</span>
+                        </h3>
+                        <TheirRows items={p.claimed} release={readOnly ? undefined : release('Release')} />
+                      </>
+                    ) : null}
+                    {p.theirs.length ? (
+                      <>
+                        <h3>
+                          Assigned <span className="muted">{p.theirs.length}</span>
+                        </h3>
+                        <TheirRows items={p.theirs} />
+                      </>
+                    ) : null}
+                    {p.prs.length ? (
+                      <>
+                        <h3>
+                          Their PRs <span className="muted">{p.prs.length}</span>
+                        </h3>
+                        <PrList items={p.prs} empty="" />
+                      </>
+                    ) : null}
+                  </Section>
+                ))
+              ) : (
+                <p className="empty">
+                  No contributor yet: let someone sign in by their login, as contributor, on the{' '}
+                  <a href={teamPath('sources')} onClick={follow(teamPath('sources'))}>
+                    Team page
+                  </a>
+                  .
+                </p>
+              )
+            ) : (
+              data.people.map((p) => (
+                <div key={p.login} className="contribute-mine">
+                  <header className="contribute-hello">
+                    <h2>Hi {p.login}</h2>
+                    <p className="muted">
+                      Here is where your work stands: {data.yours?.prs.length ?? p.prs.length} pull request
+                      {(data.yours?.prs.length ?? p.prs.length) === 1 ? '' : 's'} open, {p.offered.length} issue
+                      {p.offered.length === 1 ? '' : 's'} offered to you.
+                    </p>
+                  </header>
+                  <div className="contribute-grid">
+                    <div className="contribute-main">
+                      {data.yours ? (
+                        <YourPrs yours={data.yours} />
+                      ) : (
+                        <Section title="Your PRs" count={p.prs.length}>
+                          <PrList items={p.prs} empty="No open PR of yours." />
+                        </Section>
+                      )}
+                      <Section title="Offered to you" count={p.offered.length} fold="contribute-offered">
+                        {offered(p, false)}
+                      </Section>
+                      <Section title="Claimed by you" count={p.claimed.length}>
+                        {p.claimed.length ? (
+                          <TheirRows items={p.claimed} release={readOnly ? undefined : release('Never mind')} />
+                        ) : (
+                          <p className="empty">Nothing claimed yet.</p>
+                        )}
+                      </Section>
+                      {p.theirs.length ? (
+                        <Section title="Assigned to you" count={p.theirs.length}>
+                          <TheirRows items={p.theirs} />
+                        </Section>
+                      ) : null}
+                    </div>
+                    {data.yours ? <YourSide yours={data.yours} epics={data.epics} /> : null}
+                  </div>
+                </div>
+              ))
+            )}
+          </>
+        )}
+      </Shell>
+    </FailedAt.Provider>
   );
 }
 

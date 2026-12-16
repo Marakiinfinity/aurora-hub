@@ -2,20 +2,21 @@
 // and what the Showcase's drafts cost (the owners' and the editors').
 
 import {
-  IconCopyFilled,
-  IconDeviceDesktopFilled,
+  IconCopy,
+  IconDeviceDesktop,
   IconDownload,
   IconKey,
-  IconMoonFilled,
+  IconMoon,
   IconPlus,
-  IconSunFilled,
-  IconTrashFilled,
+  IconSun,
+  IconTrash,
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { canEditShowcase } from '../../src/widgets/showcase';
 import type { ShowcaseUsage, UsageKind } from '../../src/widgets/showcase-usage';
+import { ConfirmLine } from './ConfirmLine';
 import { Shortcuts } from './keys';
 import { useProfiles } from './names';
 import { NicknameField } from './Profile';
@@ -192,9 +193,9 @@ function Nickname() {
 function ThemePicker() {
   const [choice, setChoice] = useState<ThemeChoice>(savedTheme);
   const options: { value: ThemeChoice; label: string; icon: React.ReactNode }[] = [
-    { value: 'system', label: 'System', icon: <IconDeviceDesktopFilled size={16} /> },
-    { value: 'dark', label: 'Dark', icon: <IconMoonFilled size={16} /> },
-    { value: 'light', label: 'Light', icon: <IconSunFilled size={16} /> },
+    { value: 'system', label: 'System', icon: <IconDeviceDesktop size={16} /> },
+    { value: 'dark', label: 'Dark', icon: <IconMoon size={16} /> },
+    { value: 'light', label: 'Light', icon: <IconSun size={16} /> },
   ];
   return (
     <section className="setting">
@@ -274,6 +275,7 @@ function StartPagePicker({
         Where the Hub opens, and the logo leads, in this browser.
       </p>
       <select
+        className="field"
         id="start-page"
         aria-describedby="start-page-hint"
         value={choice}
@@ -337,12 +339,7 @@ function OwnerPlanner() {
       </p>
       <div className="token-form">
         <span className={on ? 'tone-success' : undefined}>{on ? 'On.' : 'Off.'}</span>
-        <button
-          type="button"
-          className={on ? 'button' : 'button primary'}
-          disabled={busy}
-          onClick={() => void turn(!on)}
-        >
+        <button type="button" className="button" disabled={busy} onClick={() => void turn(!on)}>
           {/* Named apart from Notifications' Turn off, in the same dialog. */}
           {on ? 'Turn planner access off' : 'Turn planner access on'}
         </button>
@@ -396,6 +393,8 @@ function ShowcaseDrafts() {
       return d?.drafting && d.backfill.last?.state === 'running' ? 60_000 : false;
     },
   });
+  // Starting the batch is billed: it asks on a line in place first.
+  const [asking, setAsking] = useState(false);
   const start = useMutation({
     mutationFn: () => api<{ prs: number }>('/api/showcase/backfill', { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['showcase-usage'] }),
@@ -468,24 +467,25 @@ function ShowcaseDrafts() {
               : 'An owner can draft them here.'}
           </p>
           {backfill.canStart ? (
-            <div className="token-form">
-              <button
-                type="button"
-                className="button primary"
-                disabled={start.isPending}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Draft ${count(backfill.waiting)} older ${entries(backfill.waiting)} with the Claude API, for ${estimated(backfill.estimate)}? They are sent at once, and billed.`,
-                    )
-                  )
-                    start.mutate();
+            asking ? (
+              <ConfirmLine
+                text={`Draft ${count(backfill.waiting)} older ${entries(backfill.waiting)} with the Claude API, for ${estimated(backfill.estimate)}? They are sent at once, and billed.`}
+                yes="Draft them"
+                busy={start.isPending}
+                onYes={() => {
+                  setAsking(false);
+                  start.mutate();
                 }}
-              >
-                Draft {count(backfill.waiting)} older {entries(backfill.waiting)}
-              </button>
-              <span className="muted">{estimated(backfill.estimate)}</span>
-            </div>
+                onNo={() => setAsking(false)}
+              />
+            ) : (
+              <div className="token-form">
+                <button type="button" className="button" disabled={start.isPending} onClick={() => setAsking(true)}>
+                  Draft {count(backfill.waiting)} older {entries(backfill.waiting)}…
+                </button>
+                <span className="muted">{estimated(backfill.estimate)}</span>
+              </div>
+            )
           ) : null}
         </>
       ) : (
@@ -571,7 +571,7 @@ function CommentAsYou({ focus }: { focus: boolean }) {
         ) : (
           <>
             <span>Not allowed.</span>
-            <button type="button" className="button primary" disabled={busy} onClick={() => void allow()}>
+            <button type="button" className="button" disabled={busy} onClick={() => void allow()}>
               Allow on GitHub
             </button>
           </>
@@ -610,6 +610,8 @@ function Tokens() {
       void qc.invalidateQueries({ queryKey: ['tokens'] });
     },
   });
+  // Revoking can't be undone: it asks on a line under the token first.
+  const [revoking, setRevoking] = useState<number | null>(null);
   const revoke = useMutation({
     mutationFn: (id: number) => api<null>(`/api/tokens/${id}`, { method: 'DELETE' }),
     onSuccess: (_r, id) => {
@@ -675,7 +677,12 @@ function Tokens() {
             ))}
           </select>
         </label>
-        <button type="submit" className="button primary" disabled={!name.trim() || create.isPending}>
+        {/* The dialog's one primary: this form's submit, once it has a name. */}
+        <button
+          type="submit"
+          className={name.trim() ? 'button primary' : 'button'}
+          disabled={!name.trim() || create.isPending}
+        >
           <IconPlus size={16} />
           Create
         </button>
@@ -717,12 +724,23 @@ function Tokens() {
                 className="icon-button danger"
                 title={`Revoke ${t.name}`}
                 disabled={revoke.isPending}
-                onClick={() => {
-                  if (confirm(`Revoke "${t.name}"? Tools using it stop working at once.`)) revoke.mutate(t.id);
-                }}
+                aria-label={`Revoke ${t.name}`}
+                onClick={() => setRevoking(t.id)}
               >
-                <IconTrashFilled size={16} />
+                <IconTrash size={16} aria-hidden />
               </button>
+              {revoking === t.id ? (
+                <ConfirmLine
+                  text={`Revoke “${t.name}”? Tools using it stop working at once.`}
+                  yes="Revoke"
+                  busy={revoke.isPending}
+                  onYes={() => {
+                    setRevoking(null);
+                    revoke.mutate(t.id);
+                  }}
+                  onNo={() => setRevoking(null)}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -815,7 +833,7 @@ export function Reporter() {
       ) : (
         <button
           type="button"
-          className="button primary"
+          className="button"
           disabled={create.isPending}
           onClick={() =>
             create.mutate(
@@ -918,7 +936,7 @@ function NewToken({ made }: { made: ApiTokenInfo & { token: string } }) {
           {made.token}
         </code>
         <button type="button" className="icon-button" title="Copy" onClick={() => void copy()}>
-          <IconCopyFilled size={16} />
+          <IconCopy size={16} />
         </button>
       </div>
       {copied ? <p className="hint tone-success">Copied.</p> : null}
@@ -1085,7 +1103,7 @@ function Notifications() {
               </button>
             </>
           ) : (
-            <button type="button" className="button primary" disabled={busy} onClick={() => void turnOn()}>
+            <button type="button" className="button" disabled={busy} onClick={() => void turnOn()}>
               Notify me on this device
             </button>
           )}

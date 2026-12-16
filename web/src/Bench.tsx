@@ -6,7 +6,7 @@
 // (src/widgets/bench.ts); a fix's builds are placed by time
 // (src/domain/builds.ts).
 
-import { IconDownload } from '@tabler/icons-react';
+import { IconCircleCheck, IconDownload } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { askedForSteps, type TestStep } from '../../src/domain/pr-description';
 import { follow } from './route';
@@ -84,7 +84,8 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
             id="ready"
             title="Ready to test"
             hint="In Waiting Review, given to you, the fix in a published build or no PR to wait for"
-            empty="Nothing to test now."
+            empty="All caught up: nothing to test now."
+            clear
           >
             {ready.map((i) => (
               <ReadyRow key={i.number} i={i} drafting={bench.drafting} />
@@ -95,6 +96,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
             title="Not in a build yet"
             hint="The fix merged after the latest builds: the next nightly brings it"
             empty="Every fix of yours is in a build."
+            clear
           >
             {notInBuild.map((i) => (
               <WorkRow
@@ -103,7 +105,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 title={i.title}
                 number={i.number}
                 url={i.url}
-                reason={{ text: 'Not in a build yet' }}
+                reason={{ text: 'Not in a build yet', tone: 'muted' }}
                 detail={fixed(i, ' · expected in the next nightly')}
                 since={i.fix?.mergedAt ?? null}
                 sinceTitle="Fix merged"
@@ -131,7 +133,13 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 title={i.title}
                 number={i.number}
                 url={i.url}
-                reason={{ text: !i.fix ? 'No PR yet' : i.fix.mergedAt ? 'Fix merged' : 'Fix in review' }}
+                reason={
+                  !i.fix
+                    ? { text: 'No PR yet', tone: 'muted' }
+                    : i.fix.mergedAt
+                      ? { text: 'Fix merged', tone: 'success' }
+                      : { text: 'Fix in review', tone: 'muted' }
+                }
                 detail={[i.fix ? `PR #${i.fix.number}` : null, i.status, i.epic ? `part of ${i.epic}` : null]
                   .filter(Boolean)
                   .join(' · ')}
@@ -190,18 +198,29 @@ function BenchSection({
   title,
   hint,
   empty,
+  clear = false,
   children,
 }: {
   id: string;
   title: string;
   hint: string;
   empty: string;
+  /** An empty stage that is good news: a green check before its words (docs/design.md, Good news). */
+  clear?: boolean;
   children: ReactNode[];
 }) {
   if (!children.length)
     return (
       <p className="stage-empty">
-        <b>{title}</b> <span className="muted">{empty}</span>
+        <b>{title}</b>{' '}
+        {clear ? (
+          <span className="stage-clear">
+            <IconCircleCheck size={16} className="clear-check" aria-hidden />
+            {empty}
+          </span>
+        ) : (
+          <span className="muted">{empty}</span>
+        )}
       </p>
     );
   return (
@@ -346,7 +365,7 @@ function StepList({ steps, summary }: { steps: TestStep[]; summary: string }) {
 function DraftLink({ n }: { n: number }) {
   const path = `/qa/test/${n}`;
   return (
-    <a href={path} onClick={follow(path)}>
+    <a className="prose-link" href={path} onClick={follow(path)}>
       have the Hub draft them
     </a>
   );
@@ -361,7 +380,7 @@ function TestLink({ i, always = true }: { i: BenchItem; always?: boolean }) {
   if (viewed || (!always && !i.run)) return null;
   const path = `/qa/test/${i.number}`;
   return (
-    <a className={`button bench-test-link${i.run ? '' : ' primary'}`} href={path} onClick={follow(path)}>
+    <a className="button bench-test-link" href={path} onClick={follow(path)}>
       {i.run ? `Continue test${i.run.total ? ` · ${i.run.done} of ${i.run.total}` : ''}` : 'Start test'}
     </a>
   );

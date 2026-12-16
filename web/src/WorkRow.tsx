@@ -37,6 +37,8 @@ import { useViewAs } from './viewAs';
 
 /** A state's colour: the rail, the reason (docs/design.md, Colour means something). */
 export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
+/** A reason may also wait (muted words) or bring good news (green), with no rail. */
+export type ReasonTone = Tone | 'muted' | 'success';
 export type Age = 'fresh' | 'slow' | 'stuck';
 
 export interface RowProps {
@@ -51,9 +53,10 @@ export interface RowProps {
   url?: string | null;
   /** False: no side panel (the reader's access hides it there), a click goes to GitHub. */
   panel?: boolean;
-  rail?: Tone | null;
+  /** A state's rail; a reason's muted or green tone draws none (waiting words, good news). */
+  rail?: ReasonTone | null;
   /** What to do, or what it waits on: a few words. */
-  reason?: { text: string; tone?: Tone | null } | null;
+  reason?: { text: string; tone?: ReasonTone | null } | null;
   /** One detail after the reason. */
   detail?: ReactNode;
   /** Never more than two: the rest is in the side panel. */
@@ -157,7 +160,7 @@ export function WorkRow(p: RowProps) {
   // Under View as, the planner's own visits would mark someone else's rows: none.
   const viewed = useViewAs();
   const Icon = rowIcon(p.kind, p.prState, p.urgent);
-  const rail = p.urgent ? 'danger' : p.rail;
+  const rail = p.urgent ? 'danger' : p.rail === 'muted' || p.rail === 'success' ? null : p.rail;
   // A state's tone; a merged PR is good news, green; else the row's violet (style.css .row-icon).
   const iconTone = rail ?? (p.kind === 'pr' && p.prState === 'merged' ? 'success' : null);
   // An Urgent issue keeps its own look when highlighted too: the pulse, never the highlight's edge.

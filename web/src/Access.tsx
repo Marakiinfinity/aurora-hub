@@ -10,6 +10,7 @@ import { IconLogin2, IconPencil, IconPlus, IconShieldCheck, IconTrash, IconX } f
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { GITHUB_LOGIN, LEVEL_WORDS, LEVELS, LOGIN_ROLE, QA_LEVELS, type Role } from '../../src/access/access';
+import { ConfirmLine } from './ConfirmLine';
 import { Picker } from './Picker';
 import { api, put } from './Priorities';
 import { Since } from './time';
@@ -126,6 +127,8 @@ type SourceEditing = { team: string } | { adding: true } | { listed: string } | 
 /** The ways in: the sign-in teams and the sign-in logins, each with its role. */
 export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer }) {
   const [editing, setEditing] = useState<SourceEditing>(null);
+  // Removing a team or a login signs people out: it asks on a line in place first.
+  const [asking, setAsking] = useState<{ team: string } | { login: string } | null>(null);
   const isEditing = (e: SourceEditing) => JSON.stringify(e) === JSON.stringify(editing);
   const close = { onSuccess: () => setEditing(null) };
   const roleNames = data.roleNames;
@@ -176,18 +179,23 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                 className="icon-button"
                 title="Remove the team"
                 aria-label={`Remove the ${t.name} team`}
-                onClick={() => {
-                  if (
-                    confirm(
-                      `Remove the sign-in team ${t.name}? Its members on no other sign-in team or login are signed out, planners too: only the owners in hub.config.yaml stay in.`,
-                    )
-                  )
-                    saveTeam.mutate({ team: t.team, role: null });
-                }}
+                onClick={() => setAsking({ team: t.team })}
               >
                 <IconTrash size={16} />
               </button>
             </div>
+            {asking && 'team' in asking && asking.team === t.team ? (
+              <ConfirmLine
+                text={`Remove the sign-in team ${t.name}? Its members on no other sign-in team or login are signed out, planners too: only the owners in hub.config.yaml stay in.`}
+                yes="Remove"
+                busy={saveTeam.isPending}
+                onYes={() => {
+                  setAsking(null);
+                  saveTeam.mutate({ team: t.team, role: null });
+                }}
+                onNo={() => setAsking(null)}
+              />
+            ) : null}
             {isEditing({ team: t.team }) ? (
               <TeamEditor
                 start={t}
@@ -248,18 +256,23 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                   className="icon-button"
                   title="Take them off the list"
                   aria-label={`Take ${l.login} off the list`}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `Take ${l.login} off the list? They are signed out at once, their API tokens revoked; a sign-in team that still lets them in lets them sign in again.`,
-                      )
-                    )
-                      saveLogin.mutate({ login: l.login, role: null });
-                  }}
+                  onClick={() => setAsking({ login: l.login })}
                 >
                   <IconTrash size={16} />
                 </button>
               </div>
+              {asking && 'login' in asking && asking.login === l.login ? (
+                <ConfirmLine
+                  text={`Take ${l.login} off the list? They are signed out at once, their API tokens revoked; a sign-in team that still lets them in lets them sign in again.`}
+                  yes="Take them off"
+                  busy={saveLogin.isPending}
+                  onYes={() => {
+                    setAsking(null);
+                    saveLogin.mutate({ login: l.login, role: null });
+                  }}
+                  onNo={() => setAsking(null)}
+                />
+              ) : null}
               {isEditing({ listed: l.login }) ? (
                 <LoginEditor
                   start={l}
@@ -394,6 +407,8 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
 /** Someone's access, in their side panel: their exceptions, and their role when they are listed by login. */
 export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessAnswer; login: string }) {
   const [editing, setEditing] = useState<'exceptions' | 'role' | null>(null);
+  // Their exceptions are lost once removed: it asks on a line in place first.
+  const [asking, setAsking] = useState(false);
   const p = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const listed = data.logins.find((l) => l.login.toLowerCase() === login.toLowerCase());
   const close = { onSuccess: () => setEditing(null) };
@@ -443,16 +458,25 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
                     className="icon-button"
                     title="Back to their roles' access"
                     aria-label={`Remove ${p.login}'s exceptions`}
-                    onClick={() => {
-                      if (confirm(`Remove ${p.login}'s exceptions? They then follow their roles.`))
-                        a.saveExceptions.mutate({ login: p.login, exceptions: null });
-                    }}
+                    onClick={() => setAsking(true)}
                   >
                     <IconTrash size={16} />
                   </button>
                 ) : null}
               </span>
             </div>
+            {asking ? (
+              <ConfirmLine
+                text={`Remove ${p.login}'s exceptions? They then follow their roles.`}
+                yes="Remove"
+                busy={a.saveExceptions.isPending}
+                onYes={() => {
+                  setAsking(false);
+                  a.saveExceptions.mutate({ login: p.login, exceptions: null });
+                }}
+                onNo={() => setAsking(false)}
+              />
+            ) : null}
             {editing === 'exceptions' ? (
               <div className="group-row group-editor">
                 <ExceptionsEditor

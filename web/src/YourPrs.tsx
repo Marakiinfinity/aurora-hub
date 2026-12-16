@@ -210,7 +210,7 @@ export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }
         ) : (
           <p className="muted">
             Optional:{' '}
-            <a href={MACHINES} onClick={follow(MACHINES)}>
+            <a className="prose-link" href={MACHINES} onClick={follow(MACHINES)}>
               the desktop app
             </a>{' '}
             shows your Claude sessions and work in progress here.
@@ -226,7 +226,7 @@ export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }
               {yours.repo ? (
                 <>
                   {': '}
-                  <a href={`${yours.repo.url}#readme`} target="_blank" rel="noreferrer">
+                  <a className="prose-link" href={`${yours.repo.url}#readme`} target="_blank" rel="noreferrer">
                     how
                   </a>
                 </>

@@ -888,6 +888,11 @@ code {
   gap: var(--sp-2);
   margin-bottom: var(--sp-3);
 }
+/* Offers' issue picker: it gives way on a phone, the Offer button stays in sight. */
+.offer-form select {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .token-form input {
   flex: 1;
   min-width: 0;
@@ -1031,6 +1036,7 @@ code {
 }
 .tokens li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
   padding: var(--sp-2) 0;
@@ -1038,6 +1044,10 @@ code {
 .token-main {
   flex: 1;
   min-width: 0;
+}
+/* Revoke asks under its token, the whole width. */
+:where(.tokens) .confirm-line {
+  flex-basis: 100%;
 }
 .token-head {
   display: flex;
@@ -6565,6 +6575,12 @@ button.hp-opt:hover {
 .bench-steps-none {
   margin: var(--sp-1) 0;
 }
+/* A link inside a sentence: violet (it invites) and underlined, never told apart by colour alone. */
+.prose-link {
+  color: var(--violet-light);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* A QA's test of an issue (web/src/TestRun.tsx): the steps as a checklist, saved as the tester goes. */
 .test-run {
@@ -7124,7 +7140,8 @@ button.hp-opt:hover {
   background: var(--violet-light);
 }
 .lane-pr-merged {
-  background: var(--ink);
+  /* A merged PR is good news: green, like its row's icon. */
+  background: var(--success);
 }
 .lane-pr:focus-visible {
   outline: 2px solid var(--violet-light);
@@ -7334,6 +7351,33 @@ button.hp-opt:hover {
   .showcase-entry-head input[type="checkbox"] {
     width: 24px;
     height: 24px;
+  }
+  /* Checkpoint 6: the Test bench's links and folds, a card's fold, the test's and Settings' fields. */
+  .bench-links a,
+  .bench-steps > summary,
+  .card-head .fold {
+    position: relative;
+  }
+  .bench-links a::after,
+  .bench-steps > summary::after {
+    content: "";
+    position: absolute;
+    inset: -12px -4px;
+  }
+  .card-head .fold::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+  .test-fields input,
+  .test-note,
+  .token-form input,
+  .notify-reasons label {
+    min-height: 44px;
+  }
+  .notify-reasons label {
+    display: flex;
+    align-items: center;
   }
 }
 

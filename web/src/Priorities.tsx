@@ -30,6 +30,7 @@ import {
   type ReviewDuty,
   reviewWeek,
 } from '../../src/domain/priorities';
+import { ConfirmLine } from './ConfirmLine';
 import { Grip, moved, useDragOrder } from './dragOrder';
 import { DUTY_NAMES, type DutyKind, dutyHint, weekLeft } from './duty';
 import { Picker } from './Picker';
@@ -166,6 +167,8 @@ export type PrioritiesState = ReturnType<typeof usePriorities>;
  */
 export function PrioritiesList({ p, data }: { p: PrioritiesState; data: PrioritiesAnswer }) {
   const [editingFocus, setEditingFocus] = useState(false);
+  // Clearing the Focus can't be undone: it asks on a line in place first.
+  const [clearing, setClearing] = useState(false);
   const { reviews, devOffers, clearFocus, done } = p;
   const warn =
     data.ended || (data.focus && !data.focus.follow && !data.focus.endsAt && data.focus.untilMilestone === null);
@@ -205,14 +208,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
                 className="icon-button"
                 title="Clear the Team Focus"
                 aria-label="Clear the Team Focus"
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Clear the Team Focus? The board's Priority, then everyone's assigned labels and epics, order the work.",
-                    )
-                  )
-                    clearFocus.mutate();
-                }}
+                onClick={() => setClearing(true)}
               >
                 <IconTrash size={16} />
               </button>
@@ -220,6 +216,18 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
           </span>
         )}
       </div>
+      {clearing ? (
+        <ConfirmLine
+          text="Clear the Team Focus? The board's Priority, then everyone's assigned labels and epics, order the work."
+          yes="Clear it"
+          busy={clearFocus.isPending}
+          onYes={() => {
+            setClearing(false);
+            clearFocus.mutate();
+          }}
+          onNo={() => setClearing(false)}
+        />
+      ) : null}
       {editingFocus ? (
         <div className="group-row group-editor">
           <FocusEditor
@@ -277,6 +285,8 @@ const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
  */
 export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [adding, setAdding] = useState('');
+  // The first reviewer changes everyone's Today: it asks on a line in place first.
+  const [askingFirst, setAskingFirst] = useState(false);
   const me = login.toLowerCase();
   const mine = data.reviewers.find((r) => r.login === me);
   const contributors = mine?.contributors ?? [];
@@ -304,18 +314,26 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
             label={`${login} reviews PRs`}
             onChange={(v) => {
               // The first reviewer changes everyone's Today: only reviewers get PRs to review from then on.
-              if (
-                v &&
-                !data.reviewers.length &&
-                !confirm(
-                  `Only reviewers will get PRs to review: everyone else stops seeing them until they're named too. Name ${login} the first reviewer?`,
-                )
-              )
+              if (v && !data.reviewers.length) {
+                setAskingFirst(true);
                 return;
+              }
               p.reviewer.mutate({ login, reviews: v, contributors: [] });
             }}
           />
         </label>
+        {askingFirst ? (
+          <ConfirmLine
+            text={`Only reviewers will get PRs to review: everyone else stops seeing them until they're named too. Name ${login} the first reviewer?`}
+            yes="Name them"
+            busy={busy}
+            onYes={() => {
+              setAskingFirst(false);
+              p.reviewer.mutate({ login, reviews: true, contributors: [] });
+            }}
+            onNo={() => setAskingFirst(false)}
+          />
+        ) : null}
         {mine ? (
           <>
             <ReviewDutyField key={me} p={p} login={login} duty={mine.duty} week={mine.week} />
@@ -559,6 +577,8 @@ function ReviewDutyField({
 /** Someone's assigned labels and epics, in their sheet: those someone else has too marked. */
 export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [editing, setEditing] = useState(false);
+  // Their labels and epics are lost once removed: it asks on a line in place first.
+  const [removing, setRemoving] = useState(false);
   const m = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const areasOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.areas]));
   const epicsOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.epics ?? []]));
@@ -646,15 +666,25 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
                   className="icon-button"
                   title="Remove all"
                   aria-label={`Remove ${login}'s assigned labels and epics`}
-                  onClick={() => {
-                    if (confirm(`Remove ${login}'s assigned labels and epics?`)) p.removeAreas.mutate(login);
-                  }}
+                  onClick={() => setRemoving(true)}
                 >
                   <IconTrash size={16} />
                 </button>
               ) : null}
             </span>
           </div>
+          {removing ? (
+            <ConfirmLine
+              text={`Remove ${login}'s assigned labels and epics?`}
+              yes="Remove"
+              busy={p.removeAreas.isPending}
+              onYes={() => {
+                setRemoving(false);
+                p.removeAreas.mutate(login);
+              }}
+              onNo={() => setRemoving(false)}
+            />
+          ) : null}
         </div>
       )}
       <p className="sheet-caption">Ranked after the Team Focus, the most important first.</p>

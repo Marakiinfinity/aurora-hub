@@ -218,11 +218,9 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
   const someone = await panel('someone');
   await expect(someone).not.toBeChecked();
   // The first reviewer changes everyone's Up next: the Hub asks first.
-  page.once('dialog', async (d) => {
-    expect(d.message()).toContain('Only reviewers will get PRs to review');
-    await d.accept();
-  });
   await someone.click();
+  await expect(page.getByRole('alert')).toContainText('Only reviewers will get PRs to review');
+  await page.getByRole('alert').getByRole('button', { name: 'Name them' }).click();
   await expect(someone).toBeChecked();
   await expect(page.locator('.team-row[title="@someone"]').locator('.team-reviewer')).toHaveText('Reviewer');
   await page.goto('/today');
@@ -273,8 +271,8 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   await open();
   const reviewer = page.getByRole('switch', { name: 'tester reviews PRs' });
   // When tester is the first reviewer, the Hub asks first.
-  page.once('dialog', (d) => d.accept());
   await reviewer.click();
+  await page.getByRole('alert').getByRole('button', { name: 'Name them' }).click();
   await expect(duty.getByLabel('Off')).toBeChecked();
   await page.goto('/today');
   await expect(next.locator('.row', { hasText: 'Review it' }).first()).toBeVisible();

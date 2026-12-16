@@ -49,11 +49,10 @@ test('a QA carries on a test, takes the new steps, saves as they go, and drops i
 
   // Back to my tests leads to the bench; Start over says it posts nothing before it drops the test.
   await expect(again.getByRole('link', { name: 'Back to my tests' })).toHaveAttribute('href', '/qa');
-  page.once('dialog', (d) => {
-    expect(d.message()).toContain('Nothing is posted');
-    void d.accept();
-  });
   await again.getByRole('button', { name: 'Start over' }).click();
+  // It asks on a line in place, saying it posts nothing.
+  await expect(page.getByRole('alert')).toContainText('Nothing is posted');
+  await page.getByRole('alert').getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByRole('button', { name: 'Start test' })).toBeVisible();
   const history = page.getByRole('region', { name: 'Runs of this issue' });
   await expect(history).toContainText('qa-cy · dropped · 2 of 2 steps · nightly-2026.11.28');
