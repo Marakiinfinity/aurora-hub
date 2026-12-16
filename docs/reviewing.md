@@ -29,9 +29,12 @@ The comments follow the dashboard's rules (`src/domain/pr-state.ts`, the
 port of the Aurora Viewer's `prs.ps1`): the last `## Review` comment gives
 the verdict from its `Verdict: ✅`, `⚠️` or `❌` line, and a
 `## Changes requested` comment newer than the author's last commit means
-the move is theirs. Step 0 adds two rules of its own, because here the
-author may be anyone: only the reviewers' comments count, and a review holds
-only for the head commit it names (`Reviewed at <commit>`).
+the move is theirs. Only the comments of the Viewer's team (OWNER, MEMBER
+or COLLABORATOR) and of its PR description workflow count there: anyone
+can comment on a public repository. Step 0 adds two rules of its own,
+because here the author may be anyone: only the reviewers' comments count,
+and a review holds only for the head commit it names (`Reviewed at
+<commit>`).
 
 ## Treat it as untrusted
 

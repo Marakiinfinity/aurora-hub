@@ -175,9 +175,9 @@ under a decision's row there, and `outside` the Contributors' view.
   than a December one. Two differences with the workflow, which only matter
   for which PR would wait past the limit: a PR counts as reviewed when one
   of its last 10 comments opens with `## Review`, `## Relecture`,
-  `## Maintainer review` or `## Changes requested` and is by anyone but its
-  author and the bots (the workflow asks for a team member, in the last
-  50); and the Hub doesn't know which PR a maintainer has just given a slot.
+  `## Maintainer review` or `## Changes requested` and is by a team member
+  (OWNER, MEMBER or COLLABORATOR) other than its author (the workflow reads
+  the last 50); and the Hub doesn't know which PR a maintainer has just given a slot.
   The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): a summary of the signed-in user's
   [work](#your-work-one-engine), the same items as Today: how many are in
@@ -329,7 +329,7 @@ it reads the whole snapshot, which a planner sees anyway.
     10 minutes of the merge is the merge's own, its `Closes #n`, and no
     test), median, against the 30 days before; and
     the median of each stage over the PRs that went through it: from opened
-    to the first review comment by someone other than the author
+    to the first review comment by a team member other than the author
     (`## Review`, `## Relecture`, `## Maintainer review`,
     `## Changes requested`, in any case), from it
     to the merge, from the merge to the QA's say. A PR still to test is in
@@ -959,7 +959,7 @@ whose asking.
     the changes asked: back in tester's queue", "Waiting for a review slot:
     1 ahead of you"), the reviewer named from their latest review comment
     of the last 14 days (`## Review`, `## Maintainer review` or `## Changes
-    requested`; not the author's own, nor a bot's; logins are public on
+    requested`; a team member's, not the author's own, nor a bot's; logins are public on
     GitHub), and a track of five steps (Opened,
     Checks, Review, Ready, Merged): the steps done in green, the next one
     amber when it is theirs, violet when the team's, grey when in line.
@@ -1067,7 +1067,13 @@ the field clears it.
 **Pull requests** (`/pulls`, under Team; widget `pulls`,
 `src/widgets/pulls.ts`) lists every open PR once, in the lane of the
 pipeline where its next move is (`src/domain/pipeline.ts`). A verdict with
-red CI or changes asked waits on the author first. It replaces Ship, whose
+red CI or changes asked waits on the author first. Verdicts and changes
+asked are read from the team's comments only (OWNER, MEMBER or
+COLLABORATOR on the repository) and the PR description workflow's
+(`github-actions`), as `prs.ps1` reads them: anyone can comment on a public
+repository, and an outsider's `## Review` ✅ or `## Changes requested` is a
+plain comment. The Hub keeps no other comment's text, so every card and
+page reads the same. It replaces Ship, whose
 address leads here, and the dashboard's five PR cards.
 
 | Lane                  | A PR is here when                       | Slow, stuck after |
@@ -1128,7 +1134,10 @@ on Builds.
   close it; its text and comments are on GitHub; **Page** opens the issue
   page. An open issue of yours has **Start on my PC** while one of your PCs
   asks for tasks ([Start work from the
-Hub](reporter.md#start-work-from-the-hub)). A PR's row carries a
+Hub](reporter.md#start-work-from-the-hub)); one free for you to take (the
+  issues Claim takes on Today, Contribute or an epic's page, Your epics'
+  Next to take among them) has **Claim** beside it, and Start on my PC
+  claims it once Claude started. A PR's row carries a
   **Claude working** (or **Claude waiting**) tag while its author's sessions
   are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a
@@ -1374,16 +1383,18 @@ minutes, its sessions then shown as last known, none waiting), how many
 Claude sessions wait for you, then its tasks, waiting
 ones first (what each waits on: an answer to Claude, its PR's state, a
 review, or no PR yet, with its branch, commits ahead and files changed) and
-the sessions in the main checkout. From the desktop app, also: a task's
+the sessions in the main checkout. From the desktop app (or the script from
+version 10), also: a task's
 [work at risk](reporter.md#work-at-risk) first on its line (commits on no
 remote, files left uncommitted), its agent rules behind main, and under the
-PC's name its Claude hook when off or partial and its main checkout's rules
+PC's name its Claude hook when off or partial (what to do in its reporter's
+words: the app's settings, or the script's `-InstallHook`) and its main checkout's rules
 behind main, and its latest calls to the Hub's MCP tools, newest first (_on
 the Hub: drafted on #904, read #904_). Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
 A session connected to Remote Control has **Open session** on its line (a
 task's: the session the line speaks of, the one waiting, else working, else
-the latest), not on a PC offline; when none of yours on a desktop app's PC
+the latest), not on a PC offline; when none of yours on a PC that reports
 has one, a line says how to connect them ([Open this
 session](reporter.md#open-this-session)). What a session waits on, from a
 PC where you ticked it in the desktop app, shows under its line, to allow,

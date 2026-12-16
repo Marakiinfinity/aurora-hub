@@ -168,8 +168,9 @@ export async function loadSnapshot(
       p.reviewedAt = review ? iso(review.createdAt) : null;
       const ask = p.state.changesAsked ? lastAskComment(last10) : undefined;
       p.askedAt = ask ? iso(ask.createdAt) : null;
-      // As the Review slots workflow reads it: a review comment by anyone but
-      // the author and the bots (it asks for a team member's, in 50 comments).
+      // As the Review slots workflow reads it: a team member's review comment
+      // (the stored bodies are the team's only), not the author's nor a bot's
+      // (the workflow reads 50 comments, the Hub its last 10).
       if (isOutside(p))
         p.slotReviewed = last10.some(
           (c) =>
@@ -429,7 +430,9 @@ async function loadHistory(
         ),
       )
   ).filter((p) => !isBot(config, p.authorLogin, p.authorType));
-  // The first review comment by someone other than the author, under the team's headings (AGENTS.md section 11).
+  // The first review comment by a team member other than the author, under the team's headings (AGENTS.md
+  // section 11): the stored bodies are the team's and the PR description workflow's only, and the workflow is
+  // no reviewer.
   const first = merged.length
     ? await db
         .select({ pr: prComments.prNumber, at: sql<string>`min(${prComments.createdAt})` })
@@ -446,6 +449,7 @@ async function loadHistory(
               merged.map((p) => p.number),
             ),
             sql`${prComments.authorLogin} is distinct from ${pullRequests.authorLogin}`,
+            sql`coalesce(lower(${prComments.authorLogin}), '') not in ('github-actions', 'github-actions[bot]')`,
             sql`${prComments.body} ~* '^\\s*## (Review|Relecture|Maintainer review|Changes requested)'`,
           ),
         )

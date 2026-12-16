@@ -1,6 +1,6 @@
 // A session's briefing (docs/reporter.md, "Briefing"): for each task of one
-// PC, where its PR and issues stand on the Hub, in lines the desktop app's
-// hook adds to Claude's context when a session starts (and the new ones at
+// PC, where its PR and issues stand on the Hub, in lines the reporter's
+// hook (the desktop app's or hub-reporter.ps1's) adds to Claude's context when a session starts (and the new ones at
 // each prompt). Only the Hub's own words: a number, a subject and the next
 // step of the person's work item (./widgets/agent-today.ts NEXT_STEP), a
 // login, and the plain paths of files a collision shares (./widgets/collisions.ts);

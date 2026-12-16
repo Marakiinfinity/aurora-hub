@@ -4,8 +4,9 @@
 
 import type { FastifyReply } from 'fastify';
 
+// The web app's tokens (web/src/style.css): the page, a card, ink, muted and the violet white reads on at 5.7:1.
 const DARK =
-  '--bg:#070b1f;--glow:#13183a;--panel:#252830;--ink:#e8edfb;--muted:#9aa6c6;--violet:#8b5cf6;color-scheme:dark';
+  '--bg:#080b1d;--glow:#13183a;--panel:#10132a;--ink:#e8edfb;--muted:#9aa6c6;--violet:#7c3aed;color-scheme:dark';
 const LIGHT =
   '--bg:#eceef6;--glow:#dfe3f7;--panel:#fff;--ink:#171b2e;--muted:#4a5470;--violet:#7c3aed;color-scheme:light';
 
@@ -39,6 +40,8 @@ body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:radi
 main{max-width:26rem;margin:1rem;padding:1.5rem 2rem 2rem;background:var(--panel);border-radius:3px}
 h1{font-size:20px;margin:.5rem 0 1rem}p{color:var(--muted)}p b{color:var(--ink)}
 .logo{width:56px;height:56px}
+code{font:13px ui-monospace,monospace;color:var(--ink);overflow-wrap:anywhere}
+a:focus-visible,button:focus-visible{outline:2px solid var(--muted);outline-offset:2px}
 a.button,button{display:inline-block;background:var(--violet);color:#fff;border:0;border-radius:3px;padding:.5rem 1rem;font:inherit;text-decoration:none;cursor:pointer}
 button.secondary{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--muted)}
 form.choice{display:flex;gap:.75rem;margin-top:1.25rem}

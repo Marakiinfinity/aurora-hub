@@ -7,14 +7,21 @@
   Every minute it lists the worktrees of your Aurora Viewer checkout (the
   ones new-task.ps1 makes in ../work/) and sends, for each: the folder name,
   the branch, the last commit's time and subject, how many files are changed,
-  when one last changed, and how many commits are ahead of origin/main.
-  No paths, no file names, no code. It only reads git: it never changes your
-  repository. A finished task disappears when end-task.ps1 removes its
-  worktree.
+  when one last changed, how many commits are ahead of origin/main and on no
+  remote, the agent rule files main changed since it, and the files it
+  changes that main has (to tell you when someone else changes them too).
+  No other path, no code. It only reads git: it never changes your
+  repository, and never fetches. A finished task disappears when
+  end-task.ps1 removes its worktree. Then it reads where each task stands on
+  the Hub, for its hook to brief your Claude sessions.
 
   It needs a "report" token from the Hub (Settings), which can only send these
-  reports and reads nothing. The token is kept in your own settings folder,
-  never in a repository.
+  reports and read your own tasks' standing. The token is kept in your own
+  settings folder, never in a repository.
+
+  It does what the desktop app's report and hook do (docs/reporter.md on the
+  Hub); answering Claude and starting work from the Hub, which need a dialog
+  on this PC, stay the app's.
 
   Works with Windows PowerShell 5.1 and PowerShell 7 (Windows, Linux, macOS).
 
@@ -28,8 +35,13 @@
   ./hub-reporter.ps1 -InstallHook
   Adds the reporter's hook to your own Claude Code settings (a backup is kept),
   so your Claude sessions show under their task: working, waiting for you, or
-  idle. -UninstallHook removes it. Only the session's state and times are
-  sent: never a prompt or a transcript.
+  idle, with the Hub tools they called and the status their agent set, and
+  start knowing where their task stands. -UninstallHook removes it. Never a
+  prompt or a transcript is sent.
+
+.EXAMPLE
+  ./hub-reporter.ps1 -Brief off
+  Stops briefing Claude sessions on where their task stands (-Brief on: back on).
 
 .EXAMPLE
   ./hub-reporter.ps1 -Status
@@ -51,6 +63,9 @@ param(
   [switch]$UninstallHook,
   # Answer yes to the questions (-InstallHook, -Uninstall).
   [switch]$Yes,
+  # Brief Claude at a session's start and at each prompt: on (the default) or off.
+  [ValidateSet('on', 'off')]
+  [string]$Brief,
   # The Hub's address, for -Setup.
   [string]$Hub,
   # Where the settings live (tests); default: %APPDATA%\aurora-hub or ~/.config/aurora-hub.
@@ -58,7 +73,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '9'
+$Version = '10'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -87,16 +102,22 @@ $ConfigFile = Join-Path $Dir 'reporter.json'
 $LogFile = Join-Path $Dir 'reporter.log'
 $AgentDir = Join-Path $Dir 'agent'
 $SessionDir = Join-Path $Dir 'sessions'
+# Each task's briefing, and what each session was shown of it (as the desktop app keeps them).
+$BriefingDir = Join-Path $Dir 'briefing'
 # The Claude Code events the hook listens to.
 $HookEvents = @('SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd')
-# And PostToolUse, for `gh pr` commands only (in the background): which PR a session reviews.
+# And PostToolUse, for `gh pr` commands only (in the background): which PR a session reviews;
+# and for the Hub's MCP tools (`claude mcp add … aurora-hub …`): which issues it read, and its status.
 $PrHookEvent = 'PostToolUse'
+$HubToolsMatcher = 'mcp__aurora-hub__.*'
 # A session idle this long is no longer shown; its file goes after a week.
 $SessionHideHours = 12
 # The Hub takes at most this many tasks per PC: the most recently active ones go.
 $MaxTasks = 100
 # And this many Claude sessions per task (and in the main checkout).
 $MaxSessions = 20
+# The changed paths a report sends at most, all its tasks together (collisions).
+$MaxReportPaths = 3000
 $Installed = Join-Path $Dir 'hub-reporter.ps1'
 
 function Write-Log([string]$Message) {
@@ -167,6 +188,19 @@ function Invoke-Git([string]$Path, [string[]]$GitArgs) {
   return $out
 }
 
+# git's NUL-separated output (-z) as a list, $null when git fails: a name
+# may hold a line break, on which PowerShell splits native output.
+function Invoke-GitZ([string]$Path, [string[]]$GitArgs) {
+  $ErrorActionPreference = 'Continue'
+  $out = & git -C $Path @GitArgs 2>$null
+  if ($LASTEXITCODE -ne 0) { return $null }
+  $list = New-Object System.Collections.ArrayList
+  if ($null -ne $out) {
+    foreach ($p in ([string]::Join("`n", @($out))).Split([char]0)) { if ($p) { [void]$list.Add($p) } }
+  }
+  return , $list
+}
+
 function ConvertTo-Iso($Date) {
   if ($null -eq $Date) { return $null }
   return ([DateTime]$Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -207,6 +241,47 @@ function Limit-Text([string]$Text) {
   return $Text.Substring(0, 199) + [char]0x2026
 }
 
+# The agent rule files main (`$Base`) changed since the checkout at `$Path`
+# left it (their merge base): what its agent doesn't follow yet, 10 at most.
+# $null when $Base is unknown. Main's changes only: the task's own are not behind.
+function Get-RulesBehind([string]$Path, [string]$Base) {
+  $out = Invoke-GitZ $Path @('diff', '--name-only', '-z', "HEAD...$Base", '--', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', '.claude')
+  if ($null -eq $out) { return $null }
+  return , @($out | Select-Object -First 10 | ForEach-Object { Limit-Text $_ })
+}
+
+# The files a task changes that main had when it left main (their merge
+# base): changed, deleted or renamed away (the old name), committed or not;
+# never a new file. One diff against the merge base, which reads the working
+# tree too. 300 at most; $null when $Base is unknown. For collisions.
+function Get-ChangedPaths([string]$Path, [string]$Base) {
+  $fork = Invoke-Git $Path @('merge-base', $Base, 'HEAD')
+  if (-not $fork) { return $null }
+  $out = Invoke-GitZ $Path @('diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--diff-filter=MDT', ([string]@($fork)[0]).Trim())
+  if ($null -eq $out) { return $null }
+  return , @($out | Select-Object -First 300)
+}
+
+# Its remote branch: `set`, `gone` (deleted there and pruned, as after a
+# merge) or `none` (never pushed with -u); and, unless gone, its commits on
+# no remote-tracking branch at all. A branch made from origin/main follows it
+# until its first `git push -u`: following main is no remote branch of its own.
+function Get-Upstream([string]$Path, [string]$Branch, [string]$Base) {
+  $merge = Invoke-Git $Path @('config', '--get', "branch.$Branch.merge")
+  $baseBranch = $Base.Split('/')[-1]
+  if ($null -eq $merge -or ([string]@($merge)[0]).Trim() -ceq "refs/heads/$baseBranch") {
+    $state = 'none'
+  } elseif ($null -ne (Invoke-Git $Path @('rev-parse', '--verify', '--quiet', '@{upstream}'))) {
+    $state = 'set'
+  } else {
+    return [ordered]@{ state = 'gone'; unpushed = $null }
+  }
+  $count = Invoke-Git $Path @('rev-list', '--count', 'HEAD', '--not', '--remotes')
+  $unpushed = $null
+  if ($count) { $unpushed = [int]([string]@($count)[0]) }
+  return [ordered]@{ state = $state; unpushed = $unpushed }
+}
+
 function Get-TaskInfo($Worktree, [string]$Base) {
   $path = $Worktree.Path
   $name = Split-Path $path -Leaf
@@ -224,6 +299,13 @@ function Get-TaskInfo($Worktree, [string]$Base) {
 
   $ahead = Invoke-Git $path @('rev-list', '--count', "$Base..HEAD")
   if ($ahead) { $task.ahead = [int]([string]@($ahead)[0]) }
+  if ($Worktree.Branch) {
+    $up = Get-Upstream $path $Worktree.Branch $Base
+    $task.upstream = $up.state
+    if ($null -ne $up.unpushed) { $task.unpushed = $up.unpushed }
+  }
+  $rules = Get-RulesBehind $path $Base
+  if ($null -ne $rules) { $task.rulesBehind = $rules }
 
   # Changed files (with -z: no quoting, renames give "R  new\0old").
   $raw = Invoke-Git $path @('status', '--porcelain=v1', '-z', '--untracked-files=all')
@@ -238,6 +320,8 @@ function Get-TaskInfo($Worktree, [string]$Base) {
     }
   }
   $task.changedFiles = $files.Count
+  $paths = Get-ChangedPaths $path $Base
+  if ($null -ne $paths) { $task.paths = $paths }
   $newest = $null
   foreach ($f in ($files | Select-Object -First 500)) {
     $full = Join-Path $path $f
@@ -261,11 +345,72 @@ function ConvertTo-Utc($Value) {
   return [DateTimeOffset]::Parse([string]$Value).UtcDateTime
 }
 
+# A status as the Hub shows it (src/work/status.ts): control characters as
+# spaces; bidirectional marks and controls, zero-width spaces, the soft hyphen
+# and tag characters out (the joiners emoji need stay); spaces collapsed; cut
+# at 80 characters. $null when nothing is left.
+function Get-StatusText([string]$Text) {
+  if (-not $Text) { return $null }
+  $kept = New-Object Text.StringBuilder
+  $i = 0
+  while ($i -lt $Text.Length) {
+    $n = 1
+    $cp = [int]$Text[$i]
+    if ([char]::IsHighSurrogate($Text[$i]) -and $i + 1 -lt $Text.Length -and [char]::IsLowSurrogate($Text[$i + 1])) {
+      $n = 2
+      $cp = [char]::ConvertToUtf32($Text[$i], $Text[$i + 1])
+    }
+    $hidden = $cp -eq 0xad -or $cp -eq 0x61c -or $cp -eq 0x180e -or $cp -eq 0x200b -or $cp -eq 0x200e -or $cp -eq 0x200f -or
+      ($cp -ge 0x202a -and $cp -le 0x202e) -or ($cp -ge 0x2060 -and $cp -le 0x2069) -or $cp -eq 0xfeff -or
+      ($cp -ge 0xfff9 -and $cp -le 0xfffb) -or ($cp -ge 0xe0000 -and $cp -le 0xe007f)
+    if ($cp -lt 0x20 -or ($cp -ge 0x7f -and $cp -le 0x9f)) { [void]$kept.Append(' ') }
+    elseif (-not $hidden) { [void]$kept.Append($Text.Substring($i, $n)) }
+    $i += $n
+  }
+  $line = ([regex]::Replace($kept.ToString(), '\s+', ' ')).Trim()
+  if (-not $line) { return $null }
+  # Counted in characters, as the Hub counts them: an emoji outside the BMP is one.
+  $chars = [regex]::Matches($line, '[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]')
+  if ($chars.Count -le 80) { return $line }
+  $cut = (($chars | Select-Object -First 79 | ForEach-Object { $_.Value }) -join '').TrimEnd()
+  return $cut + [char]0x2026
+}
+
+# A Remote Control session id as kept and sent (`session_` and up to 100
+# letters, digits, `_` or `-`); anything else is none. The Hub checks the same.
+function Get-RemoteId([string]$Value) {
+  if (-not $Value) { return $null }
+  $v = $Value.Trim()
+  if ($v -cmatch '^session_[A-Za-z0-9_-]{1,100}$') { return $v }
+  return $null
+}
+
+# A call to one of the Hub's MCP tools, as the desktop app keeps it: the tool
+# and the issue or PR it named (`number`, or a draft's `issue`); never what
+# else it was asked. $null for another server's tool, an unknown one, or set_status.
+function Get-HubCall($Data, [DateTime]$Now) {
+  $name = [string]$Data.tool_name
+  if (-not $name.StartsWith('mcp__aurora-hub__', [StringComparison]::Ordinal)) { return $null }
+  $tool = $name.Substring(17)
+  $known = @('today', 'issue', 'pull_request', 'search', 'ideas', 'similar_ideas', 'propose_idea', 'contribute',
+    'draft', 'discard_draft', 'test_bench', 'releases', 'board')
+  if (-not ($known -ccontains $tool)) { return $null }
+  $call = [ordered]@{ tool = $tool }
+  foreach ($key in @('number', 'issue')) {
+    $v = $null
+    if ($Data.tool_input -and $Data.tool_input.PSObject.Properties.Name -contains $key) { $v = $Data.tool_input.$key }
+    if (($v -is [int] -or $v -is [long]) -and $v -ge 1 -and $v -lt 10000000) { $call.number = [long]$v; break }
+  }
+  $call.at = ConvertTo-Iso $Now
+  return $call
+}
+
 # The sessions the hook recorded, by where they run: a task's folder name, or '' for the main checkout.
 function Get-Sessions {
   $byWhere = @{}
   if (-not (Test-Path $SessionDir)) { return $byWhere }
   $now = [DateTime]::UtcNow
+  $all = New-Object System.Collections.ArrayList
   foreach ($f in (Get-ChildItem -Path $SessionDir -Filter '*.json')) {
     try {
       $x = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -274,6 +419,9 @@ function Get-Sessions {
       Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
       continue
     }
+    $id = [string]$x.id
+    $hubFile = Join-Path $SessionDir "$id.hub"
+    $statusFile = Join-Path $SessionDir "$id.status"
     # The transcript's time only (never its content): Claude writes it all through a turn.
     $last = $at
     $transcript = [string]$x.transcript
@@ -282,30 +430,193 @@ function Get-Sessions {
       if ($written -gt $last) { $last = $written }
     }
     $age = $now - $last
-    if ($age.TotalDays -gt 7) { Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue; continue }
+    if ($age.TotalDays -gt 7) {
+      foreach ($gone in @($f.FullName, $hubFile, $statusFile)) { Remove-Item -LiteralPath $gone -ErrorAction SilentlyContinue }
+      continue
+    }
     if ($age.TotalHours -gt $SessionHideHours) { continue }
     $state = [string]$x.state
     # After a permission prompt the turn goes on with no hook: written since means working again.
     if ($state -eq 'waiting' -and $last -gt $at.AddSeconds(10)) { $state = 'working' }
-    $where = [string]$x.where
-    if (-not $byWhere.ContainsKey($where)) { $byWhere[$where] = New-Object System.Collections.ArrayList }
-    [void]$byWhere[$where].Add([ordered]@{
-        id        = [string]$x.id
-        state     = $state
-        startedAt = ConvertTo-Iso (ConvertTo-Utc $x.startedAt)
-        lastAt    = ConvertTo-Iso $last
-        pr        = if ($x.pr) { [int]$x.pr } else { $null }
-        waitingFor = if ($state -eq 'waiting' -and $x.waitingFor) { [string]$x.waitingFor } else { $null }
-      })
+    $session = [ordered]@{
+      id         = $id
+      state      = $state
+      startedAt  = ConvertTo-Iso (ConvertTo-Utc $x.startedAt)
+      lastAt     = ConvertTo-Iso $last
+      pr         = if ($x.pr) { [int]$x.pr } else { $null }
+      waitingFor = if ($state -eq 'waiting' -and $x.waitingFor) { [string]$x.waitingFor } else { $null }
+    }
+    # Its latest calls to the Hub's tools: one line each, the file cut back past 100 lines.
+    if (Test-Path -LiteralPath $hubFile) {
+      $lines = @(Get-Content -LiteralPath $hubFile -Encoding UTF8 | Where-Object { $_.Trim() })
+      $calls = New-Object System.Collections.ArrayList
+      foreach ($line in $lines) {
+        try {
+          $c = $line | ConvertFrom-Json
+          $call = [ordered]@{ tool = [string]$c.tool }
+          if ($c.number) { $call.number = [long]$c.number }
+          $call.at = ConvertTo-Iso (ConvertTo-Utc $c.at)
+          [void]$calls.Add($call)
+        } catch { }
+      }
+      $keep = @($calls | Select-Object -Last 20)
+      if ($lines.Count -gt 100) {
+        $text = (@($keep | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n") + "`n"
+        try { [IO.File]::WriteAllText($hubFile, $text, (New-Object Text.UTF8Encoding $false)) } catch { }
+      }
+      if ($keep.Count) { $session.hub = $keep }
+    }
+    # The status its agent set; none once cleared.
+    if (Test-Path -LiteralPath $statusFile) {
+      try {
+        $st = Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $text = Get-StatusText ([string]$st.text)
+        $stAt = ConvertTo-Utc $st.at
+        if ($text -and $stAt) { $session.status = [ordered]@{ text = $text; at = $stAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'") } }
+      } catch { }
+    }
+    $remote = Get-RemoteId ([string]$x.remote)
+    if ($remote) { $session.remote = $remote }
+    $started = ConvertTo-Utc $x.startedAt
+    if (-not $started) { $started = $at }
+    [void]$all.Add(@{ where = [string]$x.where; last = $last; started = $started; session = $session })
+  }
+  # A `claude` started from a connected session's shell inherits its Remote Control id:
+  # of the sessions holding one id, the one started first is the session it opens.
+  $owner = @{}
+  foreach ($s in $all) {
+    $r = $s.session.remote
+    if (-not $r) { continue }
+    $o = $owner[$r]
+    if (-not $o -or $s.started -lt $o.started -or ($s.started -eq $o.started -and [string]::CompareOrdinal($s.session.id, $o.session.id) -lt 0)) { $owner[$r] = $s }
+  }
+  foreach ($s in $all) {
+    $r = $s.session.remote
+    if ($r -and -not [object]::ReferenceEquals($owner[$r], $s)) { $s.session.Remove('remote') }
+  }
+  # The calls and status of a session whose file went (ended, or a week old).
+  foreach ($f in @(Get-ChildItem -Path $SessionDir -File | Where-Object { $_.Extension -eq '.hub' -or $_.Extension -eq '.status' })) {
+    $json = [IO.Path]::ChangeExtension($f.FullName, '.json')
+    if (-not (Test-Path -LiteralPath $json) -and ($now - $f.LastWriteTimeUtc).TotalMinutes -gt 1) {
+      Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
+    }
+  }
+  foreach ($s in $all) {
+    if (-not $byWhere.ContainsKey($s.where)) { $byWhere[$s.where] = New-Object System.Collections.ArrayList }
+    [void]$byWhere[$s.where].Add($s)
   }
   # Cut to what the Hub takes: those not idle first (a session waiting for
   # you always shows), then the most recent.
   foreach ($where in @($byWhere.Keys)) {
     $byWhere[$where] = @($byWhere[$where] |
-        Sort-Object -Property @{ Expression = { $_.state -eq 'idle' } }, @{ Expression = { [string]$_.lastAt }; Descending = $true } |
-        Select-Object -First $MaxSessions)
+        Sort-Object -Property @{ Expression = { $_.session.state -eq 'idle' } }, @{ Expression = { $_.last }; Descending = $true } |
+        Select-Object -First $MaxSessions | ForEach-Object { $_.session })
   }
   return $byWhere
+}
+
+# --- The briefing (docs/reporter.md, "Briefing"): where each task stands on
+# the Hub, read after each report and kept in one small file per task; the
+# hook prints it into a session's context at its start, and the lines that
+# are new at each prompt. Only what the Hub wrote, cleaned again here.
+
+# A task's or a session's file: its name hashed, so no folder name becomes a path.
+function Get-BriefFile([string]$Dir, [string]$Name) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $hash = (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Name)) | Select-Object -First 8 | ForEach-Object { $_.ToString('x2') }) -join '')
+  return (Join-Path $Dir "$hash.json")
+}
+
+# One line as the hook may print it: printable, 200 characters at most, on one line.
+function Get-BriefLine([string]$Line) {
+  if (-not $Line) { return $null }
+  $chars = [regex]::Matches($Line, '[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]') | Select-Object -First 200 | ForEach-Object {
+    if ($_.Value.Length -eq 1 -and [char]::IsControl($_.Value[0])) { ' ' } else { $_.Value }
+  }
+  $text = ($chars -join '').Trim()
+  if (-not $text) { return $null }
+  return $text
+}
+
+# Written whole or not at all: the hook may read it at any moment.
+function Write-Whole([string]$File, [string]$Text) {
+  $tmp = [IO.Path]::ChangeExtension($File, '.tmp')
+  [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
+  Move-Item -LiteralPath $tmp -Destination $File -Force
+}
+
+# Keeps the Hub's answer, one file per task; a task no longer in it loses its
+# file, and what sessions were shown two days ago is forgotten.
+function Save-Briefing($Answer) {
+  New-Item -ItemType Directory -Force -Path $BriefingDir | Out-Null
+  $kept = @{}
+  foreach ($t in @($Answer.tasks)) {
+    if (-not $t -or -not $t.name) { continue }
+    $lines = @(@($t.lines) | ForEach-Object { Get-BriefLine ([string]$_) } | Where-Object { $_ } | Select-Object -First 10)
+    $file = Get-BriefFile $BriefingDir ([string]$t.name)
+    # One task's file failing (held open on Windows) leaves the others to be written.
+    try { Write-Whole $file (ConvertTo-Json -InputObject $lines -Compress) } catch { }
+    $kept[$file] = $true
+  }
+  foreach ($f in @(Get-ChildItem -LiteralPath $BriefingDir -File)) {
+    if (($f.Extension -eq '.json' -or $f.Extension -eq '.tmp') -and -not $kept.ContainsKey($f.FullName)) {
+      Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
+    }
+  }
+  $shown = Join-Path $BriefingDir 'shown'
+  if (Test-Path -LiteralPath $shown) {
+    Get-ChildItem -LiteralPath $shown -File | Where-Object { ([DateTime]::UtcNow - $_.LastWriteTimeUtc).TotalDays -gt 2 } |
+      ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+  }
+}
+
+# Asks the Hub where this PC's tasks stand, after a report; with the briefing
+# turned off, takes its files away. A Hub not answering leaves them to age out.
+function Update-Briefing($Config) {
+  if ($Config.brief -eq $false) {
+    if (Test-Path -LiteralPath $BriefingDir) { Remove-Item -LiteralPath $BriefingDir -Recurse -Force -ErrorAction SilentlyContinue }
+    return
+  }
+  try {
+    Assert-HubAddress $Config.hub
+    $uri = $Config.hub.TrimEnd('/') + '/api/work/briefing?machine=' + [Uri]::EscapeDataString([string]$Config.machine)
+    $answer = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $($Config.token)" } -TimeoutSec 20
+    Save-Briefing $answer
+  } catch { }
+}
+
+# What the hook prints for a session's event, and remembers as shown: all of
+# it when the session starts (or was never briefed), the new lines at a
+# prompt; nothing else, nor from a briefing over 10 minutes old.
+function Get-BriefText([string]$Event, [string]$Task, [string]$Session) {
+  if ($Event -ne 'SessionStart' -and $Event -ne 'UserPromptSubmit') { return $null }
+  $file = Get-BriefFile $BriefingDir $Task
+  if (-not (Test-Path -LiteralPath $file)) { return $null }
+  if (([DateTime]::UtcNow - (Get-Item -LiteralPath $file).LastWriteTimeUtc).TotalMinutes -gt 10) { return $null }
+  # ForEach-Object: Windows PowerShell 5.1's ConvertFrom-Json writes a JSON array as one object.
+  try { $raw = @(Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }) } catch { return $null }
+  $lines = @($raw | ForEach-Object { Get-BriefLine ([string]$_) } | Where-Object { $_ } | Select-Object -First 10)
+  $shownDir = Join-Path $BriefingDir 'shown'
+  $shownFile = Get-BriefFile $shownDir $Session
+  $shown = $null
+  if (Test-Path -LiteralPath $shownFile) {
+    try { $shown = @(Get-Content -LiteralPath $shownFile -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }) } catch { }
+  }
+  if ($null -eq $shown) { $Event = 'SessionStart' }
+  if ($Event -eq 'SessionStart') {
+    $heading = "Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):"
+    $list = $lines
+  } else {
+    $heading = "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):"
+    $list = @($lines | Where-Object { $shown -cnotcontains $_ })
+  }
+  # What is true now: a line gone then back is new again.
+  try {
+    New-Item -ItemType Directory -Force -Path $shownDir | Out-Null
+    Write-Whole $shownFile (ConvertTo-Json -InputObject $lines -Compress)
+  } catch { }
+  if ($list.Count -eq 0) { return $null }
+  return $heading + (($list | ForEach-Object { "`n- $_" }) -join '') + "`n"
 }
 
 # The repository the Hub follows ("Aurora-Viewer/Aurora-Viewer"): asked once
@@ -363,15 +674,36 @@ function Get-Report($Config) {
       if ($_.Contains('sessions')) { foreach ($x in $_.sessions) { if ([string]$x.lastAt -gt $last) { $last = [string]$x.lastAt } } }
       $last
     } | Select-Object -First $MaxTasks)
+  # The changed paths of the most recently active first, $MaxReportPaths in all:
+  # a report stays well within the Hub's body limit.
+  $left = $MaxReportPaths
+  foreach ($t in $sorted) {
+    if ($t.Contains('paths')) {
+      $t.paths = @($t.paths | Select-Object -First $left)
+      $left -= $t.paths.Count
+    }
+  }
   $main = @()
   if ($sessions.ContainsKey('')) { $main = @($sessions['']) }
-  return [ordered]@{ machine = $Config.machine; version = $Version; tasks = $sorted; sessions = $main }
+  $report = [ordered]@{ machine = $Config.machine; version = $Version; tasks = $sorted; sessions = $main }
+  $hookState = Get-HookState
+  if ($hookState) { $report.hook = $hookState }
+  $rules = Get-RulesBehind $Config.repo $base
+  if ($null -ne $rules) { $report.rulesBehind = $rules }
+  return $report
+}
+
+# The report as JSON, deep enough for a task's sessions' Hub calls (report >
+# tasks > task > sessions > session > hub > call): ConvertTo-Json writes what
+# lies deeper than -Depth as its type's name.
+function ConvertTo-ReportJson($Report) {
+  return ($Report | ConvertTo-Json -Depth 10 -Compress)
 }
 
 function Send-Report($Config, $Report) {
   # Also here: a config an older reporter saved may hold an http address.
   Assert-HubAddress $Config.hub
-  $json = $Report | ConvertTo-Json -Depth 5 -Compress
+  $json = ConvertTo-ReportJson $Report
   $headers = @{ Authorization = "Bearer $($Config.token)" }
   $uri = $Config.hub.TrimEnd('/') + '/api/work/report'
   $body = [Text.Encoding]::UTF8.GetBytes($json)
@@ -407,6 +739,36 @@ function Get-ClaudeSettingsFile {
   return (Join-Path $base 'settings.json')
 }
 
+# What the Hub is told of the hook: `on` on every event it sets, the Hub
+# tools' entry included; `partial` on some (an older version's, or edited by
+# hand: -Run sets it again); `off` with none, or every hook turned off by
+# `disableAllHooks`. $null when the settings can't be read: the Hub then
+# tells nothing rather than "off".
+function Get-HookState([string]$File = (Get-ClaudeSettingsFile)) {
+  if (-not (Test-Path -LiteralPath $File)) { return 'off' }
+  try {
+    $raw = Get-Content -LiteralPath $File -Raw -Encoding UTF8
+    if (-not $raw -or -not $raw.Trim()) { return 'off' }
+    $settings = $raw | ConvertFrom-Json
+  } catch { return $null }
+  if ($settings.PSObject.Properties.Name -contains 'disableAllHooks' -and $settings.disableAllHooks -is [bool] -and $settings.disableAllHooks) { return 'off' }
+  $ours = { param($group) @(@($group.hooks) | Where-Object { [string]$_.command -like '*hub-reporter.ps1*' }).Count -gt 0 }
+  $hooks = $settings.hooks
+  $set = 0
+  foreach ($event in @($HookEvents) + @($PrHookEvent)) {
+    if ($hooks -and $hooks.PSObject.Properties.Name -contains $event) {
+      if (@(@($hooks.$event) | Where-Object { & $ours $_ }).Count) { $set++ }
+    }
+  }
+  $hubEntry = $false
+  if ($hooks -and $hooks.PSObject.Properties.Name -contains $PrHookEvent) {
+    $hubEntry = @(@($hooks.$PrHookEvent) | Where-Object { [string]$_.matcher -ceq 'mcp__aurora-hub__.*' -and (& $ours $_) }).Count -gt 0
+  }
+  if ($set -eq 0) { return 'off' }
+  if ($set -eq @($HookEvents).Count + 1 -and $hubEntry) { return 'on' }
+  return 'partial'
+}
+
 # Adds the hook to your own Claude Code settings (or, with -Remove, takes it
 # out), leaving everything else as it is. A copy of the file is kept first.
 function Set-ClaudeHook([switch]$Remove) {
@@ -440,6 +802,9 @@ function Set-ClaudeHook([switch]$Remove) {
         # Only `gh pr …` commands start it, in the background: no other command pays for it.
         $ours = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10; 'if' = 'Bash(gh pr *)'; 'async' = $true }
         [void]$kept.Add([pscustomobject]@{ matcher = 'Bash'; hooks = @($ours) })
+        # The Hub's MCP tools only, in the background: which issues a session read or drafted on, and its status.
+        $hub = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10; 'async' = $true }
+        [void]$kept.Add([pscustomobject]@{ matcher = $HubToolsMatcher; hooks = @($hub) })
       } else {
         $ours = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10 }
         [void]$kept.Add([pscustomobject]@{ hooks = @($ours) })
@@ -457,6 +822,14 @@ function Set-ClaudeHook([switch]$Remove) {
   return $file
 }
 
+# A hook set by an older version (or edited by hand) is set again, as the
+# desktop app does when it starts: true when it was. One turned off is left off.
+function Repair-ClaudeHook {
+  if ((Get-HookState) -ne 'partial') { return $false }
+  $null = Set-ClaudeHook
+  return $true
+}
+
 function Confirm-Step([string]$Question, [bool]$Default) {
   if ($Yes) { return $true }
   $hint = if ($Default) { '[Y/n]' } else { '[y/N]' }
@@ -469,9 +842,11 @@ function Add-ClaudeHook {
   $file = Get-ClaudeSettingsFile
   Write-Host ''
   Write-Host 'Your Claude Code sessions can show under their task on the Hub: working,'
-  Write-Host 'waiting for you, or idle. Only the state and times are sent: never a prompt'
-  Write-Host "or a transcript. This adds a hook to your own Claude Code settings ($file);"
-  Write-Host 'a copy of the file is kept next to it.'
+  Write-Host 'waiting for you, or idle, with the Hub tools they called (the tool and the'
+  Write-Host 'issue or PR number) and the status their agent set; and they start knowing'
+  Write-Host 'where their task stands on the Hub (-Brief off turns that off). Never a'
+  Write-Host "prompt or a transcript. This adds a hook to your own Claude Code settings"
+  Write-Host "($file); a copy of the file is kept next to it."
   if (-not (Confirm-Step 'Add it?' $true)) {
     Write-Host 'Skipped. Run this script with -InstallHook to add it later.'
     return
@@ -640,13 +1015,36 @@ function Find-CommandPr([string]$Command, [string]$Slug) {
   return $null
 }
 
+# The event Claude Code sends, read as the UTF-8 it is: the console's input
+# encoding is the OEM code page on Windows, which garbles accents and emoji.
+function Read-HookInput([IO.Stream]$Stream = [Console]::OpenStandardInput()) {
+  $reader = New-Object IO.StreamReader($Stream, (New-Object Text.UTF8Encoding $false))
+  try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+
+# One line added to a file that hooks running at once also add to: the file
+# held alone while it is written (others wait a moment), so no line is lost.
+function Add-Line([string]$File, [string]$Line) {
+  $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($Line + "`n")
+  for ($try = 0; $try -lt 20; $try++) {
+    try {
+      $stream = New-Object IO.FileStream($File, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None)
+      try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+      return
+    } catch [IO.IOException] {
+      Start-Sleep -Milliseconds (Get-Random -Minimum 10 -Maximum 50)
+    }
+  }
+}
+
 # --- Claude Code hook: records the session's state. Fast, no network, never fails.
 if ($Hook) {
   try {
-    $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    $data = Read-HookInput | ConvertFrom-Json
     $event = [string]$data.hook_event_name
     $sid = [string]$data.session_id
-    $place = Find-Place ([string]$data.cwd) (Read-Config)
+    $hookConfig = Read-Config
+    $place = Find-Place ([string]$data.cwd) $hookConfig
     if ($null -ne $place -and $place -ne '') {
       # The task's "agent active" time.
       New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
@@ -656,12 +1054,63 @@ if ($Hook) {
       # A short hash: tells sessions apart without sending their id.
       $sha = [Security.Cryptography.SHA256]::Create()
       $id = (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sid)) | Select-Object -First 4 | ForEach-Object { $_.ToString('x2') }) -join '')
+      $toolName = [string]$data.tool_name
+      if ($event -eq 'PostToolUse' -and $toolName.StartsWith('mcp__aurora-hub__', [StringComparison]::Ordinal)) {
+        # A call to the Hub's tools runs in the background, maybe beside the session's other
+        # events: it goes to a file of its own and leaves the session's state as it is.
+        if ($null -eq $place) { exit 0 }
+        New-Item -ItemType Directory -Force -Path $SessionDir | Out-Null
+        $utf8 = New-Object Text.UTF8Encoding $false
+        if ($toolName -ceq 'mcp__aurora-hub__set_status') {
+          # A call the tool refused (no text) changes nothing; an empty text clears it.
+          if (-not ($data.tool_input.text -is [string])) { exit 0 }
+          $text = Get-StatusText $data.tool_input.text
+          if (-not $text) { $text = '' }
+          # To the millisecond: calls a moment apart keep their order, and an older one
+          # landing after a newer one changes nothing.
+          $nowUtc = [DateTime]::UtcNow
+          $statusFile = Join-Path $SessionDir "$id.status"
+          if (Test-Path -LiteralPath $statusFile) {
+            try {
+              $before = ConvertTo-Utc ((Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8 | ConvertFrom-Json).at)
+              if ($before -gt $nowUtc) { exit 0 }
+            } catch { }
+          }
+          # Not $status: that is the script's -Status switch.
+          $record = [ordered]@{ text = $text; at = $nowUtc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'") }
+          [IO.File]::WriteAllText($statusFile, ($record | ConvertTo-Json -Compress), $utf8)
+          exit 0
+        }
+        $call = Get-HubCall $data ([DateTime]::UtcNow)
+        if ($call) { Add-Line (Join-Path $SessionDir "$id.hub") ($call | ConvertTo-Json -Compress) }
+        exit 0
+      }
       $file = Join-Path $SessionDir "$id.json"
+      # Its Remote Control id, only while connected; gone again once an event comes without it.
+      $remote = Get-RemoteId $env:CLAUDE_CODE_BRIDGE_SESSION_ID
       if ($event -eq 'SessionEnd' -or $null -eq $place) {
         Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
       } else {
         $old = $null
         if (Test-Path -LiteralPath $file) { $old = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+        # An event that leaves the session as it is still tells whether it is connected now:
+        # one connected while it waits (`/remote-control`, then away from the PC) gets its link.
+        $leaveAsIs = {
+          if (-not $old) { exit 0 }
+          $was = $null
+          if ($old.PSObject.Properties.Name -contains 'remote') { $was = Get-RemoteId ([string]$old.remote) }
+          if ([string]$was -ceq [string]$remote) { exit 0 }
+          $rec = [ordered]@{}
+          foreach ($p in $old.PSObject.Properties) {
+            $v = $p.Value
+            # PowerShell 7 read the times as dates: written back as they were sent.
+            if ($v -is [DateTime]) { $v = $v.ToUniversalTime().ToString('o') }
+            $rec[$p.Name] = $v
+          }
+          $rec.remote = $remote
+          [IO.File]::WriteAllText($file, ($rec | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
+          exit 0
+        }
         $waitingFor = $null
         $keep = $false
         switch ($event) {
@@ -684,12 +1133,12 @@ if ($Hook) {
             } elseif ($kind -eq 'idle_prompt') {
               # A minute after the turn ended, with no answer typed: waiting for a reply,
               # unless a wait is already going on (it keeps its kind and its start).
-              if ($old -and [string]$old.state -eq 'waiting') { exit 0 }
+              if ($old -and [string]$old.state -eq 'waiting') { & $leaveAsIs }
               $state = 'waiting'; $waitingFor = 'reply'
             } elseif ($kind -in @('auth_success', 'auth_storage_failure', 'agent_completed', 'plugin_notification') -or $kind.StartsWith('quota_')) {
               # Not a wait (a sign-in, a usage limit, a mod's message…): the record
               # stays as it is, and a wait going on keeps its start.
-              exit 0
+              & $leaveAsIs
             } else {
               # An older Claude Code (no type), a background session needing input
               # (agent_needs_input) or a newer type: a wait, as before.
@@ -721,8 +1170,14 @@ if ($Hook) {
           id = $id; where = $place; state = $state; waitingFor = $waitingFor; startedAt = $started; at = $now; pr = $pr
           # Kept here only: the reporter reads its time, never its content.
           transcript = [string]$data.transcript_path
+          remote = $remote
         }
         [IO.File]::WriteAllText($file, ($record | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
+      }
+      # What Claude Code adds to the session's context: a task's briefing, on two events only.
+      if ($place -and $hookConfig.brief -ne $false) {
+        $text = Get-BriefText $event $place $id
+        if ($text) { [Console]::Out.Write($text) }
       }
     }
   } catch { }
@@ -785,8 +1240,9 @@ if ($Setup) {
   Save-Config $config
   if ($PSCommandPath -ne $Installed) { Copy-Item -LiteralPath $PSCommandPath -Destination $Installed -Force }
   Write-Host "Reported $($result.tasks) task(s) from $machine."
-  Install-Service
+  # The hook first: the service, once started, sets a partly set hook again, which would override a No.
   Add-ClaudeHook
+  Install-Service
   exit 0
 }
 
@@ -825,6 +1281,19 @@ if (-not $config) {
   exit 1
 }
 
+if ($Brief) {
+  $on = $Brief -eq 'on'
+  $config | Add-Member -NotePropertyName brief -NotePropertyValue $on -Force
+  Save-Config $config
+  if ($on) {
+    Write-Host 'Claude sessions in your tasks start knowing where the task stands on the Hub (from the next report).'
+  } else {
+    if (Test-Path -LiteralPath $BriefingDir) { Remove-Item -LiteralPath $BriefingDir -Recurse -Force }
+    Write-Host 'Briefing turned off: the hook prints nothing.'
+  }
+  exit 0
+}
+
 if ($Status) {
   $masked = if ($config.token) { $config.token.Substring(0, [Math]::Min(8, $config.token.Length)) + '…' } else { '(none)' }
   $refused = if (Test-HubAddress $config.hub) { '' } else { ' (not https: this version sends nothing, but a reporter installed before it still does; run -Setup again with the https address)' }
@@ -835,21 +1304,27 @@ if ($Status) {
   Write-Host "Follows: $slug (this checkout is a clone of it: $match)"
   Write-Host "PC name: $($config.machine)"
   Write-Host "Token:   $masked"
+  $briefing = if ($config.brief -eq $false) { 'off (-Brief on turns it on)' } else { 'on (-Brief off turns it off)' }
+  Write-Host "Brief:   $briefing"
   if (Test-Path $LogFile) { Write-Host "Last log lines ($LogFile):"; Get-Content $LogFile -Tail 3 | ForEach-Object { Write-Host "  $_" } }
   Write-Host ''
   Write-Host 'What it sends:'
-  Get-Report $config | ConvertTo-Json -Depth 5
+  Get-Report $config | ConvertTo-Json -Depth 10
   exit 0
 }
 
 if ($Once) {
   $result = Send-Report $config (Get-Report $config)
+  Update-Briefing $config
   Write-Host "Reported $($result.tasks) task(s)."
   exit 0
 }
 
 if ($Run) {
   Write-Log "reporter $Version started for $($config.machine)"
+  try {
+    if (Repair-ClaudeHook) { Write-Log 'Claude Code hook set again' }
+  } catch { Write-Log "could not set the Claude Code hook again: $($_.Exception.Message)" }
   $failing = $false
   while ($true) {
     try {
@@ -857,6 +1332,7 @@ if ($Run) {
       $config = Read-Config
       $null = Send-Report $config (Get-Report $config)
       if ($failing) { Write-Log 'reporting again'; $failing = $false }
+      Update-Briefing $config
     } catch {
       if (-not $failing) { Write-Log "report failed: $(Get-Error $_)" }
       $failing = $true

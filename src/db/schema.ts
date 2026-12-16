@@ -547,9 +547,9 @@ export interface AgentSession {
   pr?: number | null;
   /** While waiting: a tool use to approve, a question, or a reply (its turn ended); null when the reporter can't tell. */
   waitingFor?: WaitingFor | null;
-  /** Its latest calls to the Hub's MCP tools (the desktop app's hook): the tool, and the issue or PR it named. */
+  /** Its latest calls to the Hub's MCP tools (the reporter's hook): the tool, and the issue or PR it named. */
   hub?: HubCall[];
-  /** The status line its agent last set with the Hub's `set_status` tool (the desktop app's hook). */
+  /** The status line its agent last set with the Hub's `set_status` tool (the reporter's hook). */
   status?: AgentStatus | null;
   /**
    * Its Remote Control session id (`session_…`) while connected (the desktop
@@ -589,7 +589,7 @@ export const agentReporters = pgTable(
     version: text('version'),
     /** Claude Code sessions in the main checkout (not in a task's worktree). */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
-    /** Claude Code's hook on that PC (the desktop app's report; null: not told). */
+    /** Claude Code's hook on that PC (null: not told, as by a script before version 10). */
     hook: text('hook', { enum: ['on', 'partial', 'off'] }),
     /** The agent rule files main changed since the main checkout left it (null: not told). */
     rulesBehind: jsonb('rules_behind').$type<string[]>(),
@@ -1315,6 +1315,24 @@ export const showcaseReleasePlans = pgTable('showcase_release_plans', {
  */
 export const showcaseRoadmap = pgTable('showcase_roadmap', {
   issueNumber: integer('issue_number').primaryKey(),
+  /** The release notes' section it will be in (src/widgets/showcase.ts KINDS). */
+  kind: text('kind', { enum: ['breaking', 'new', 'fixed', 'performance', 'other'] }).notNull(),
+  title: text('title').notNull(),
+  blurb: text('blurb').notNull().default(''),
+  addedBy: text('added_by').notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * In the works on the Showcase (docs/showcase.md, "In the works"): an open
+ * PR an editor picked, in words a user reads. Once it merges, its entry in
+ * the next release takes these words; closed unmerged, the editors see it
+ * dropped. One row per PR.
+ */
+export const showcaseInTheWorks = pgTable('showcase_in_the_works', {
+  prNumber: integer('pr_number').primaryKey(),
   /** The release notes' section it will be in (src/widgets/showcase.ts KINDS). */
   kind: text('kind', { enum: ['breaking', 'new', 'fixed', 'performance', 'other'] }).notNull(),
   title: text('title').notNull(),

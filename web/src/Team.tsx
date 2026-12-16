@@ -134,8 +134,7 @@ function Body({ tab }: { tab: TeamTab }) {
     <>
       <header className="team-hero">
         <div>
-          <h1>Team</h1>
-          <p className="muted team-count">
+          <p className="page-lead team-count">
             {members.length} {members.length === 1 ? 'person' : 'people'} · {signedIn} signed in
           </p>
         </div>

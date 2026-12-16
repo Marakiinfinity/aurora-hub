@@ -49,10 +49,16 @@ const oauth: GitHubOAuth = {
   },
 };
 
-async function build(withKey = true, offered = true, signInLimit?: { max: number; timeWindow: number }) {
+async function build(
+  withKey = true,
+  offered = true,
+  signInLimit?: { max: number; timeWindow: number },
+  trustProxy?: string[],
+) {
   app = await buildServer({
     db,
     webhookSecret: 'x',
+    trustProxy,
     auth: {
       publicUrl: PUBLIC,
       org: 'Aurora-Viewer',
@@ -243,5 +249,37 @@ describe('letting the Hub comment as you', () => {
     expect((await grant()).statusCode).toBe(200);
     expect((await grant()).statusCode).toBe(200);
     expect((await grant()).statusCode).toBe(429);
+  });
+
+  // The proxy appends the address it saw to whatever X-Forwarded-For the client sent.
+  const loginVia = (xff: string, remoteAddress?: string) =>
+    app.inject({ method: 'GET', url: '/auth/login', headers: { 'x-forwarded-for': xff }, remoteAddress });
+
+  it('by default, keys the limit on the address a private proxy appended, not on one the client wrote before it', async () => {
+    await app.close();
+    await build(true, true, { max: 2, timeWindow: 60_000 });
+    // From the proxy on the private network (inject's 127.0.0.1, or 10.0.0.5).
+    expect((await loginVia('198.51.100.1, 203.0.113.9')).statusCode).toBe(302);
+    expect((await loginVia('198.51.100.2, 203.0.113.9', '10.0.0.5')).statusCode).toBe(302);
+    // A third forged left-most entry, the same client: still its limit.
+    expect((await loginVia('198.51.100.3, 203.0.113.9')).statusCode).toBe(429);
+    expect((await loginVia('198.51.100.3, 203.0.113.10')).statusCode).toBe(302);
+    // Straight from the internet: its own X-Forwarded-For is not believed.
+    expect((await loginVia('203.0.113.30', '192.0.2.7')).statusCode).toBe(302);
+    expect((await loginVia('203.0.113.31', '192.0.2.7')).statusCode).toBe(302);
+    expect((await loginVia('203.0.113.32', '192.0.2.7')).statusCode).toBe(429);
+  });
+
+  it("with the proxy's address named, believes X-Forwarded-For only from it", async () => {
+    await app.close();
+    await build(true, true, { max: 2, timeWindow: 60_000 }, ['10.0.0.5']);
+    // From the proxy: the address it appended.
+    expect((await loginVia('198.51.100.1, 203.0.113.9', '10.0.0.5')).statusCode).toBe(302);
+    expect((await loginVia('198.51.100.2, 203.0.113.9', '10.0.0.5')).statusCode).toBe(302);
+    expect((await loginVia('203.0.113.9', '10.0.0.5')).statusCode).toBe(429);
+    // Straight to the port, around the proxy: the header is ignored, the connection's address counts.
+    expect((await loginVia('203.0.113.20', '192.0.2.7')).statusCode).toBe(302);
+    expect((await loginVia('203.0.113.21', '192.0.2.7')).statusCode).toBe(302);
+    expect((await loginVia('203.0.113.22', '192.0.2.7')).statusCode).toBe(429);
   });
 });

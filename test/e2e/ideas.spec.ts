@@ -18,7 +18,7 @@ test('the team proposes and votes; a planner approves an idea, named on it; an i
 }) => {
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Ideas' }).click();
   await expect(page).toHaveURL(/\/ideas$/);
-  await expect(page.getByRole('heading', { name: 'Ideas', level: 2 })).toBeVisible();
+  await expect(page.getByText('Feature ideas the team votes on')).toBeVisible();
   // No threshold to set: a planner approves by hand.
   await expect(page.getByLabel('Score that approves an idea')).toHaveCount(0);
 
