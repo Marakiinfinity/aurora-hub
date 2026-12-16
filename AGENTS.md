@@ -382,7 +382,8 @@ and refuses what breaks a rule of this file:
   printing gh's token (rule 1);
 - `npm`, `npx`, `node`, `yarn`, `pnpm` or `corepack` on the machine itself:
   they go through `scripts/npm.sh` (CONTRIBUTING.md, "Set up");
-- `gh pr merge`: a merge goes through `scripts/merge-pr.sh`, which checks
+- `gh pr merge`, `--disable-auto` included (an auto-merge is cancelled on
+  GitHub): a merge goes through `scripts/merge-pr.sh`, which checks
   CodeRabbit's review and threads first ([Reviews](#reviews)); and
   resolving CodeRabbit's threads or asking it to approve
   (`resolveReviewThread`, `@coderabbitai resolve` or `approve`).

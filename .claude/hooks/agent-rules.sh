@@ -197,44 +197,9 @@ re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
 # gh's own options around pr merge: -R <repo>, --repo <repo>, --repo=<repo>.
 re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*'
 re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)'
-re_quoted='"[^"]*"|'"'"'[^'"'"']*'"'"
-re_word_only='^[^[:space:]"'"'"'\\]*$'
-# What the shell may turn into other words: an expansion ($X, ${X}), a
-# glob or a brace list can become -t, and a backslash or a stray quote
-# joins words.
-re_unread='["'"'"'\\$*?[{~]'
-# Turning an auto-merge off is no merge, but only --disable-auto as an
-# argument of its own: inside a quoted value (--subject "fix --disable-auto")
-# or as the value of an option that takes one (--subject --disable-auto,
-# -dt --disable-auto), gh still merges. Quotes are read as the shell joins them ("--disable-auto" is
-# the option, ''--disable-auto glued to --subject is its value); a value with
-# a space becomes one word, and what can't be read here (re_unread) counts as
-# a merge.
-merge_off() {
-    local rest=$1 read= quoted inner word prev= IFS=$' \t'
-    while [[ $rest =~ $re_quoted ]]; do
-        quoted=${BASH_REMATCH[0]}
-        inner=${quoted:1:${#quoted}-2}
-        read+=${rest%%"$quoted"*}
-        if [[ $inner =~ $re_word_only ]]; then read+=$inner; else read+=value; fi
-        rest=${rest#*"$quoted"}
-    done
-    read+=$rest
-    if [[ $read =~ $re_unread ]]; then return 1; fi
-    for word in $read; do
-        if [[ $word == --disable-auto ]]; then
-            # Only after a word that takes no value: a plain word, --x=y, or
-            # one of merge's switches. An option that may take a value takes
-            # this one, -dt too (-d -t, the subject).
-            case $prev in
-                [!-]* | --*=* | --admin | --auto | --delete-branch | --disable-auto | --merge | --rebase | --squash) return 0 ;;
-            esac
-            if [[ $prev =~ ^-[dmrs]+$ ]]; then return 0; fi
-        fi
-        prev=$word
-    done
-    return 1
-}
+# Every gh pr merge, --disable-auto too: telling a cancel from a merge means
+# reading words as the shell does, and each gap in that is a way past the
+# gate. An auto-merge is cancelled on GitHub.
 # The REST merge is a PUT on pulls/<n>/merge (a query string may follow); a
 # GET there only asks whether it merged. gh api sends GET unless a method
 # flag names another (the last one wins, -iX is -i -X), or a field or
@@ -282,7 +247,7 @@ for part in $text; do
                 refuse 'that prints gh'"'"'s token: an agent never reads one (AGENTS.md, rule 1). gh auth status tells whether gh is signed in.'
             fi
             merge=
-            if [[ $args =~ $re_gh_merge ]] && ! merge_off "$args"; then merge=yes; fi
+            if [[ $args =~ $re_gh_merge ]]; then merge=yes; fi
             shopt -s nocasematch
             if [[ $args =~ $re_api_merge ]]; then
                 rest=$args
