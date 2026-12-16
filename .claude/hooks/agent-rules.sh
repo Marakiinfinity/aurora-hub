@@ -198,14 +198,27 @@ re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
 re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*'
 re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)'
 re_quoted='"[^"]*"|'"'"'[^'"'"']*'"'"
-# Turning an auto-merge off is no merge, but only --disable-auto as an option
-# of its own: inside a quoted value (--subject "fix --disable-auto") or as
-# the value of an option that takes one (--subject --disable-auto), gh still
-# merges.
+re_word_only='^[^[:space:]"'"'"'\\]*$'
+re_unread='["'"'"'\\]'
+# Turning an auto-merge off is no merge, but only --disable-auto as an
+# argument of its own: inside a quoted value (--subject "fix --disable-auto")
+# or as the value of an option that takes one (--subject --disable-auto), gh
+# still merges. Quotes are read as the shell joins them ("--disable-auto" is
+# the option, ''--disable-auto glued to --subject is its value); a value with
+# a space becomes one word, and what can't be read here (a backslash, a stray
+# quote) counts as a merge.
 merge_off() {
-    local rest=$1 word prev= IFS=$' \t'
-    while [[ $rest =~ $re_quoted ]]; do rest=${rest/"${BASH_REMATCH[0]}"/ value }; done
-    for word in $rest; do
+    local rest=$1 read= quoted inner word prev= IFS=$' \t'
+    while [[ $rest =~ $re_quoted ]]; do
+        quoted=${BASH_REMATCH[0]}
+        inner=${quoted:1:${#quoted}-2}
+        read+=${rest%%"$quoted"*}
+        if [[ $inner =~ $re_word_only ]]; then read+=$inner; else read+=value; fi
+        rest=${rest#*"$quoted"}
+    done
+    read+=$rest
+    if [[ $read =~ $re_unread ]]; then return 1; fi
+    for word in $read; do
         if [[ $word == --disable-auto ]]; then
             case $prev in
                 -b | --body | -F | --body-file | -t | --subject | -A | --author-email | --match-head-commit | -R | --repo) ;;
