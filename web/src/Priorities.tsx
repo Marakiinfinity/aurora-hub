@@ -419,14 +419,30 @@ function ReviewDutyField({
   const text = typed ?? String(saved ?? 10);
   const n = Number(text);
   const valid = Number.isInteger(n) && n >= 1 && n <= MAX_DUTY;
-  const busy = p.reviewer.isPending;
-  // What was typed stays shown until it is saved: a failed save keeps it.
+  // Busy from the click itself: the mutation's own pending state reaches this sheet a timer later, and a
+  // count typed in between was dropped (disabled under the cursor, then cleared by the save's success).
+  const [saving, setSaving] = useState(false);
+  const busy = saving || p.reviewer.isPending;
+  // What was typed stays shown until it is saved: a failed save keeps it, and so does a count typed since.
   const save = (k: DutyKind, count: number) => {
     setPicked(k);
-    p.reviewer.mutate(
-      { login, reviews: true, duty: k === 'none' ? null : k === 'most' ? { kind: 'most' } : { kind: k, count } },
-      { onSuccess: () => setTyped(null), onSettled: () => setPicked(null) },
-    );
+    setSaving(true);
+    p.reviewer
+      .mutateAsync({
+        login,
+        reviews: true,
+        duty: k === 'none' ? null : k === 'most' ? { kind: 'most' } : { kind: k, count },
+      })
+      .then(
+        () => setTyped((t) => (t === null || (k !== 'atLeast' && k !== 'upTo') || Number(t) === count ? null : t)),
+        () => {
+          // Shown by the page's failed line (usePriorities' onError); the count typed stays.
+        },
+      )
+      .finally(() => {
+        setPicked(null);
+        setSaving(false);
+      });
   };
   const counted = kind === 'atLeast' || kind === 'upTo';
   // A press on a mode while the count has focus: the mode's click saves both, so the count's blur
