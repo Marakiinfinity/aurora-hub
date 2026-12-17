@@ -643,7 +643,13 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     for (const p of open) {
       if (same(p.author, login) || placeOf(p, now).lane !== 'founder') continue;
       act.push(
-        prItem(p, { relation: 'reviewer', reason: 'founder-review', why: 'waits for a founder: approve it on GitHub' }),
+        prItem(p, {
+          relation: 'reviewer',
+          // A maintainer's: it holds a merge, as their other moves do.
+          role: maintainer ? 'maintainer' : hat,
+          reason: 'founder-review',
+          why: 'waits for a founder: approve it on GitHub',
+        }),
       );
     }
   }

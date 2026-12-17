@@ -121,8 +121,12 @@ export function buildReviews(login: string, snap: Snapshot, now = new Date(snap.
         : [],
     )
     .sort((a, b) => (b.days ?? 0) - (a.days ?? 0) || a.number - b.number);
-  const pending = pendingReviews(entries, login);
-  const waiting = new Set([...pending.merge, ...pending.decision].map((e) => e.number));
+  const all = pendingReviews(entries, login);
+  // Approved, but GitHub won't merge it before a founder approves (the pipeline's founder lane):
+  // nothing to merge yet, nor is it left out. Here, not in the port of the script.
+  const founders = new Set(prs.filter((p) => p.founderReview === 'waiting').map((p) => p.number));
+  const pending = { ...all, merge: all.merge.filter((e) => !founders.has(e.number)) };
+  const waiting = new Set([...all.merge, ...all.decision].map((e) => e.number));
   return {
     login,
     computedAt: snap.computedAt,

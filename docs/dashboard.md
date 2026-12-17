@@ -626,7 +626,7 @@ A founder's move (**Approve on GitHub**, `founder-review`) is a PR waiting
 on the founders ([Pull requests](#pull-requests)), for each member of the
 team (read from GitHub hourly), whatever their role, never their own PR, and
 not limited by Focus only: GitHub won't merge it before one of them
-approves. Its author sees it In flight, **Waiting for a founder**. A
+approves. Its author sees it In flight, **Waiting on a founder**. A
 maintainer isn't asked to merge it until then.
 
 Within a stage, the queue's order ([priorities](priorities.md)); sessions

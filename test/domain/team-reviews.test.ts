@@ -6,7 +6,10 @@ import { founderReviewOf, teamReviewsOf } from '../../src/domain/team-reviews.js
 
 const team = (slug: string, asCodeOwner = true) => ({ asCodeOwner, requestedReviewer: { __typename: 'Team', slug } });
 const user = () => ({ asCodeOwner: true, requestedReviewer: { __typename: 'User' } });
-const asked = (slug: string) => ({ __typename: 'ReviewRequestedEvent', requestedReviewer: { __typename: 'Team', slug } });
+const asked = (slug: string) => ({
+  __typename: 'ReviewRequestedEvent',
+  requestedReviewer: { __typename: 'Team', slug },
+});
 const removed = (slug: string) => ({
   __typename: 'ReviewRequestRemovedEvent',
   requestedReviewer: { __typename: 'Team', slug },

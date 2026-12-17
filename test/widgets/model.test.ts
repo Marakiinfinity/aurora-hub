@@ -114,6 +114,13 @@ describe('widgets', () => {
     const m = buildShared('queue', s);
     if (m.id !== 'queue') throw new Error();
     expect(numbers(m)).toEqual([2]);
+    // Reviewed, but GitHub won't merge it before a founder approves: not ready.
+    const held = buildShared('queue', {
+      ...s,
+      prs: s.prs.map((p) => (p.number === 2 ? { ...p, founderReview: 'waiting' as const } : p)),
+    });
+    if (held.id !== 'queue') throw new Error();
+    expect(numbers(held)).toEqual([]);
   });
 
   it('mergequeue: the queued PRs by position with their stage, then auto-merge requests', () => {

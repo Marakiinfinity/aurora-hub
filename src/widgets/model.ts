@@ -522,8 +522,12 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
     case 'mergequeue':
       return { id, ...base, ...buildMergeQueue(prs, snap.queueRuns, prView) };
     case 'queue':
-      // The queued PRs have their own card (mergequeue): the ready ones only.
-      return { id, ...base, items: prs.filter((p) => isQueue(p) && !p.state.queue.state).map(prView) };
+      // The queued PRs have their own card (mergequeue): the ready ones only, not those a founder holds.
+      return {
+        id,
+        ...base,
+        items: prs.filter((p) => isQueue(p) && !p.state.queue.state && p.founderReview !== 'waiting').map(prView),
+      };
     case 'waiting':
       return { id, ...base, items: prs.filter(isWaiting).map(prView) };
     case 'review':

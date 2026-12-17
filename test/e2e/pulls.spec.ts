@@ -41,7 +41,7 @@ test('a reviewed PR waits on a founder; one not reviewed yet says it will', asyn
   await page.goto('/auth/login?next=%2Fpulls');
   const founder = lane(page, 'Waiting on a founder');
   // Reviewed, but GitHub won't merge it yet: never "Ready to merge".
-  await expect(founder.locator('.row', { hasText: '#49' })).toContainText('Waiting for a founder');
+  await expect(founder.locator('.row', { hasText: '#49' })).toContainText('Waiting on a founder');
   await expect(founder.locator('.row', { hasText: '#49' })).not.toContainText('Ready to merge');
   // #45 is not reviewed yet: still to review, tagged for what comes after.
   await expect(lane(page, 'To review').locator('.row', { hasText: '#45' })).toContainText('founder review');

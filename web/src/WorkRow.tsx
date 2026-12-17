@@ -318,8 +318,7 @@ export function prReason(pr: PrView): RowProps['reason'] {
   if (pr.waiting === 'CHANGES ASKED') return { text: 'Changes asked', tone: 'warn' };
   if (pr.review.state === 'Warn' || pr.review.state === 'Fail') return { text: 'Needs a decision', tone: 'warn' };
   // Reviewed, but GitHub won't merge it before a founder approves (the Viewer's code owners).
-  if (pr.review.state === 'Ok' && pr.founderReview === 'waiting')
-    return { text: 'Waiting for a founder', tone: 'warn' };
+  if (pr.review.state === 'Ok' && pr.founderReview === 'waiting') return { text: 'Waiting on a founder', tone: 'warn' };
   if (pr.review.state === 'Ok') return { text: 'Ready to merge' };
   if (pr.ci.state === 'Run') return { text: 'CI running' };
   return null;
@@ -419,7 +418,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   highlighted: { text: 'Look at it', theirs: 'Highlighted for them' },
   'in-progress': { text: 'In progress' },
   'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
-  'awaits-founder': { text: 'Waiting for a founder', tone: 'warn' },
+  'awaits-founder': { text: 'Waiting on a founder', tone: 'warn' },
   ready: { text: 'Ready to merge' },
   'merge-queue': { text: 'In the merge queue', tone: 'teal' },
   'no-pr': { text: 'Open a PR', tone: 'amber', theirs: 'No PR yet' },

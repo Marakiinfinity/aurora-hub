@@ -243,8 +243,12 @@ describe('a person’s work', () => {
     expect(item(m, 'pr-40')).toMatchObject({ stage: 'act', reason: 'founder-review', relation: 'reviewer' });
     expect(item(m, 'pr-41')).toMatchObject({ stage: 'flight', reason: 'awaits-founder', relation: 'author' });
     expect(m.items.filter((i) => i.key === 'pr-40')).toHaveLength(1);
-    // A maintainer founder: a founder's move, not one to merge.
-    expect(item(buildMyWork('alice', s, MAINTAINER), 'pr-40')?.reason).toBe('founder-review');
+    expect(item(m, 'pr-40')?.role).toBe('dev');
+    // A maintainer founder: a founder's move, not one to merge, under their Maintainer hat.
+    expect(item(buildMyWork('alice', s, MAINTAINER), 'pr-40')).toMatchObject({
+      reason: 'founder-review',
+      role: 'maintainer',
+    });
     // Someone else, or nobody once the founders can't be listed.
     expect(item(buildMyWork('dan', s, DEV), 'pr-40')).toBeUndefined();
     expect(item(buildMyWork('alice', { ...s, founders: [] }, DEV), 'pr-40')).toBeUndefined();

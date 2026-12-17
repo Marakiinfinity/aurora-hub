@@ -134,4 +134,19 @@ describe('the Reviews page', () => {
     expect(m.stale).toEqual([expect.objectContaining({ number: 44, login: 'tom', days: 4 })]);
     expect(m.staleDays).toBe(3);
   });
+
+  it('leaves a PR waiting on a founder out of those to merge, without calling it left out', () => {
+    const s = snap(
+      [
+        snapPr(pr(43, { rollup: 'SUCCESS' }), {
+          events: [{ kind: 'Approved', by: 'maya', at: hoursAgo(50) }],
+          founderReview: 'waiting',
+        }),
+      ],
+      [],
+    );
+    const m = buildReviews('maya', s);
+    expect(m.pending.merge).toEqual([]);
+    expect(m.leftOut).toEqual([]);
+  });
 });
