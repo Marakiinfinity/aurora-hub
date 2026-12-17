@@ -18,6 +18,10 @@ Closes #<issue> (or "No issue")
 
 <!-- UI changes, with fixture data only: scripts/pr-screenshots.sh prints the Markdown (CONTRIBUTING.md, "Screenshots"). -->
 
+## Limits and follow-up
+
+<!-- What this PR leaves undone: follow-ups, known limits, what to check once deployed. "None" if nothing. A maintainer files them in the plan at merge (AGENTS.md, "The Plan"). -->
+
 ## Tests
 
 - [ ] `scripts/npm.sh run lint`, `typecheck` and `test` pass

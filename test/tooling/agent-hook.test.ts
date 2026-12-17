@@ -61,7 +61,7 @@ const REFUSED: [string, string][] = [
   ['scripts/init-secrets.sh', 'secrets'],
   ['npm test', 'scripts/npm.sh'],
   ['npx tsc --noEmit', 'scripts/npm.sh'],
-  ['node scripts/archive-tasks.mjs', 'scripts/npm.sh'],
+  ['node scripts/pr-conventions.mjs', 'scripts/npm.sh'],
   ['cd ../task && npm ci', 'scripts/npm.sh'],
   ['FOO=1 npm run lint', 'scripts/npm.sh'],
   ['env CI=1 node x.js', 'scripts/npm.sh'],

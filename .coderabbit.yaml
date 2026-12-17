@@ -89,7 +89,6 @@ reviews:
 
   # Generated or archived files.
   path_filters:
-    - "!docs/TASKS_ARCHIVE.md"
     - "!drizzle/meta/**"
     - "!package-lock.json"
     - "!desktop/Cargo.lock"
@@ -172,15 +171,6 @@ reviews:
         The agents' hook runs on every agent's machine: check what it
         refuses and lets through, and that `test/tooling/agent-hook.test.ts`
         changes with it.
-
-    - path: "TASKS.md"
-      instructions: |
-        Only check that the lines this PR adds or changes use the markers
-        (✅ done, 🟡 merged but not checked on a deployment, 🔧 in progress,
-        ⬜ to do), name their issue (or say there is none), the task's
-        worktree name, and do not rewrite other tasks' lines (a 🟡 that
-        becomes ✅ is allowed). A line may name its PR only once the PR
-        exists.
 
   pre_merge_checks:
     # The PR conventions check reads the title and the description.
