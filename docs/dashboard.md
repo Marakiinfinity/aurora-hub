@@ -624,10 +624,11 @@ issue: a stuck PR that is next for them to review stays a review of theirs.
 
 A founder's move (**Approve on GitHub**, `founder-review`) is a PR waiting
 on the founders ([Pull requests](#pull-requests)), for each member of the
-team (read from GitHub hourly), whatever their role, never their own PR, and
-not limited by Focus only: GitHub won't merge it before one of them
-approves. Its author sees it In flight, **Waiting on a founder**. A
-maintainer isn't asked to merge it until then.
+team (read from GitHub hourly), whatever their role, never their own PR,
+under their Maintainer hat when they have one, and whatever labels **Focus
+only** keeps: GitHub won't merge it before one of them approves. Its author
+sees it In flight, **Waiting on a founder**. A maintainer isn't asked to
+merge it until then.
 
 Within a stage, the queue's order ([priorities](priorities.md)); sessions
 come first in Act now, the next reviews keep the queue's order, and quiet
@@ -1177,17 +1178,19 @@ address leads here, and the dashboard's five PR cards.
 | Merge queue           | in the merge queue, or auto-merge is on | 2 hours, 6 hours  |
 
 **Waiting on a founder**: in the Viewer, a PR that touches a path of
-`.github/CODEOWNERS` gets the founders team asked for its review, and the
-ruleset of `main` blocks its merge until a founder other than its author
-approves it on GitHub (the automated check asks them too, on a doubt).
-GitHub's own review decision doesn't say it, so the Hub reads the teams
-asked (pending, or in the PR's timeline: GitHub drops the request once a
-member comments) and the reviews made on behalf of each
-(`src/domain/team-reviews.ts`). A ✅ PR the founders were asked for waits
-here until one of them approves; changes asked on the team's behalf undo an
-approval. Before its review, its row carries a **founder review** tag. The
-team is hub.config.yaml `founders.team` (`founders`). The lane shows only
-when a PR is in it, like every lane.
+`.github/CODEOWNERS` gets the founders team asked for its review as code
+owners, and the ruleset of `main` blocks its merge until a founder other
+than its author approves it on GitHub. GitHub's own review decision doesn't
+say it, so the Hub reads the teams asked (pending, or in the PR's timeline
+and not removed since: GitHub drops the pending request once a member
+comments) and the reviews (`src/domain/team-reviews.ts`). Only a code-owner
+request counts: a founder asked by hand, on a doubt, holds no merge, and the
+PR stays where it was. A ✅ PR the founders were asked for as code owners
+waits here until one of them approves, on the team's behalf or not; changes
+asked on the team's behalf undo an approval. Before its review, its row
+carries a **founder review** tag. The team is hub.config.yaml
+`founders.team` (`founders`). The lane shows only when a PR is in it, like
+every lane. Reviews' to merge and the `queue` widget leave such a PR out.
 
 A PR's time in its lane runs from when it joined the merge queue, from when
 its last review was posted (Needs a decision, Waiting on a founder, Ready to merge, and an

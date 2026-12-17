@@ -65,6 +65,14 @@ test("a PR waiting on a founder is in each founder's Act now", async ({ page, co
   await expect(row).not.toContainText('Ready to merge');
 });
 
+test('its author sees their PR waiting on a founder on their track', async ({ page }) => {
+  // tester wrote #49 (fixtures.ts): In flight, at Ready on Today's My PRs, waiting on a founder.
+  await page.goto('/auth/login?next=%2Ftoday');
+  const strip = page.locator('.side-panel', { has: page.getByRole('heading', { name: 'My PRs' }) });
+  await expect(strip).toContainText('#49');
+  await expect(strip).toContainText('Waiting on a founder');
+});
+
 test('views narrow it, and the sort reorders it', async ({ page }) => {
   await page.goto('/auth/login?next=%2Fpulls');
   // The page's own views: the sidebar's role selector has an All too.
