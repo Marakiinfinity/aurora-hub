@@ -93,7 +93,9 @@ test('on a wide screen the Control room opens on its seven Flow tiles, above Nee
   await expect(flow.locator('.tile')).toHaveCount(7);
   const needsYou = page.getByRole('heading', { name: 'Needs you' });
   const [flowBox, needsBox] = [await flow.boundingBox(), await needsYou.boundingBox()];
-  expect(flowBox && needsBox && flowBox.y < needsBox.y).toBe(true);
+  if (!flowBox || !needsBox) throw new Error('Flow or Needs you is not on the page');
+  // Its bottom, not its top: side by side, Flow's top could sit a little higher too.
+  expect(flowBox.y + flowBox.height).toBeLessThanOrEqual(needsBox.y);
 });
 
 test('under 1100 px the Control room opens on Needs you, its seven figures folded into one line', async ({ page }) => {
