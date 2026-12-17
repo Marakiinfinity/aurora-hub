@@ -73,7 +73,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '10'
+$Version = '11'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -527,13 +527,43 @@ function Get-BriefFile([string]$Dir, [string]$Name) {
   return (Join-Path $Dir "$hash.json")
 }
 
-# One line as the hook may print it: printable, 200 characters at most, on one line.
+# One line as the hook may print it, as the desktop app cleans it
+# (desktop/src/briefing.rs, clean): without what Claude would read and a
+# person would not see (Unicode's default ignorable characters: the format
+# characters an ask refuses, a status's hidden ones, the variation selectors,
+# the combining grapheme joiner, the Hangul and Khmer fillers; and the blank
+# braille pattern), control characters as spaces, spaces and the line and
+# paragraph separators collapsed to one, then cut at 200 characters.
 function Get-BriefLine([string]$Line) {
   if (-not $Line) { return $null }
-  $chars = [regex]::Matches($Line, '[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]') | Select-Object -First 200 | ForEach-Object {
-    if ($_.Value.Length -eq 1 -and [char]::IsControl($_.Value[0])) { ' ' } else { $_.Value }
+  # First and last code point of each range.
+  $unseen = @(
+    0xad, 0xad, 0x34f, 0x34f, 0x600, 0x605, 0x61c, 0x61c, 0x6dd, 0x6dd, 0x70f, 0x70f,
+    0x890, 0x891, 0x8e2, 0x8e2, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180f,
+    0x200b, 0x200f, 0x202a, 0x202e, 0x2060, 0x206f, 0x2800, 0x2800, 0x3164, 0x3164,
+    0xfe00, 0xfe0f, 0xfeff, 0xfeff, 0xffa0, 0xffa0, 0xfff0, 0xfffb, 0x110bd, 0x110bd,
+    0x110cd, 0x110cd, 0x13430, 0x1343f, 0x1bca0, 0x1bca3, 0x1d173, 0x1d17a, 0xe0000, 0xe0fff
+  )
+  $kept = New-Object Text.StringBuilder
+  $i = 0
+  while ($i -lt $Line.Length) {
+    $n = 1
+    $cp = [int]$Line[$i]
+    if ([char]::IsHighSurrogate($Line[$i]) -and $i + 1 -lt $Line.Length -and [char]::IsLowSurrogate($Line[$i + 1])) {
+      $n = 2
+      $cp = [char]::ConvertToUtf32($Line[$i], $Line[$i + 1])
+    }
+    if ($cp -lt 0x20 -or ($cp -ge 0x7f -and $cp -le 0x9f)) { [void]$kept.Append(' ') }
+    else {
+      $hidden = $false
+      for ($r = 0; $r -lt $unseen.Count -and -not $hidden; $r += 2) { $hidden = $cp -ge $unseen[$r] -and $cp -le $unseen[$r + 1] }
+      if (-not $hidden) { [void]$kept.Append($Line.Substring($i, $n)) }
+    }
+    $i += $n
   }
-  $text = ($chars -join '').Trim()
+  $text = ([regex]::Replace($kept.ToString(), '\s+', ' ')).Trim()
+  # Counted in characters, as the app counts them: an emoji outside the BMP is one.
+  $text = (([regex]::Matches($text, '[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]') | Select-Object -First 200 | ForEach-Object { $_.Value }) -join '').TrimEnd()
   if (-not $text) { return $null }
   return $text
 }
