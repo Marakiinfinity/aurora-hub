@@ -73,7 +73,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '11'
+$Version = '12'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -130,9 +130,23 @@ function Write-Log([string]$Message) {
   } catch { }
 }
 
+# ConvertFrom-Json in PowerShell 6+ turns ISO-like strings into dates, which
+# would rewrite an agent's status or a task name that looks like one; DateKind
+# String (PowerShell 7.5+) keeps the text as the desktop app reads it. Looked
+# up once: the hook reads JSON on every Claude Code event.
+function Read-JsonText([string]$Text) {
+  if ($null -eq $script:JsonDateKind) {
+    $script:JsonDateKind = (Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')
+  }
+  if ($script:JsonDateKind) {
+    return ($Text | ConvertFrom-Json -DateKind String)
+  }
+  return ($Text | ConvertFrom-Json)
+}
+
 function Read-Config {
   if (-not (Test-Path $ConfigFile)) { return $null }
-  return (Get-Content $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json)
+  return (Read-JsonText (Get-Content $ConfigFile -Raw -Encoding UTF8))
 }
 
 function Save-Config($Config) {
@@ -413,7 +427,7 @@ function Get-Sessions {
   $all = New-Object System.Collections.ArrayList
   foreach ($f in (Get-ChildItem -Path $SessionDir -Filter '*.json')) {
     try {
-      $x = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+      $x = Read-JsonText (Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8)
       $at = ConvertTo-Utc $x.at
     } catch {
       Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
@@ -452,7 +466,7 @@ function Get-Sessions {
       $calls = New-Object System.Collections.ArrayList
       foreach ($line in $lines) {
         try {
-          $c = $line | ConvertFrom-Json
+          $c = Read-JsonText $line
           $call = [ordered]@{ tool = [string]$c.tool }
           if ($c.number) { $call.number = [long]$c.number }
           $call.at = ConvertTo-Iso (ConvertTo-Utc $c.at)
@@ -469,7 +483,7 @@ function Get-Sessions {
     # The status its agent set; none once cleared.
     if (Test-Path -LiteralPath $statusFile) {
       try {
-        $st = Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $st = Read-JsonText (Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8)
         $text = Get-StatusText ([string]$st.text)
         $stAt = ConvertTo-Utc $st.at
         if ($text -and $stAt) { $session.status = [ordered]@{ text = $text; at = $stAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'") } }
@@ -570,7 +584,7 @@ function Get-BriefLine([string]$Line) {
 
 # Written whole or not at all: the hook may read it at any moment.
 function Write-Whole([string]$File, [string]$Text) {
-  $tmp = [IO.Path]::ChangeExtension($File, '.tmp')
+  $tmp = "$File.$([Guid]::NewGuid().ToString('N')).tmp"
   [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
   Move-Item -LiteralPath $tmp -Destination $File -Force
 }
@@ -624,13 +638,13 @@ function Get-BriefText([string]$Event, [string]$Task, [string]$Session) {
   if (-not (Test-Path -LiteralPath $file)) { return $null }
   if (([DateTime]::UtcNow - (Get-Item -LiteralPath $file).LastWriteTimeUtc).TotalMinutes -gt 10) { return $null }
   # ForEach-Object: Windows PowerShell 5.1's ConvertFrom-Json writes a JSON array as one object.
-  try { $raw = @(Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }) } catch { return $null }
+  try { $raw = @(Read-JsonText (Get-Content -LiteralPath $file -Raw -Encoding UTF8) | ForEach-Object { $_ }) } catch { return $null }
   $lines = @($raw | ForEach-Object { Get-BriefLine ([string]$_) } | Where-Object { $_ } | Select-Object -First 10)
   $shownDir = Join-Path $BriefingDir 'shown'
   $shownFile = Get-BriefFile $shownDir $Session
   $shown = $null
   if (Test-Path -LiteralPath $shownFile) {
-    try { $shown = @(Get-Content -LiteralPath $shownFile -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }) } catch { }
+    try { $shown = @(Read-JsonText (Get-Content -LiteralPath $shownFile -Raw -Encoding UTF8) | ForEach-Object { $_ }) } catch { }
   }
   if ($null -eq $shown) { $Event = 'SessionStart' }
   if ($Event -eq 'SessionStart') {
@@ -779,24 +793,51 @@ function Get-HookState([string]$File = (Get-ClaudeSettingsFile)) {
   try {
     $raw = Get-Content -LiteralPath $File -Raw -Encoding UTF8
     if (-not $raw -or -not $raw.Trim()) { return 'off' }
-    $settings = $raw | ConvertFrom-Json
+    $settings = Read-JsonText $raw
   } catch { return $null }
   if ($settings.PSObject.Properties.Name -contains 'disableAllHooks' -and $settings.disableAllHooks -is [bool] -and $settings.disableAllHooks) { return 'off' }
   $ours = { param($group) @(@($group.hooks) | Where-Object { [string]$_.command -like '*hub-reporter.ps1*' }).Count -gt 0 }
   $hooks = $settings.hooks
   $set = 0
-  foreach ($event in @($HookEvents) + @($PrHookEvent)) {
+  foreach ($event in @($HookEvents)) {
     if ($hooks -and $hooks.PSObject.Properties.Name -contains $event) {
       if (@(@($hooks.$event) | Where-Object { & $ours $_ }).Count) { $set++ }
     }
   }
-  $hubEntry = $false
-  if ($hooks -and $hooks.PSObject.Properties.Name -contains $PrHookEvent) {
-    $hubEntry = @(@($hooks.$PrHookEvent) | Where-Object { [string]$_.matcher -ceq 'mcp__aurora-hub__.*' -and (& $ours $_) }).Count -gt 0
-  }
-  if ($set -eq 0) { return 'off' }
-  if ($set -eq @($HookEvents).Count + 1 -and $hubEntry) { return 'on' }
+  $post = @()
+  if ($hooks -and $hooks.PSObject.Properties.Name -contains $PrHookEvent) { $post = @($hooks.$PrHookEvent) }
+  $ghEntry = @($post | Where-Object {
+      [string]$_.matcher -ceq 'Bash' -and @(@($_.hooks) | Where-Object {
+        [string]$_.command -like '*hub-reporter.ps1*' -and [string]$_.'if' -like 'Bash(gh pr *)'
+      }).Count -gt 0
+    }).Count -gt 0
+  $hubEntry = @($post | Where-Object { [string]$_.matcher -ceq 'mcp__aurora-hub__.*' -and (& $ours $_) }).Count -gt 0
+  $anyPost = @($post | Where-Object { & $ours $_ }).Count -gt 0
+  if ($set -eq 0 -and -not $anyPost) { return 'off' }
+  if ($set -eq @($HookEvents).Count -and $ghEntry -and $hubEntry) { return 'on' }
   return 'partial'
+}
+
+# An Aurora Hub desktop app hook command: its path has aurorahub's letters
+# (any case, package or AppImage) and it ends in its claude-hook argument;
+# desktop/src/hook.rs's is_app_hook. The script's own hook only has
+# hub-reporter.ps1, so the two can be told apart and not both installed.
+function Test-AppHookCommand([string]$Command) {
+  if (-not $Command) { return $false }
+  $letters = -join ([regex]::Matches($Command, '[A-Za-z0-9]') | ForEach-Object { $_.Value.ToLowerInvariant() })
+  return $letters.Contains('aurorahub') -and $Command.TrimEnd().EndsWith('claude-hook')
+}
+
+function Test-DesktopAppHook($Settings) {
+  if (-not $Settings -or -not ($Settings.PSObject.Properties.Name -contains 'hooks') -or -not $Settings.hooks) { return $false }
+  foreach ($event in @($Settings.hooks.PSObject.Properties)) {
+    foreach ($group in @($event.Value)) {
+      foreach ($hook in @($group.hooks)) {
+        if (Test-AppHookCommand ([string]$hook.command)) { return $true }
+      }
+    }
+  }
+  return $false
 }
 
 # Adds the hook to your own Claude Code settings (or, with -Remove, takes it
@@ -806,7 +847,10 @@ function Set-ClaudeHook([switch]$Remove) {
   $settings = $null
   if (Test-Path -LiteralPath $file) {
     $raw = Get-Content -LiteralPath $file -Raw -Encoding UTF8
-    if ($raw -and $raw.Trim()) { $settings = $raw | ConvertFrom-Json }
+    if ($raw -and $raw.Trim()) { $settings = Read-JsonText $raw }
+    if (-not $Remove -and (Test-DesktopAppHook $settings)) {
+      throw "the Aurora Hub desktop app's hook is installed beside this script's; two hooks would both record and brief this PC. Remove it in the app's settings before installing the script's."
+    }
     Copy-Item -LiteralPath $file -Destination "$file.bak-hub-reporter" -Force
   } else {
     New-Item -ItemType Directory -Force -Path (Split-Path $file -Parent) | Out-Null
@@ -1070,7 +1114,7 @@ function Add-Line([string]$File, [string]$Line) {
 # --- Claude Code hook: records the session's state. Fast, no network, never fails.
 if ($Hook) {
   try {
-    $data = Read-HookInput | ConvertFrom-Json
+    $data = Read-JsonText (Read-HookInput)
     $event = [string]$data.hook_event_name
     $sid = [string]$data.session_id
     $hookConfig = Read-Config
@@ -1102,7 +1146,7 @@ if ($Hook) {
           $statusFile = Join-Path $SessionDir "$id.status"
           if (Test-Path -LiteralPath $statusFile) {
             try {
-              $before = ConvertTo-Utc ((Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8 | ConvertFrom-Json).at)
+              $before = ConvertTo-Utc ((Read-JsonText (Get-Content -LiteralPath $statusFile -Raw -Encoding UTF8)).at)
               if ($before -gt $nowUtc) { exit 0 }
             } catch { }
           }
@@ -1122,7 +1166,7 @@ if ($Hook) {
         Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
       } else {
         $old = $null
-        if (Test-Path -LiteralPath $file) { $old = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+        if (Test-Path -LiteralPath $file) { $old = Read-JsonText (Get-Content -LiteralPath $file -Raw -Encoding UTF8) }
         # An event that leaves the session as it is still tells whether it is connected now:
         # one connected while it waits (`/remote-control`, then away from the PC) gets its link.
         $leaveAsIs = {
@@ -1245,7 +1289,9 @@ if ($Setup) {
   $token = (New-Object System.Net.NetworkCredential('', $secure)).Password.Trim()
   if (-not $token -and $old) { $token = $old.token }
 
-  $config = [ordered]@{ hub = $Hub; repo = $repo; machine = $machine; token = $token; base = 'origin/main' }
+  # Not $brief: that is the -Brief parameter, which only takes 'on' or 'off'.
+  $keepBrief = if ($old -and $old.PSObject.Properties.Name -contains 'brief' -and $old.brief -is [bool]) { $old.brief } else { $true }
+  $config = [ordered]@{ hub = $Hub; repo = $repo; machine = $machine; token = $token; base = 'origin/main'; brief = $keepBrief }
   $slug = Get-ExpectedRepo $config
   if (-not (Test-Checkout $repo $slug)) {
     Write-Host "$repo is not a clone of $slug (none of its remotes is github.com/$slug)."

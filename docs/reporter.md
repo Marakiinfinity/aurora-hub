@@ -159,7 +159,10 @@ goes in a repository.
 settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR`), keeping a copy
 as `settings.json.bak-hub-reporter`; `-InstallHook` and `-UninstallHook` do
 it later, and `-Uninstall` takes it out. Other hooks and settings stay as
-they are.
+they are. The script (from version 12) refuses to add its hook while the
+desktop app's hook is installed: two hooks would both record and brief sessions; remove the app's
+hook in its settings first. `-Setup` keeps the `-Brief` setting when run
+again.
 
 On `SessionStart`, `UserPromptSubmit`, `Notification`, `Stop` and
 `SessionEnd` the hook writes the session's state to a small local file, with

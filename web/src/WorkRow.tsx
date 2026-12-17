@@ -427,6 +427,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'runs-pending': { text: 'Runs to approve' },
   slot: { text: 'Waiting for a review slot' },
   'with-qa': { text: 'With the QA', tone: 'teal' },
+  'with-reporter': { text: 'With the reporter' },
   'with-author': { text: 'With the author' },
   draft: { text: 'Draft' },
   'on-hold': { text: 'On hold' },

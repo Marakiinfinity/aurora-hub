@@ -61,7 +61,7 @@ const HINTS: Record<TodayGroup['id'], string> = {
   flight:
     'Your work under way: In progress issues (quiet ones first), PRs waiting for a decision, ready or in the merge queue.',
   others:
-    'Waiting on someone else: your PRs in review or waiting for a slot, your issues with the QA, changes you asked for.',
+    'Waiting on someone else: your PRs in review or waiting for a slot, your issues with the QA or waiting for their reporter, changes you asked for.',
 };
 
 /** What a hat is called on a tag. */
@@ -160,9 +160,14 @@ export function TodayPage() {
     const seen = i.reason === 'collision' && !i.flags.seen && !viewAs ? <SeenButton itemKey={i.key} /> : null;
     const link = sessionLink(i);
     const open = link && i.session ? <OpenSession url={link} what={sessionPlace(i.session)} /> : null;
-    // An issue theirs or theirs to take: started on one of their PCs (./starts.tsx), not under View as.
+    // An issue theirs or theirs to take: started on one of their PCs (./starts.tsx), not under View as,
+    // nor while it waits on someone else (the QA, its reporter): nothing to start then.
     const start =
-      i.kind === 'issue' && i.issue && !viewAs && (STARTABLE.has(i.relation) || i.flags.claimable) ? (
+      i.kind === 'issue' &&
+      i.issue &&
+      !viewAs &&
+      i.stage !== 'others' &&
+      (STARTABLE.has(i.relation) || i.flags.claimable) ? (
         <StartOnPc n={i.issue.number} />
       ) : i.kind === 'pr' && i.pr && !viewAs && i.relation === 'reviewer' && REVIEWABLE.has(i.reason) ? (
         <ReviewOnPc n={i.pr.number} />
@@ -878,8 +883,8 @@ function sessionDetail(s: TodaySession): string {
   return s.waitingFor ? `${what[s.waitingFor]}, ${place}` : place;
 }
 
-/** The QA's reasons, which say the board's Status already (Waiting Review). */
-const QA_SAYS_IT = new Set<WorkItem['reason']>(['with-qa', 'to-test']);
+/** The reasons that say the board's Status already (Waiting Review, Waiting for user response). */
+const STATUS_SAID = new Set<WorkItem['reason']>(['with-qa', 'to-test', 'with-reporter']);
 
 /** The reasons whose words already say what the PR waits on. */
 const SAYS_IT: Partial<Record<WorkItem['reason'], string>> = {
@@ -980,8 +985,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   if (i.issue)
     return (
       [
-        // A QA's item: its reason says where it stands, the board's Status would say it again.
-        i.issue.status && i.issue.status !== reasonText && !QA_SAYS_IT.has(i.reason) ? i.issue.status : null,
+        // A QA's or a reporter's wait: its reason says where it stands, the board's Status would say it again.
+        i.issue.status && i.issue.status !== reasonText && !STATUS_SAID.has(i.reason) ? i.issue.status : null,
         i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
       ]
         .filter(Boolean)
