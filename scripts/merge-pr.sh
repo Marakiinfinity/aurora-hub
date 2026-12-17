@@ -57,7 +57,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
         __typename
         ... on CheckRun { name status conclusion title startedAt checkSuite { app { slug databaseId } } }
-        ... on StatusContext { context state description createdAt }
+        ... on StatusContext { context state description createdAt creator { login __typename } }
       } } } } } }
     }
   }
@@ -81,19 +81,28 @@ threads="$("$here/review-threads.sh" "$pr" --json --anyone)" || die "could not r
 # workflow job named CodeRabbit is not CodeRabbit's review), and read from
 # its latest run on the head: a run cancelled by a newer one doesn't count,
 # and one not started yet is the latest. CodeRabbit ends a rate-limited
-# review NEUTRAL and a skipped one SKIPPED: only SUCCESS is a review.
+# review NEUTRAL and a skipped one SKIPPED: only SUCCESS is a review. It may
+# also report as a commit status, known by its creator, the coderabbitai bot
+# (a rate-limited rerun replaced its review's check run with one on #219):
+# its latest report counts, a check run or a status, and a status that
+# passed while saying it was rate limited, skipped or paused is no review.
 refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$required" --argjson behind "$behind" \
   --argjson threads "$threads" --argjson without "$([ -n "$without_review" ] && echo true || echo false)" '
   def pending: . as $s | ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"] | index($s) != null;
   def passed: . as $s | ["SUCCESS", "NEUTRAL", "SKIPPED"] | index($s) != null;
   [($pr.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [])[]
     | if .__typename == "StatusContext"
-      then {name: .context, app: null, slug: "", state, title: (.description // ""), at: (.createdAt // "~")}
+      then {name: .context, app: null,
+            slug: (if .creator.__typename == "Bot" then .creator.login else "" end),
+            state: (if .context == "CodeRabbit" and .state == "SUCCESS"
+                      and ((.description // "") | test("rate.?limit|skipped|paused"; "i"))
+                    then "NEUTRAL" else .state end),
+            title: (.description // ""), at: (.createdAt // "~")}
       else {name, app: .checkSuite.app.databaseId, slug: (.checkSuite.app.slug // ""),
             state: (if .status != "COMPLETED" or .conclusion == null then "PENDING" else .conclusion end),
             title: (.title // ""), at: (.startedAt // "~")} end]
   | group_by([.name, .app]) | map(max_by(.at)) as $checks
-  | ($checks | map(select(.name == "CodeRabbit" and .slug == "coderabbitai")) | first) as $rabbit
+  | ($checks | map(select(.name == "CodeRabbit" and .slug == "coderabbitai")) | max_by(.at)) as $rabbit
   | ($threads | map(select(.starter == "coderabbitai")) | length) as $open
   | ($threads | length - $open) as $others
   | ($pr.headRefOid[0:9]) as $short

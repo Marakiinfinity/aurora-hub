@@ -284,13 +284,23 @@ type Check = {
   at?: string | null;
   context?: boolean;
   app?: [slug: string, id: number];
+  creator?: [login: string, type: string];
 };
 const ACTIONS: [string, number] = ['github-actions', 15368];
 const RABBIT: [string, number] = ['coderabbitai', 347564];
 function pr(checks: Check[], fields: Record<string, unknown> = {}) {
   const nodes = checks.map((c) =>
     c.context
-      ? { __typename: 'StatusContext', context: c.name, state: c.state, description: c.title, createdAt: c.at ?? 'T1' }
+      ? {
+          __typename: 'StatusContext',
+          context: c.name,
+          state: c.state,
+          description: c.title,
+          createdAt: c.at ?? 'T1',
+          creator: (([login, __typename]) => ({ login, __typename }))(
+            c.creator ?? (c.name === 'CodeRabbit' ? ['coderabbitai', 'Bot'] : ['github-actions', 'Bot']),
+          ),
+        }
       : {
           __typename: 'CheckRun',
           name: c.name,
@@ -324,6 +334,15 @@ const CI: Check[] = [
   { name: 'e2e', state: 'SUCCESS' },
 ];
 const REVIEWED: Check = { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review completed' };
+// CodeRabbit may report as a commit status instead of a check run, and a
+// rate-limited rerun replaces its review's check run with one (PR #219).
+const LIMITED_STATUS: Check = {
+  name: 'CodeRabbit',
+  context: true,
+  state: 'SUCCESS',
+  title: 'Review rate limited',
+  at: 'T2',
+};
 
 describe.skipIf(!has('jq'))('merge-pr.sh', () => {
   beforeEach(() => {
@@ -400,6 +419,35 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
       'CodeRabbit has not reported on abcdef123 yet',
     ],
     [
+      "CodeRabbit's status saying its rerun was rate-limited, after its review",
+      [...CI, { ...REVIEWED, at: 'T1' }, LIMITED_STATUS],
+      'did not review abcdef123 (NEUTRAL: Review rate limited)',
+    ],
+    [
+      "CodeRabbit's status saying it skipped the review",
+      [...CI, { ...LIMITED_STATUS, title: 'Review skipped' }],
+      'did not review abcdef123 (NEUTRAL: Review skipped)',
+    ],
+    [
+      'a status named CodeRabbit posted by someone else',
+      [
+        ...CI,
+        {
+          name: 'CodeRabbit',
+          context: true,
+          state: 'SUCCESS',
+          title: 'Review completed',
+          creator: ['mallory', 'User'],
+        },
+      ],
+      'CodeRabbit has not reported on abcdef123 yet',
+    ],
+    [
+      "CodeRabbit's review running after its rate-limited status",
+      [...CI, LIMITED_STATUS, { name: 'CodeRabbit', status: 'IN_PROGRESS', at: 'T3' }],
+      'CodeRabbit is still reviewing',
+    ],
+    [
       'a required check passed only from another app',
       [{ name: 'check', state: 'SUCCESS', app: ['other', 1] }, CI[1], REVIEWED],
       'the required check check has not run',
@@ -431,6 +479,13 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
     expect(run('merge-pr.sh', ['7']).code).toBe(0);
   });
 
+  it("takes CodeRabbit's latest report, a check run or its status: a review it completed merges", () => {
+    write('pr.json', pr([...CI, LIMITED_STATUS, { ...REVIEWED, at: 'T3' }]));
+    expect(run('merge-pr.sh', ['7']).code).toBe(0);
+    write('pr.json', pr([...CI, { ...LIMITED_STATUS, title: 'Review completed' }]));
+    expect(run('merge-pr.sh', ['7']).code).toBe(0);
+  });
+
   it("holds it while a review thread is open, CodeRabbit's or a person's, --without-review or not", () => {
     write('threads.json', [page([node([[11, 'coderabbitai', BOT_FINDING]]), node([[16, 'alice']])])]);
     for (const args of [['7'], ['7', '--without-review'], ['7', '--admin']]) {
@@ -448,6 +503,8 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
     write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'NEUTRAL', title: 'Review rate limited' }]));
     expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
     write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'SKIPPED', title: 'Review skipped' }]));
+    expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
+    write('pr.json', pr([...CI, { ...REVIEWED, at: 'T1' }, LIMITED_STATUS]));
     expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
     write('pr.json', pr(CI));
     expect(run('merge-pr.sh', ['7', '--without-review']).out).toContain('CodeRabbit has not reported');
