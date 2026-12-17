@@ -11,6 +11,7 @@ import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
+import type { FounderReview } from '../domain/team-reviews.js';
 import { isEpic } from '../widgets/epics.js';
 import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
@@ -231,6 +232,8 @@ export interface PrFacts {
   closesIssues?: number[];
   refsIssues?: number[];
   reviewing?: string[];
+  /** Its founders' review (src/domain/team-reviews.ts): a founder sees it while it waits on them. */
+  founderReview?: FounderReview;
 }
 
 /** What an issue shows of itself to the rules. */
@@ -267,6 +270,8 @@ export interface VisibilityContext {
   /** The open issue numbered `n`, as the snapshot has it. */
   issueOf?: (n: number) => KnownIssue | undefined;
   reviewed?: (n: number) => boolean;
+  /** They are one of the founders (hub.config.yaml `founders.team`): a PR waiting on them is theirs to see. */
+  founder?: boolean;
   offered?: (n: number) => boolean;
   /** Their Areas' labels, read by the `areas` and `focus` levels. */
   areas?: readonly string[];
@@ -342,7 +347,11 @@ export class Visibility {
     const login = this.access.login;
     if (
       level !== 'none' &&
-      (same(p.author, login) || (p.reviewing ?? []).some((r) => same(r, login)) || !!this.ctx.reviewed?.(p.number))
+      (same(p.author, login) ||
+        (p.reviewing ?? []).some((r) => same(r, login)) ||
+        !!this.ctx.reviewed?.(p.number) ||
+        // GitHub asks the founders for it, and won't merge it before one approves: like a review asked of them.
+        (!!this.ctx.founder && p.founderReview === 'waiting'))
     )
       return true;
     const linked = linkedIssues(p);
@@ -527,6 +536,7 @@ export function visibilityFor(
     | 'linkedIssues'
     | 'milestones'
     | 'computedAt'
+    | 'founders'
   >,
 ): Visibility {
   const labels = new Map<number, string[]>();
@@ -544,6 +554,7 @@ export function visibilityFor(
     issueLabels: (n) => labels.get(n),
     issueOf: (n) => known.get(n),
     reviewed: (n) => reviewed.has(n),
+    founder: (snap.founders ?? []).some((f) => same(f, access.login)),
     offered: (n) => offered.has(n) || claimed.has(n),
     areas: areasOf(priorities, access.login),
     areaEpics: areaEpicsOf(priorities, access.login),

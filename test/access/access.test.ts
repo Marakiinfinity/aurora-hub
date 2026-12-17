@@ -124,6 +124,31 @@ describe('resolveAccess', () => {
     expect(scopeSnapshot(snap, visibilityFor(bob, snap)).drafts?.map((d) => d.login)).toEqual(['dan', 'bob']);
   });
 
+  it('lets a founder see a PR that waits on the founders, outside their Areas: their move', () => {
+    const devs = { roles: { dev: rule(areas, all, 'none') }, people: {} };
+    const pr = (number: number, founderReview: 'waiting' | 'approved' | null) => ({
+      number,
+      author: 'cy',
+      labels: [],
+      closesIssues: [],
+      founderReview,
+    });
+    const snap = {
+      computedAt: '2026-12-16T00:00:00Z',
+      prs: [pr(1, 'waiting'), pr(2, 'approved'), pr(3, null)],
+      issues: [],
+      board: [],
+      activity: { merged: [], opened: [] },
+      founders: ['bob'],
+    } as unknown as Snapshot;
+    const seen = (login: string, r = devs) =>
+      scopeSnapshot(snap, visibilityFor(resolveAccess(login, ['dev'], r), snap)).prs.map((p) => p.number);
+    expect(seen('Bob')).toEqual([1]);
+    expect(seen('dan')).toEqual([]);
+    // No PR at all stays none, founder or not.
+    expect(seen('bob', { roles: { dev: rule(none, all, 'none') }, people: {} })).toEqual([]);
+  });
+
   it("keeps a session's Hub calls, each naming an issue or a PR only where the reader sees it", () => {
     // Issues of the mac label only, and no PR.
     const qa = resolveAccess('qa-ann', ['qa'], { roles: { qa: QA_MAC }, people: {} });

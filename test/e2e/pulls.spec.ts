@@ -54,6 +54,14 @@ test('a reviewed PR waits on a founder; one not reviewed yet says it will', asyn
   await expect(founder).toHaveCount(0);
 });
 
+test("a PR waiting on a founder is in each founder's Act now", async ({ page, context }) => {
+  // someone is a founder (fixtures.ts FOUNDERS); #49 is outside their Areas, theirs to see all the same.
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login?next=%2Ftoday');
+  const row = page.getByRole('region', { name: 'Act now' }).locator('.row', { hasText: '#49' });
+  await expect(row).toContainText('Approve on GitHub');
+});
+
 test('views narrow it, and the sort reorders it', async ({ page }) => {
   await page.goto('/auth/login?next=%2Fpulls');
   // The page's own views: the sidebar's role selector has an All too.
