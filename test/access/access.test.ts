@@ -147,6 +147,9 @@ describe('resolveAccess', () => {
     expect(seen('dan')).toEqual([]);
     // No PR at all stays none, founder or not.
     expect(seen('bob', { roles: { dev: rule(none, all, 'none') }, people: {} })).toEqual([]);
+    // The PR panel, search and the Showcase check a database row, without the founders' review: the same answer.
+    const v = visibilityFor(resolveAccess('bob', ['dev'], devs), snap);
+    expect([1, 2, 3].map((number) => v.pr({ number, author: 'cy', labels: [] }))).toEqual([true, false, false]);
   });
 
   it("keeps a session's Hub calls, each naming an issue or a PR only where the reader sees it", () => {

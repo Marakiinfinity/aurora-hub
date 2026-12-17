@@ -11,7 +11,6 @@ import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
-import type { FounderReview } from '../domain/team-reviews.js';
 import { isEpic } from '../widgets/epics.js';
 import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
@@ -232,8 +231,6 @@ export interface PrFacts {
   closesIssues?: number[];
   refsIssues?: number[];
   reviewing?: string[];
-  /** Its founders' review (src/domain/team-reviews.ts): a founder sees it while it waits on them. */
-  founderReview?: FounderReview;
 }
 
 /** What an issue shows of itself to the rules. */
@@ -270,8 +267,11 @@ export interface VisibilityContext {
   /** The open issue numbered `n`, as the snapshot has it. */
   issueOf?: (n: number) => KnownIssue | undefined;
   reviewed?: (n: number) => boolean;
-  /** They are one of the founders (hub.config.yaml `founders.team`): a PR waiting on them is theirs to see. */
-  founder?: boolean;
+  /**
+   * For a founder (hub.config.yaml `founders.team`): the open PR numbered `n`
+   * waits on the founders' approval (src/domain/team-reviews.ts), theirs to see.
+   */
+  foundersWait?: (n: number) => boolean;
   offered?: (n: number) => boolean;
   /** Their Areas' labels, read by the `areas` and `focus` levels. */
   areas?: readonly string[];
@@ -351,7 +351,7 @@ export class Visibility {
         (p.reviewing ?? []).some((r) => same(r, login)) ||
         !!this.ctx.reviewed?.(p.number) ||
         // GitHub asks the founders for it, and won't merge it before one approves: like a review asked of them.
-        (!!this.ctx.founder && p.founderReview === 'waiting'))
+        !!this.ctx.foundersWait?.(p.number))
     )
       return true;
     const linked = linkedIssues(p);
@@ -537,7 +537,8 @@ export function visibilityFor(
     | 'milestones'
     | 'computedAt'
     | 'founders'
-  >,
+  > &
+    Partial<Pick<Snapshot, 'prs'>>,
 ): Visibility {
   const labels = new Map<number, string[]>();
   for (const i of snap.issues) labels.set(i.number, i.labels);
@@ -550,11 +551,15 @@ export function visibilityFor(
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
   const offered = offeredIn(access.login, access.roles, snap);
   const claimed = claimedIn(access.login, snap);
+  const waiting = new Set((snap.prs ?? []).filter((p) => p.founderReview === 'waiting').map((p) => p.number));
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
     issueOf: (n) => known.get(n),
     reviewed: (n) => reviewed.has(n),
-    founder: (snap.founders ?? []).some((f) => same(f, access.login)),
+    // From the snapshot, not the PR's facts: a PR's panel, search and the Showcase check a database row.
+    foundersWait: (snap.founders ?? []).some((f) => same(f, access.login))
+      ? (n) => waiting.has(n)
+      : undefined,
     offered: (n) => offered.has(n) || claimed.has(n),
     areas: areasOf(priorities, access.login),
     areaEpics: areaEpicsOf(priorities, access.login),
