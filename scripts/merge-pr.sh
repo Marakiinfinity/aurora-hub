@@ -86,6 +86,8 @@ threads="$("$here/review-threads.sh" "$pr" --json --anyone)" || die "could not r
 # (a rate-limited rerun replaced its review's check run with one on #219):
 # its latest report counts, a check run or a status, and a status that
 # passed while saying it was rate limited, skipped or paused is no review.
+# Checks are grouped by who posted them too, so a later status of the same
+# name from someone else never hides CodeRabbit's.
 refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$required" --argjson behind "$behind" \
   --argjson threads "$threads" --argjson without "$([ -n "$without_review" ] && echo true || echo false)" '
   def pending: . as $s | ["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"] | index($s) != null;
@@ -101,7 +103,7 @@ refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$requi
       else {name, app: .checkSuite.app.databaseId, slug: (.checkSuite.app.slug // ""),
             state: (if .status != "COMPLETED" or .conclusion == null then "PENDING" else .conclusion end),
             title: (.title // ""), at: (.startedAt // "~")} end]
-  | group_by([.name, .app]) | map(max_by(.at)) as $checks
+  | group_by([.name, .app, .slug]) | map(max_by(.at)) as $checks
   | ($checks | map(select(.name == "CodeRabbit" and .slug == "coderabbitai")) | max_by(.at)) as $rabbit
   | ($threads | map(select(.starter == "coderabbitai")) | length) as $open
   | ($threads | length - $open) as $others

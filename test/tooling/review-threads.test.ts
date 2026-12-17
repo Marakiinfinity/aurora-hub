@@ -443,6 +443,16 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
       'CodeRabbit has not reported on abcdef123 yet',
     ],
     [
+      "CodeRabbit's rate-limited status behind a later one someone else posted",
+      [
+        ...CI,
+        { ...REVIEWED, at: 'T1' },
+        LIMITED_STATUS,
+        { ...LIMITED_STATUS, title: 'Review completed', at: 'T3', creator: ['mallory', 'User'] },
+      ],
+      'did not review abcdef123 (NEUTRAL: Review rate limited)',
+    ],
+    [
       "CodeRabbit's review running after its rate-limited status",
       [...CI, LIMITED_STATUS, { name: 'CodeRabbit', status: 'IN_PROGRESS', at: 'T3' }],
       'CodeRabbit is still reviewing',
