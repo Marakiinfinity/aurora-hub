@@ -524,6 +524,7 @@ const VERB: Partial<Record<WorkItem['reason'], string>> = {
   'to-test': 'Test',
   decision: 'Decide',
   'to-merge': 'Merge',
+  'founder-review': 'Approve',
   triage: 'Triage',
   urgent: 'Start',
   claimed: 'Start',
@@ -886,6 +887,8 @@ const SAYS_IT: Partial<Record<WorkItem['reason'], string>> = {
   conflict: 'Conflicts with main',
   'awaits-decision': 'Needs a decision',
   decision: 'Needs a decision',
+  'awaits-founder': 'Waiting for a founder',
+  'founder-review': 'Waiting for a founder',
   ready: 'Ready to merge',
   'to-merge': 'Ready to merge',
 };

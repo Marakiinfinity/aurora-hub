@@ -94,6 +94,11 @@ async function oneTeamMembers(gh: Pick<GitHubApi, 'get'>, org: string, team: str
   return logins;
 }
 
+/** One team's logins: the founders, whose moves a PR waiting on them is (src/widgets/my-work.ts). */
+export function teamLogins(gh: Pick<GitHubApi, 'get'>, org: string, team: string): Promise<string[]> {
+  return oneTeamMembers(gh, org, team);
+}
+
 /**
  * The sign-in teams' members, each once with the roles of their teams: the
  * people the planners give areas or an access rule to.

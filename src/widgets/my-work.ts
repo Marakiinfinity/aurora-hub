@@ -122,6 +122,8 @@ export const REASON_CODES = [
   'to-merge',
   'queue-blocked',
   'queue-stuck',
+  // act: a founder's
+  'founder-review',
   // act: a planner's
   'triage',
   'nobody-on-it',
@@ -147,6 +149,7 @@ export const REASON_CODES = [
   // flight
   'in-progress',
   'awaits-decision',
+  'awaits-founder',
   'ready',
   'merge-queue',
   'no-pr',
@@ -380,6 +383,7 @@ export function authorPlace(
   if (p.mergeable === 'CONFLICTING') return { reason: 'conflict', stage: 'act', why: 'needs rebase' };
   const { lane } = placeOf(p, now);
   if (lane === 'decision') return { reason: 'awaits-decision', stage: 'flight' };
+  if (lane === 'founder') return { reason: 'awaits-founder', stage: 'flight' };
   if (lane === 'ready') return { reason: 'ready', stage: 'flight' };
   if (lane === 'queue') return { reason: 'merge-queue', stage: 'flight' };
   if (p.awaitingApproval.length) return { reason: 'runs-pending', stage: 'others', why: 'runs to approve' };
@@ -630,6 +634,17 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       const item = prItem(p, { relation: 'maintainer', role: 'maintainer', reason: m.move, why: m.why });
       const kept = same(p.author, login) || suggestedPrs.has(p.number);
       (kept || withinLimits(prInput(p), labelLimits) ? act : limited).push(item);
+    }
+  }
+
+  // A founder's moves: the PRs GitHub won't merge before one of them approves
+  // (the Viewer's code owners), never their own. Not limited: few, and they block a merge.
+  if (snap.founders?.some((f) => f.toLowerCase() === l)) {
+    for (const p of open) {
+      if (same(p.author, login) || placeOf(p, now).lane !== 'founder') continue;
+      act.push(
+        prItem(p, { relation: 'reviewer', reason: 'founder-review', why: 'waits for a founder: approve it on GitHub' }),
+      );
     }
   }
 

@@ -10,7 +10,7 @@ import {
   setHubTeam,
   signInTeamsOf,
 } from '../../src/auth/sign-in-teams.js';
-import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from '../../src/auth/team.js';
+import { cachedTeamMembers, orgTeams, teamLogins, teamMembers, teamMembership } from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
 import { signInTeams } from '../../src/db/schema.js';
 import { testDb } from '../helpers/db.js';
@@ -132,6 +132,19 @@ describe("the organisation's teams", () => {
         { team: 'qa', role: 'qa' },
       ]),
     ).toEqual([{ login: 'ann', roles: ['qa'], teams: ['qa'] }]);
+  });
+});
+
+describe("one team's members", () => {
+  it('are its logins, and none once GitHub has no such team', async () => {
+    const gh = {
+      get: async <T>(_route: string, params?: Record<string, unknown>) => {
+        if (params?.team_slug === 'gone') throw Object.assign(new Error('Not Found'), { status: 404 });
+        return [{ login: 'ann' }, { login: 'Ben' }] as T;
+      },
+    };
+    expect(await teamLogins(gh, 'Aurora-Viewer', 'founders')).toEqual(['ann', 'Ben']);
+    expect(await teamLogins(gh, 'Aurora-Viewer', 'gone')).toEqual([]);
   });
 });
 

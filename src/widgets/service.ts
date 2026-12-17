@@ -60,6 +60,8 @@ export interface WidgetServiceOptions {
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;
   /** Days after which the Hub releases a quiet claim (`writes.claims` on, with the App); null when it doesn't. */
   releaseDays?: number | null;
+  /** The founders team's logins (hub.config.yaml `founders.team`), cached: a PR waiting on them is their move. */
+  founders?: () => Promise<string[]>;
 }
 
 /** Who a model is built for: their login and the roles of their sign-in teams. */
@@ -135,6 +137,8 @@ export class WidgetService {
     const snap: Snapshot = {
       ...(await loadSnapshot(this.o.db, this.repoId, this.o.config)),
       releaseDays: this.o.releaseDays ?? null,
+      // Unread (no GitHub access, or it failed): nobody gets the founders' moves; the lane still shows.
+      founders: ((await this.o.founders?.().catch(() => [])) ?? []).map((f) => f.toLowerCase()),
     };
     if (await this.loadRules()) this.accessPending = true;
     this.snapshot = snap;

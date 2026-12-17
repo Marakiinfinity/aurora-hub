@@ -217,6 +217,8 @@ export interface Snapshot extends Phase2Snapshot {
   computedAt: string;
   /** The reporters and their tasks (Work in progress). */
   agents: SnapshotAgentRow[];
+  /** The founders team's logins (hub.config.yaml `founders.team`): whose move a PR waiting on them is; none when unread. */
+  founders?: string[];
   staleDays: number;
   /** hub.config.yaml `openPrDays`: when a task with commits and no PR asks "Open a PR?" (./my-work.ts); 3 when absent. */
   openPrDays?: number;

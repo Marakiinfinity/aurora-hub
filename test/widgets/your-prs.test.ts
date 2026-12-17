@@ -19,7 +19,9 @@ const COMPLETE =
 
 function snapPr(
   node: GqlPullRequest,
-  o: Partial<Pick<SnapshotPr, 'reviewing' | 'mergeable' | 'createdAt' | 'body' | 'askedAt' | 'reviewedAt'>> & {
+  o: Partial<
+    Pick<SnapshotPr, 'reviewing' | 'mergeable' | 'createdAt' | 'body' | 'askedAt' | 'reviewedAt' | 'founderReview'>
+  > & {
     awaiting?: boolean;
     association?: string;
   } = {},
@@ -248,6 +250,20 @@ describe("a contributor's own work, explained", () => {
     expect(sentence(70, s)).toBe('Approved by tester <at>: waiting to be merged');
     expect(sentence(71, s)).toBe('Stuck in the merge queue: a maintainer looks into it');
     expect(sentence(73, s)).toBe('On hold');
+  });
+
+  it("says a reviewed PR waits on a founder: the team's move, its review done", () => {
+    const s = snap({
+      prs: [
+        snapPr(pr(74, { rollup: 'SUCCESS', comments: [['2026-11-27T10:00:00Z', OK]] }), {
+          founderReview: 'waiting',
+          reviewedAt: '2026-11-27T10:00:00Z',
+        }),
+      ],
+      reviewsPosted: [{ pr: 74, author: 'tester', at: '2026-11-27T10:00:00Z' }],
+    });
+    expect(by(74, s)).toMatchObject({ group: 'team', track: { done: 3, now: 'team' } });
+    expect(sentence(74, s)).toBe('Approved by tester <at>: a founder approves it on GitHub next');
   });
 
   it('folds the guide once GitHub calls them a contributor', () => {

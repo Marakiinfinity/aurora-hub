@@ -8,7 +8,7 @@ import { RECHECK_MS } from './auth/routes.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
 import { githubAccount } from './auth/sign-in-people.js';
 import { recheckSoon, seedConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
-import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth/team.js';
+import { cachedTeamMembers, orgTeams, teamLogins, teamMembers, teamMembership } from './auth/team.js';
 import { type GrantOAuth, parseKey, UserGrants } from './auth/user-grants.js';
 import { githubAccess, loadConfig } from './config/config.js';
 import { issuesFresh, releaseQuietClaims } from './contribute/release.js';
@@ -89,10 +89,13 @@ const pusher = new Pusher({
   // planner here too: the role is added on each read, never stored (src/auth/roster.ts).
   workOf: async (v) => widgets.work({ login: v.login, roles: await ownerRoles(owners, v, v.roles) }),
 });
+// The founders team's logins, once GitHub access is set up below.
+let founderLogins: (() => Promise<string[]>) | undefined;
 const widgets = new WidgetService({
   db,
   bus,
   config,
+  founders: () => founderLogins?.() ?? Promise.resolve([]),
   log: (msg, err) => log.error({ err }, msg),
   onSnapshot: async (snap) => {
     await Promise.all([
@@ -240,6 +243,13 @@ const members = gh
       (err) => log.warn({ err }, 'could not list the sign-in teams: People shows who has signed in'),
     )
   : undefined;
+if (gh)
+  founderLogins = cachedTeamMembers(
+    () => teamLogins(gh as GitHubApi, config.repo.owner, config.founders.team),
+    60 * 60_000,
+    undefined,
+    (err) => log.warn({ err }, 'could not list the founders team: no founder moves in Today'),
+  );
 const writer =
   appClient && (switches.claims || switches.status || switches.ideas || switches.issues)
     ? new WriteWorker(

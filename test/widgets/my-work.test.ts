@@ -233,6 +233,24 @@ describe('a person’s work', () => {
       expect(['runs-to-approve', 'decision', 'to-merge', 'queue-blocked', 'queue-stuck']).not.toContain(i.reason);
   });
 
+  it('gives each founder a PR that waits on the founders, but not their own', () => {
+    const waiting = (n: number, author: string) => ({
+      ...snapPr(pr(n, { rollup: 'SUCCESS', comments: [[RECENT, OK]] }), { author }),
+      founderReview: 'waiting' as const,
+    });
+    const s = snap({ prs: [waiting(40, 'bob'), waiting(41, 'alice')], founders: ['alice', 'carol'] });
+    const m = buildMyWork('alice', s, DEV);
+    expect(item(m, 'pr-40')).toMatchObject({ stage: 'act', reason: 'founder-review', relation: 'reviewer' });
+    expect(item(m, 'pr-41')).toMatchObject({ stage: 'flight', reason: 'awaits-founder', relation: 'author' });
+    expect(m.items.filter((i) => i.key === 'pr-40')).toHaveLength(1);
+    // A maintainer founder: a founder's move, not one to merge.
+    expect(item(buildMyWork('alice', s, MAINTAINER), 'pr-40')?.reason).toBe('founder-review');
+    // Someone else, or nobody once the founders can't be listed.
+    expect(item(buildMyWork('dan', s, DEV), 'pr-40')).toBeUndefined();
+    expect(item(buildMyWork('alice', { ...s, founders: [] }, DEV), 'pr-40')).toBeUndefined();
+    expect(item(buildMyWork('Carol', s, DEV), 'pr-41')?.reason).toBe('founder-review');
+  });
+
   it('keeps a PR once, where it presses most: runs to approve before its review', () => {
     // #8 is next to review for a dev; for a maintainer its runs come first.
     const s = snap({ prs: [snapPr(pr(8, { rollup: 'SUCCESS' }), { awaiting: true })] });

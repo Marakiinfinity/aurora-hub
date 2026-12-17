@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
 import { pullRequests } from '../../src/db/schema.js';
 import type { GqlPullRequest } from '../../src/domain/pr-input.js';
+import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import type { Snapshot } from '../../src/widgets/model.js';
+import { WidgetService } from '../../src/widgets/service.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -70,5 +73,31 @@ describe("a PR's team reviews", () => {
     await store(asked(1, false));
     const s = await loadSnapshot(db, REPO.id, { bots: [], founders: { team: 'owners' } });
     expect(s.prs[0]?.founderReview).toBeNull();
+  });
+});
+
+describe("the founders team's logins", () => {
+  const snapshotWith = async (founders?: () => Promise<string[]>) => {
+    let seen: Snapshot | null = null;
+    const widgets = new WidgetService({
+      db,
+      bus: localBus(),
+      config: { repo: REPO, bots: [] },
+      founders,
+      onSnapshot: (s) => {
+        seen = s;
+      },
+    });
+    await widgets.refresh();
+    return seen as Snapshot | null;
+  };
+
+  it('are in the snapshot, lower-cased', async () => {
+    expect((await snapshotWith(async () => ['Alice', 'bob']))?.founders).toEqual(['alice', 'bob']);
+  });
+
+  it('are none when they cannot be read', async () => {
+    expect((await snapshotWith(async () => Promise.reject(new Error('down'))))?.founders).toEqual([]);
+    expect((await snapshotWith())?.founders).toEqual([]);
   });
 });
