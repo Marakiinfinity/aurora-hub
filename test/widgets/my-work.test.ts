@@ -854,14 +854,21 @@ describe('a person’s work', () => {
     const s = snap({
       prs: [],
       issues: [issue(62, null, { assignees: [] }), issue(63, null)],
-      board: [board(62, 'Waiting for user response', { assignees: ['alice'] }), board(63, 'Waiting for user response')],
+      board: [
+        board(62, 'Waiting for user response', { assignees: ['alice'], statusSince: '2026-11-28T00:00:00Z' }),
+        board(63, 'Waiting for user response'),
+      ],
       claims: [{ number: 62, login: 'alice', at: '2026-11-27T00:00:00Z' }],
     });
     const m = buildMyWork('alice', s, DEV);
     expect(m.items.map((i) => [i.key, i.stage, i.reason, i.relation, i.why])).toEqual([
-      ['issue-62', 'others', 'with-reporter', 'claimer', 'waiting for its reporter'],
+      // The longer wait first.
       ['issue-63', 'others', 'with-reporter', 'assignee', 'waiting for its reporter'],
+      ['issue-62', 'others', 'with-reporter', 'claimer', 'waiting for its reporter'],
     ]);
+    // Waiting since it was put there, not since it was opened; without that date, its last update.
+    expect(item(m, 'issue-62')?.since).toBe('2026-11-28T00:00:00Z');
+    expect(item(m, 'issue-63')?.since).toBe('2026-11-10T00:00:00Z');
     // The reporter says it still happens, a planner moves it back: hers to start again.
     (s.board[0] as { boardStatus: string }).boardStatus = 'Todo';
     expect(item(buildMyWork('alice', s, DEV), 'issue-62')).toMatchObject({ stage: 'next', reason: 'claimed' });

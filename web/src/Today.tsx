@@ -160,9 +160,14 @@ export function TodayPage() {
     const seen = i.reason === 'collision' && !i.flags.seen && !viewAs ? <SeenButton itemKey={i.key} /> : null;
     const link = sessionLink(i);
     const open = link && i.session ? <OpenSession url={link} what={sessionPlace(i.session)} /> : null;
-    // An issue theirs or theirs to take: started on one of their PCs (./starts.tsx), not under View as.
+    // An issue theirs or theirs to take: started on one of their PCs (./starts.tsx), not under View as,
+    // nor while it waits on someone else (the QA, its reporter): nothing to start then.
     const start =
-      i.kind === 'issue' && i.issue && !viewAs && (STARTABLE.has(i.relation) || i.flags.claimable) ? (
+      i.kind === 'issue' &&
+      i.issue &&
+      !viewAs &&
+      i.stage !== 'others' &&
+      (STARTABLE.has(i.relation) || i.flags.claimable) ? (
         <StartOnPc n={i.issue.number} />
       ) : i.kind === 'pr' && i.pr && !viewAs && i.relation === 'reviewer' && REVIEWABLE.has(i.reason) ? (
         <ReviewOnPc n={i.pr.number} />
@@ -534,7 +539,6 @@ const VERB: Partial<Record<WorkItem['reason'], string>> = {
 const WAITS: Partial<Record<WorkItem['reason'], string>> = {
   'to-test': 'ready to test for',
   'with-qa': 'with the QA for',
-  'with-reporter': 'with the reporter for',
 };
 
 /** Act now's first item, big: what to do, on what, since when, and the way to it. */

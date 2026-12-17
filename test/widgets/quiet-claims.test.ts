@@ -12,7 +12,7 @@ const NOW = new Date('2026-12-20T12:00:00.000Z');
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 
-/** Issues 1 to 5 claimed by carla, each last updated `updated` days ago. */
+/** Issues 1 to `updated.length` claimed by carla, each last updated `updated` days ago. */
 function snap(
   o: { updated: number[]; claimedDaysAgo?: number; releaseDays?: number | null } & Partial<Snapshot>,
 ): Snapshot {

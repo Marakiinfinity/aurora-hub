@@ -667,7 +667,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
 
   // Their issues (a claim is among the assignees already). A planner may
   // offer an issue from any column or none: claimed, it is to pick up until
-  // it moves to In progress.
+  // it moves to In progress, or on to the QA, the reporter or Done.
   const onBoard = new Map(snap.board.map((b) => [b.number, b]));
   const claimed = new Set((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => c.number));
   const issues: Draft[] = [];
@@ -683,7 +683,9 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     const urgent = i.priority === 'Urgent' && (status === 'Triage' || status === 'Todo');
     const quiet =
       status === 'In progress' && !linked.length && now.getTime() - Date.parse(updated) >= snap.staleDays * 86_400_000;
-    const since = urgent || quiet ? updated : (i.createdAt ?? i.updatedAt);
+    // Waiting for its reporter, since it was put there: not since it was opened, months before.
+    const since =
+      urgent || quiet ? updated : status === FOR_REPORTER ? (b?.statusSince ?? updated) : (i.createdAt ?? i.updatedAt);
     const input = issueInput(i.number, i.labels, since);
     const item = (o: Pick<Draft, 'reason' | 'why'> & Partial<Draft>) =>
       base({
@@ -721,8 +723,8 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         }),
       );
     else if (status === TO_TEST) others.push(item({ reason: 'with-qa', why: 'with the QA' }));
-    // A `Refs #n` PR merged and the reporter is asked whether it is fixed:
-    // their move, not the developer's, claim or not. A claim stays (a
+    // The reporter is asked (after a `Refs #n` merge, usually whether it is
+    // fixed): their move, not the developer's, claim or not. A claim stays (a
     // planner moves it back to Todo if it isn't fixed: theirs to start again).
     else if (status === FOR_REPORTER) others.push(item({ reason: 'with-reporter', why: 'waiting for its reporter' }));
     else if (status === 'Done') continue;
