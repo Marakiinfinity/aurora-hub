@@ -85,6 +85,18 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   await expect(issuePanel.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /\/issues\/901$/);
 });
 
+test('an issue of yours waiting for its reporter waits on others, not in Up next', async ({ page }) => {
+  await page.goto('/auth/login?next=%2Ftoday');
+  await expect(group(page, 'Up next')).toContainText('#45');
+  await expect(group(page, 'Up next').locator('.row', { hasText: '#938' })).toHaveCount(0);
+  const waiting = page.locator('details.later-stage', { hasText: 'Waiting on others' });
+  await waiting.locator('summary').click();
+  const row = waiting.locator('.row', { hasText: 'Packet loss on a busy region' });
+  await expect(row).toContainText('With the reporter');
+  // The reason says the board's Status: not said twice.
+  await expect(row.locator('.row-detail')).toHaveCount(0);
+});
+
 test("j reaches the next action first, and a Test it row's panel leads to the test", async ({ page }) => {
   await page.goto('/auth/login?next=/today');
   const next = page.getByRole('region', { name: /^Next action/ });
