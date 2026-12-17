@@ -298,6 +298,8 @@ export interface PrView {
   reviewing: string[];
   /** Its author's Claude sessions working or waiting on it now, per PC. */
   agents: LiveAgent[];
+  /** Its founders' review (src/domain/team-reviews.ts): waiting, approved, or never asked. */
+  founderReview?: FounderReview;
   /** Its branch conflicts with the base: it needs a rebase. */
   conflicting: boolean;
 }
@@ -413,6 +415,7 @@ export function prView(p: SnapshotPr): PrView {
     reviewing: p.reviewing ?? [],
     agents: p.agents ?? [],
     conflicting: p.mergeable === 'CONFLICTING',
+    founderReview: p.founderReview ?? null,
   };
 }
 

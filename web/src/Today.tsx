@@ -678,6 +678,7 @@ function trackOf(r: PullsModel<PrView>['rows'][number]): {
   if (pr.waiting === 'CHANGES ASKED')
     return { done: 2, now: 'you', broken: false, words: { text: 'Make the changes', tone: 'warn' } };
   if (r.lane === 'decision') return { done: 2, now: 'team', broken: false, words: { text: 'Waiting for a decision' } };
+  if (r.lane === 'founder') return { done: 3, now: 'team', broken: false, words: { text: 'Waiting for a founder' } };
   if (r.lane === 'ready') return { done: 4, now: 'team', broken: false, words: { text: 'Ready to merge' } };
   if (r.lane === 'queue') return { done: 4, now: 'team', broken: false, words: { text: 'In the merge queue' } };
   return { done: pr.ci.state === 'Run' ? 1 : 2, now: 'team', broken: false, words: { text: 'Waiting for a review' } };

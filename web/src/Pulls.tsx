@@ -231,6 +231,13 @@ function PullItem({
         {r.priority}
       </Tag>,
     );
+  // Its lane says it once reviewed; before, the tag says a founder's approval comes after the review.
+  if (pr.founderReview === 'waiting' && r.lane !== 'founder')
+    tags.push(
+      <Tag key="f" tone="warn" title="GitHub won't merge it before a founder approves it">
+        founder review
+      </Tag>,
+    );
   if (pr.reviewing.length)
     tags.push(
       <Tag key="r" tone="teal" title="Reviewing it now: a Claude session or a review checkout">
@@ -244,7 +251,7 @@ function PullItem({
         {agents}
       </Tag>,
     );
-  // At most two show: the Priority, who reviews it, Claude on it, then Contributor.
+  // At most two show: the Priority, a founder review, who reviews it, Claude on it, then Contributor.
   if (pr.outside) tags.push(<Tag key="o">Contributor</Tag>);
   // The lane, unless its heading or the reason says it; a conflict under another reason.
   const detail = [
