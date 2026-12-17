@@ -8,7 +8,7 @@ import { RECHECK_MS } from './auth/routes.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
 import { githubAccount } from './auth/sign-in-people.js';
 import { recheckSoon, seedConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
-import { cachedTeamMembers, orgTeams, teamLogins, teamMembers, teamMembership } from './auth/team.js';
+import { cachedTeamMembers, orgTeams, teamLogins, teamMembers, teamMembership, withoutWaiting } from './auth/team.js';
 import { type GrantOAuth, parseKey, UserGrants } from './auth/user-grants.js';
 import { githubAccess, loadConfig } from './config/config.js';
 import { issuesFresh, releaseQuietClaims } from './contribute/release.js';
@@ -244,11 +244,20 @@ const members = gh
     )
   : undefined;
 if (gh)
-  founderLogins = cachedTeamMembers(
-    () => teamLogins(gh as GitHubApi, config.repo.owner, config.founders.team),
-    60 * 60_000,
-    undefined,
-    (err) => log.warn({ err }, 'could not list the founders team: no founder moves in Today'),
+  founderLogins = withoutWaiting(
+    cachedTeamMembers(
+      async () => {
+        const logins = await teamLogins(gh as GitHubApi, config.repo.owner, config.founders.team);
+        // A team GitHub doesn't know reads as no members (oneTeamMembers).
+        if (!logins.length)
+          log.warn({ team: config.founders.team }, 'the founders team lists nobody: no founder moves in Today');
+        return logins;
+      },
+      60 * 60_000,
+      undefined,
+      (err) => log.warn({ err }, 'could not list the founders team: no founder moves in Today'),
+    ),
+    () => widgets.schedule(),
   );
 const writer =
   appClient && (switches.claims || switches.status || switches.ideas || switches.issues)

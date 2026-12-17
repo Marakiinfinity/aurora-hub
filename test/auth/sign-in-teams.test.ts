@@ -10,7 +10,14 @@ import {
   setHubTeam,
   signInTeamsOf,
 } from '../../src/auth/sign-in-teams.js';
-import { cachedTeamMembers, orgTeams, teamLogins, teamMembers, teamMembership } from '../../src/auth/team.js';
+import {
+  cachedTeamMembers,
+  orgTeams,
+  teamLogins,
+  teamMembers,
+  teamMembership,
+  withoutWaiting,
+} from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
 import { signInTeams } from '../../src/db/schema.js';
 import { testDb } from '../helpers/db.js';
@@ -145,6 +152,41 @@ describe("one team's members", () => {
     };
     expect(await teamLogins(gh, 'Aurora-Viewer', 'founders')).toEqual(['ann', 'Ben']);
     expect(await teamLogins(gh, 'Aurora-Viewer', 'gone')).toEqual([]);
+  });
+
+  it('read the slug lower-cased, as GitHub has it', async () => {
+    const asked: unknown[] = [];
+    const gh = {
+      get: async <T>(_route: string, params?: Record<string, unknown>) => {
+        asked.push(params?.team_slug);
+        return [] as T;
+      },
+    };
+    await teamLogins(gh, 'Aurora-Viewer', 'Founders');
+    expect(asked).toEqual(['founders']);
+  });
+});
+
+describe('a list read without waiting', () => {
+  it('is empty until the first read lands, then says so once and answers the list', async () => {
+    let land: (v: string[]) => void = () => {};
+    let reads = 0;
+    let ready = 0;
+    const list = withoutWaiting(
+      () => {
+        reads++;
+        return reads === 1 ? new Promise<string[]>((r) => (land = r)) : Promise.resolve(['ann']);
+      },
+      () => ready++,
+    );
+    expect(await list()).toEqual([]);
+    expect(await list()).toEqual([]);
+    expect([reads, ready]).toEqual([1, 0]);
+    land(['ann']);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ready).toBe(1);
+    expect(await list()).toEqual(['ann']);
+    expect(ready).toBe(1);
   });
 });
 

@@ -94,9 +94,35 @@ async function oneTeamMembers(gh: Pick<GitHubApi, 'get'>, org: string, team: str
   return logins;
 }
 
-/** One team's logins: the founders, whose moves a PR waiting on them is (src/widgets/my-work.ts). */
+/**
+ * One team's logins: the founders, whose moves a PR waiting on them is
+ * (src/widgets/my-work.ts). Its slug lower-cased, as GitHub has it: a
+ * hub.config.yaml `Founders` would answer 404, read as no members.
+ */
 export function teamLogins(gh: Pick<GitHubApi, 'get'>, org: string, team: string): Promise<string[]> {
-  return oneTeamMembers(gh, org, team);
+  return oneTeamMembers(gh, org, team.toLowerCase());
+}
+
+/**
+ * A list its first callers don't wait for: empty until the first read lands,
+ * then `ready()` once (the widgets recompute with it) and the list. The
+ * snapshot is computed at start-up without waiting on GitHub.
+ */
+export function withoutWaiting<T>(read: () => Promise<T[]>, ready: () => void): () => Promise<T[]> {
+  let state: 'idle' | 'reading' | 'read' = 'idle';
+  return async () => {
+    if (state === 'read') return read();
+    if (state === 'idle') {
+      state = 'reading';
+      void read()
+        .catch(() => [])
+        .then(() => {
+          state = 'read';
+          ready();
+        });
+    }
+    return [];
+  };
 }
 
 /**

@@ -10,7 +10,7 @@ import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import type { Snapshot } from '../../src/widgets/model.js';
-import { WidgetService } from '../../src/widgets/service.js';
+import { SCOPE_CHANNEL, WidgetService } from '../../src/widgets/service.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -122,6 +122,20 @@ describe("the founders team's logins", () => {
     await store(asked(1, false));
     await store(asked(1, true, false));
     expect((await snapshotWith(async () => ['Bob']))?.prs[0]?.founderReview).toBe('approved');
+  });
+
+  it('tell the pages when they change: what a founder sees and their Today', async () => {
+    await store(asked(1, false));
+    let list = ['bob'];
+    const bus = localBus();
+    const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] }, founders: async () => list });
+    await widgets.refresh();
+    const heard: string[] = [];
+    await bus.subscribe((c) => heard.push(c));
+    list = ['bob', 'carol'];
+    await widgets.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(heard).toEqual(expect.arrayContaining([SCOPE_CHANNEL, 'widget:today']));
   });
 
   it('are none when they cannot be read', async () => {

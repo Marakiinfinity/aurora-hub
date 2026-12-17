@@ -178,6 +178,8 @@ export class WidgetService {
       snap.releases.map((r) => [r.tag, r.publishedAt]),
       snap.staleDays,
       snap.openPrDays,
+      // Who gets a founder's moves (./my-work.ts).
+      snap.founders,
       Math.floor(Date.parse(snap.computedAt) / 600_000),
     ];
     const inputs: Record<PerUserWidgetId, unknown> = { me: work, board: snap.board, today: work };
@@ -189,7 +191,9 @@ export class WidgetService {
     }
     // After the models: a page sent its widgets again gets the new ones.
     const scopeKey = JSON.stringify([
-      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.refsIssues, p.reviewing]),
+      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.refsIssues, p.reviewing, p.founderReview]),
+      // A founder sees the PRs waiting on the founders (../access/access.ts).
+      snap.founders,
       snap.issues,
       snap.board,
       snap.reviewsPosted,
