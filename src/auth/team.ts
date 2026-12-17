@@ -175,13 +175,16 @@ export async function orgTeams(gh: Pick<GitHubApi, 'get'>, org: string): Promise
  * then lists only the sign-in logins and the owners) and is tried again a
  * minute later.
  * `clear()`, once the teams change, makes the next read wait for a new list
- * (the last one still standing in if GitHub fails).
+ * (the last one still standing in if GitHub fails). `onChange` hears of a
+ * read that brings a list other than the last one: a background refresh
+ * answers nobody, so whoever uses the list reads it again.
  */
 export function cachedTeamMembers<T>(
   read: () => Promise<T[]>,
   ttlMs = 10 * 60_000,
   now: () => number = Date.now,
   onError?: (err: unknown) => void,
+  onChange?: (members: T[]) => void,
 ): (() => Promise<T[]>) & { clear: () => void } {
   let cache: { at: number; members: T[] } | null = null;
   /** The list before a clear(): what a failed read falls back to then. */
@@ -198,7 +201,11 @@ export function cachedTeamMembers<T>(
       return c.members;
     };
     const p: Promise<T[]> = read()
-      .then((members) => kept({ at: now(), members }))
+      .then((members) => {
+        const last = cache?.members;
+        if (last && JSON.stringify(last) !== JSON.stringify(members)) onChange?.(members);
+        return kept({ at: now(), members });
+      })
       .catch((err) => {
         onError?.(err);
         return kept({ at: now() - ttlMs + 60_000, members: cache?.members ?? previous });

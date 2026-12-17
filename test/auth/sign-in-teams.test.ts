@@ -190,6 +190,32 @@ describe('a list read without waiting', () => {
   });
 });
 
+describe("the teams' members, refreshed in the background", () => {
+  it('say when a refresh brings another list, and only then', async () => {
+    let t = 0;
+    let list = ['ann'];
+    const changed: string[][] = [];
+    const cached = cachedTeamMembers(
+      async () => list,
+      1000,
+      () => t,
+      undefined,
+      (m) => changed.push(m),
+    );
+    expect(await cached()).toEqual(['ann']);
+    expect(changed).toEqual([]);
+    t = 2000;
+    await cached();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(changed).toEqual([]);
+    list = ['ann', 'ben'];
+    t = 4000;
+    expect(await cached()).toEqual(['ann']);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(changed).toEqual([['ann', 'ben']]);
+  });
+});
+
 describe("the teams' members, once cleared", () => {
   it('keep the last list if GitHub fails then', async () => {
     let down = false;

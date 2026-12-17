@@ -256,6 +256,8 @@ if (gh)
       60 * 60_000,
       undefined,
       (err) => log.warn({ err }, 'could not list the founders team: no founder moves in Today'),
+      // A founder joined or left: their moves, and what they see, follow at once.
+      () => widgets.schedule(),
     ),
     () => widgets.schedule(),
   );
