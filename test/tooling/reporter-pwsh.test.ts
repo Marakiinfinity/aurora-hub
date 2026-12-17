@@ -241,6 +241,7 @@ describe.skipIf(!pwsh || !hasGit())('what the reporter reads from git', { timeou
           'ConvertTo-Utc',
           'Get-Worktrees',
           'Get-TaskInfo',
+          'Read-JsonText',
           'Get-Sessions',
           'Test-Checkout',
           'Get-Report',
@@ -360,10 +361,10 @@ describe.skipIf(!pwsh)("the hook's state, as the report tells it", { timeout: 60
     const dir = mkdtempSync(join(tmpdir(), 'hub-claude-'));
     const file = join(dir, 'settings.json');
     if (settings !== null) writeFileSync(file, settings);
-    return withFunctions(['Get-HookState'], `${HOOK_GLOBALS}\n${json(`Get-HookState ${quoted(file)}`)}`).replaceAll(
-      '"',
-      '',
-    );
+    return withFunctions(
+      ['Read-JsonText', 'Get-HookState'],
+      `${HOOK_GLOBALS}\n${json(`Get-HookState ${quoted(file)}`)}`,
+    ).replaceAll('"', '');
   };
 
   it('is on with every entry, the Hub tools one included', () => {
@@ -371,9 +372,34 @@ describe.skipIf(!pwsh)("the hook's state, as the report tells it", { timeout: 60
     expect(state(`\ufeff${JSON.stringify({ hooks: all })}`)).toBe('on');
   });
 
-  it("is partial without the Hub tools' entry, or with some events", () => {
+  it("is partial without the Hub tools' entry or the gh pr one, or with some events", () => {
     expect(state(JSON.stringify({ hooks: { ...all, PostToolUse: [all.PostToolUse[0]] } }))).toBe('partial');
+    expect(state(JSON.stringify({ hooks: { ...all, PostToolUse: [all.PostToolUse[1]] } }))).toBe('partial');
     expect(state(JSON.stringify({ hooks: { SessionStart: [ours()] } }))).toBe('partial');
+  });
+
+  it("refuses to install the script's hook beside the desktop app's", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hub-app-hook-'));
+    const file = join(dir, 'settings.json');
+    const app = { type: 'command', command: '"/opt/Aurora Hub/aurora-hub" claude-hook' };
+    writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ hooks: [app] }] } }));
+    const env = `$env:CLAUDE_CONFIG_DIR = ${quoted(dir)}; $OnWindows = $false; $Installed = '/c/hub-reporter.ps1'; $HubToolsMatcher = 'mcp__aurora-hub__.*'`;
+    const fns = [
+      'Read-JsonText',
+      'Test-AppHookCommand',
+      'Test-DesktopAppHook',
+      'Get-PwshPath',
+      'Get-HookCommand',
+      'Get-ClaudeSettingsFile',
+      'Set-ClaudeHook',
+    ];
+    expect(
+      withFunctions(fns, `${HOOK_GLOBALS}; ${env}\ntry { $null = Set-ClaudeHook; 'added' } catch { 'refused' }`),
+    ).toBe('refused');
+    expect(JSON.parse(readFileSync(file, 'utf8')).hooks.Stop[0].hooks[0].command).toBe(app.command);
+    writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'mine' }] }] } }));
+    expect(withFunctions(fns, `${HOOK_GLOBALS}; ${env}\n$null = Set-ClaudeHook; 'added'`)).toBe('added');
+    expect(JSON.parse(readFileSync(file, 'utf8')).hooks.Stop[0].hooks[0].command).toBe('mine');
   });
 
   it('is off with none, no file, or every hook turned off', () => {
@@ -552,7 +578,7 @@ describe.skipIf(!pwsh)('the sessions a report sends', { timeout: 60_000 }, () =>
 
     const out = JSON.parse(
       withFunctions(
-        ['ConvertTo-Iso', 'ConvertTo-Utc', 'Get-StatusText', 'Get-RemoteId', 'Get-Sessions'],
+        ['Read-JsonText', 'ConvertTo-Iso', 'ConvertTo-Utc', 'Get-StatusText', 'Get-RemoteId', 'Get-Sessions'],
         `$SessionDir = ${quoted(dir)}; $SessionHideHours = 12; $MaxSessions = 20
          (Get-Sessions)['hud'] | ConvertTo-Json -Depth 5 -Compress`,
       ),
@@ -694,6 +720,9 @@ describe.skipIf(!pwsh)('a hook an older version set', { timeout: 60_000 }, () =>
     writeFileSync(join(claude, 'settings.json'), JSON.stringify(v9));
     const env = `$env:CLAUDE_CONFIG_DIR = ${quoted(claude)}; $OnWindows = $false; $Installed = '/c/hub-reporter.ps1'; $HubToolsMatcher = 'mcp__aurora-hub__.*'`;
     const fns = [
+      'Read-JsonText',
+      'Test-AppHookCommand',
+      'Test-DesktopAppHook',
       'Get-PwshPath',
       'Get-HookCommand',
       'Get-ClaudeSettingsFile',
@@ -725,7 +754,15 @@ describe.skipIf(!pwsh || !hasGit())('what the review found', { timeout: 120_000 
     const report = { machine: 'desk', version: '10', tasks: [{ name: 'hud' }], sessions: [] };
     const out = JSON.parse(
       withFunctions(
-        ['ConvertTo-Iso', 'ConvertTo-Utc', 'Get-StatusText', 'Get-RemoteId', 'Get-Sessions', 'ConvertTo-ReportJson'],
+        [
+          'Read-JsonText',
+          'ConvertTo-Iso',
+          'ConvertTo-Utc',
+          'Get-StatusText',
+          'Get-RemoteId',
+          'Get-Sessions',
+          'ConvertTo-ReportJson',
+        ],
         `$SessionDir = ${quoted(sessions)}; $SessionHideHours = 12; $MaxSessions = 20
          $r = [ordered]@{ machine = 'desk'; version = '10'; tasks = @([ordered]@{ name = 'hud'; sessions = @((Get-Sessions)['hud']) }); sessions = @() }
          ConvertTo-ReportJson $r`,
@@ -746,7 +783,7 @@ describe.skipIf(!pwsh || !hasGit())('what the review found', { timeout: 120_000 
       tasks: [{ name: 'hud', lines: ['PR #43: Fix the failing checks', 'Issue #904: Test it'] }],
     });
     const out = withFunctions(
-      ['Get-BriefFile', 'Get-BriefLine', 'Write-Whole', 'Save-Briefing', 'Get-BriefText'],
+      ['Read-JsonText', 'Get-BriefFile', 'Get-BriefLine', 'Write-Whole', 'Save-Briefing', 'Get-BriefText'],
       `${PS51_JSON}
        $BriefingDir = ${quoted(dir)}; Save-Briefing (${decode(answer)} | Microsoft.PowerShell.Utility\\ConvertFrom-Json)
        $start = Get-BriefText 'SessionStart' 'hud' 'aaaa0001'
@@ -797,5 +834,18 @@ describe.skipIf(!pwsh || !hasGit())('what the review found', { timeout: 120_000 
     const setup = text.slice(text.indexOf('if ($Setup) {'), text.indexOf('if ($InstallHook -or $UninstallHook)'));
     expect(setup.indexOf('Add-ClaudeHook')).toBeGreaterThan(-1);
     expect(setup.indexOf('Add-ClaudeHook')).toBeLessThan(setup.indexOf('Install-Service'));
+  });
+
+  // PowerShell's names ignore case, and a parameter keeps its validation as a
+  // variable: `$brief = $true` in -Setup was the -Brief parameter, and stopped it.
+  it('never assigns to a parameter that only takes some values', () => {
+    const out = run(`
+      $ast = [System.Management.Automation.Language.Parser]::ParseFile(${quoted(SCRIPT)}, [ref]$null, [ref]$null)
+      $checked = @($ast.ParamBlock.Parameters | Where-Object { @($_.Attributes | Where-Object { $_.TypeName.Name -like 'Validate*' }).Count } | ForEach-Object { $_.Name.VariablePath.UserPath })
+      $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true) |
+        Where-Object { $_.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and $checked -contains $_.Left.VariablePath.UserPath } |
+        ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Extent.Text)" }
+      "checked: $($checked -join ', ')"`);
+    expect(out).toBe('checked: Brief');
   });
 });
