@@ -86,13 +86,11 @@ queue() {
   rm -f "$err"
 }
 # One PR, or all the open ones, as the Hub's own queries ask for them.
+# scripts/graphql-doc.sh adds the fragments each spreads, as the Hub does.
 ask() { gh api graphql -f query="$1" -f owner="$owner" -f name="$name" || echo '{}'; }
-fields="$(cat "$root/src/github/queries/pr-fields.graphql")"
 
 if [ "$mode" = list ]; then
-  open_prs="$(cat "$root/src/github/queries/open-prs.graphql")"
-  ask "$open_prs
-$fields" | queue
+  ask "$(scripts/graphql-doc.sh open-prs)" | queue
   exit 0
 fi
 
@@ -193,10 +191,12 @@ elsewhere() {
   fi
   echo "## Where it stands"
   echo
-  ask "query OnePr(\$owner: String!, \$name: String!) {
+  ask "$(scripts/graphql-doc.sh - <<EOF
+query OnePr(\$owner: String!, \$name: String!) {
   repository(owner: \$owner, name: \$name) { pullRequest(number: $n) { ...PrFields } }
 }
-$fields" | queue --markdown
+EOF
+)" | queue --markdown
   echo
   echo "## Checks on GitHub"
   echo
