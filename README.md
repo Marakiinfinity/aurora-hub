@@ -366,8 +366,9 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 See [CONTRIBUTING.md](CONTRIBUTING.md); AI agents also read
 [AGENTS.md](AGENTS.md). This repository's own work is followed in the
 maintainers' plan (AGENTS.md, "The Plan"); its history up to 2026-12-16 is
-in [docs/TASKS_ARCHIVE.md](docs/TASKS_ARCHIVE.md). Security problems go to [SECURITY.md](SECURITY.md),
-never a public issue. Reviewing a pull request:
+in [docs/TASKS_ARCHIVE.md](docs/TASKS_ARCHIVE.md) (the Tasks card reads
+the watched repository's `TASKS.md`). Security problems go to
+[SECURITY.md](SECURITY.md), never a public issue. Reviewing a pull request:
 [Reviewing](docs/reviewing.md). Repository settings:
 [Maintaining](docs/maintaining.md).
 
