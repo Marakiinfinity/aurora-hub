@@ -8,42 +8,55 @@
 
 import {
   IconAlertCircleFilled,
+  IconBug,
   IconCircleDot,
+  IconFlag,
   IconGitBranch,
   IconGitMerge,
   IconGitPullRequest,
   IconGitPullRequestDraft,
+  IconMapPin,
   IconMessageCircleQuestion,
   IconStarFilled,
+  IconTag,
   IconTestPipe,
 } from '@tabler/icons-react';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { agentsTag, agentsText } from './agents';
+import { announceArrival } from './announce';
 import { ChangeMark } from './changes';
 import { useOpenIssue } from './IssuePanel';
 import { useLens } from './lens';
 import { useProfiles } from './names';
 import { useOpenPr } from './PrPanel';
+import { plainWhy } from './plainWhy';
 import { follow, personPath, prPath } from './route';
 import { Ago } from './time';
 import type { PrView, WorkItem } from './types';
 import { useViewAs } from './viewAs';
 
-/** A state's colour: the rail, the reason. Colour means state, and nothing else. */
+/** A state's colour: the rail, the reason (docs/design.md, Colour means something). */
 export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
+/** A reason may also wait (muted words) or bring good news (green), with no rail. */
+export type ReasonTone = Tone | 'muted' | 'success';
 export type Age = 'fresh' | 'slow' | 'stuck';
 
 export interface RowProps {
-  kind: 'pr' | 'issue' | 'session' | 'task' | 'test';
-  /** A PR's icon: open, draft or queued. */
-  prState?: 'open' | 'draft' | 'queue';
+  kind: 'pr' | 'issue' | 'session' | 'task' | 'test' | 'epic' | 'milestone' | 'crash' | 'release';
+  /** A PR's icon: open, draft, queued or merged. */
+  prState?: 'open' | 'draft' | 'queue' | 'merged';
+  /** The Hub's own page of it (an epic's, a milestone's): its title leads there, GitHub on a modified click. */
+  page?: string;
   title: string;
   number?: number | null;
   /** GitHub's address: a modified click goes there. */
   url?: string | null;
-  rail?: Tone | null;
+  /** False: no side panel (the reader's access hides it there), a click goes to GitHub. */
+  panel?: boolean;
+  /** A state's rail; a reason's muted or green tone draws none (waiting words, good news). */
+  rail?: ReasonTone | null;
   /** What to do, or what it waits on: a few words. */
-  reason?: { text: string; tone?: Tone | null } | null;
+  reason?: { text: string; tone?: ReasonTone | null } | null;
   /** One detail after the reason. */
   detail?: ReactNode;
   /** Never more than two: the rest is in the side panel. */
@@ -74,8 +87,17 @@ const ICONS = {
   session: IconMessageCircleQuestion,
   task: IconGitBranch,
   test: IconTestPipe,
+  epic: IconMapPin,
+  milestone: IconFlag,
+  crash: IconBug,
+  release: IconTag,
 };
-const PR_ICONS = { open: IconGitPullRequest, draft: IconGitPullRequestDraft, queue: IconGitMerge };
+const PR_ICONS = {
+  open: IconGitPullRequest,
+  draft: IconGitPullRequestDraft,
+  queue: IconGitMerge,
+  merged: IconGitMerge,
+};
 
 /** How long a list takes to draw its first rows: one added after that arrived live. */
 const SETTLED_MS = 800;
@@ -86,7 +108,7 @@ const SETTLED_MS = 800;
 const INPUT_MS = 3000;
 let lastInput = 0;
 if (typeof window !== 'undefined')
-  for (const type of ['pointerdown', 'keydown'])
+  for (const type of ['pointerdown', 'keydown', 'click'])
     window.addEventListener(
       type,
       () => {
@@ -116,41 +138,78 @@ function useArrival() {
   return [ref, arrived, done] as const;
 }
 
+/** A row's icon: a PR's by its state, an Urgent issue's alert, else its kind's (Today's next action draws it too). */
+export function rowIcon(kind: RowProps['kind'], prState: RowProps['prState'], urgent = false) {
+  return kind === 'pr' ? PR_ICONS[prState ?? 'open'] : urgent ? IconAlertCircleFilled : ICONS[kind];
+}
+
+/** A title's tooltip only when it is cut: the whole title, never a copy of what shows. */
+const titleIfCut = (full: string) => (e: { currentTarget: HTMLElement }) => {
+  const el = e.currentTarget;
+  el.title = el.scrollWidth > el.clientWidth ? full : '';
+};
+
 export function WorkRow(p: RowProps) {
   const [arrival, arrived, arrivedDone] = useArrival();
+  // Seen arriving, and heard: a screen reader is told once.
+  useEffect(() => {
+    if (arrived) announceArrival(p.title);
+  }, [arrived, p.title]);
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   // Under View as, the planner's own visits would mark someone else's rows: none.
   const viewed = useViewAs();
-  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : p.urgent ? IconAlertCircleFilled : ICONS[p.kind];
-  const rail = p.urgent ? 'danger' : p.rail;
+  const Icon = rowIcon(p.kind, p.prState, p.urgent);
+  const rail = p.urgent ? 'danger' : p.rail === 'muted' || p.rail === 'success' ? null : p.rail;
+  // A state's tone; a merged PR is good news, green; else the row's violet (style.css .row-icon).
+  const iconTone = rail ?? (p.kind === 'pr' && p.prState === 'merged' ? 'success' : null);
   // An Urgent issue keeps its own look when highlighted too: the pulse, never the highlight's edge.
   const motion = p.moving ? (p.urgent ? ' moving' : p.highlight ? ' lit moving' : '') : '';
   const n = p.number ?? null;
   // A PR or an issue opens its side panel; the rest goes to GitHub, when there is an address.
   const open =
-    n == null
+    n == null || p.panel === false
       ? undefined
       : p.kind === 'pr'
         ? openPr(n)
-        : p.kind === 'issue' || p.kind === 'test'
+        : p.kind === 'issue' || p.kind === 'test' || p.kind === 'crash'
           ? openIssue(n)
           : undefined;
   // GitHub's page, for a modified click and for rows with no panel; the Hub's own page of a PR when that is all there is.
-  const href = p.url ?? (n != null && p.kind === 'pr' ? prPath(n) : undefined);
+  const href =
+    p.panel === false ? (p.url ?? undefined) : (p.url ?? (n != null && p.kind === 'pr' ? prPath(n) : undefined));
   const external = !!href && /^https?:/.test(href);
-  const title = href ? (
+  const title = p.page ? (
+    <a
+      className="row-title"
+      href={p.page}
+      onClick={(e) => {
+        // GitHub on a modified click, as every row's title.
+        if ((e.ctrlKey || e.metaKey) && p.url) {
+          e.preventDefault();
+          window.open(p.url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        follow(p.page as string)(e);
+      }}
+      onPointerEnter={titleIfCut(p.title)}
+      onFocus={titleIfCut(p.title)}
+    >
+      {p.title}
+    </a>
+  ) : href ? (
     <a
       className="row-title"
       href={href}
       onClick={open}
-      title={p.title}
+      onPointerEnter={titleIfCut(p.title)}
+      onFocus={titleIfCut(p.title)}
       {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
     >
       {p.title}
     </a>
   ) : (
-    <span className="row-title" title={p.title}>
+    <span className="row-title" onPointerEnter={titleIfCut(p.title)}>
       {p.title}
     </span>
   );
@@ -162,7 +221,7 @@ export function WorkRow(p: RowProps) {
     >
       <div className="row-main">
         <div className="row-line">
-          <Icon size={16} className={`row-icon${rail ? ` tone-${rail}` : ''}`} aria-hidden />
+          <Icon size={16} className={`row-icon${iconTone ? ` tone-${iconTone}` : ''}`} aria-hidden />
           {title}
           {n != null ? <span className="row-number">#{n}</span> : null}
           {n != null && p.kind === 'pr' && !viewed ? <ChangeMark number={n} /> : null}
@@ -183,7 +242,8 @@ export function WorkRow(p: RowProps) {
       <div className="row-end">
         {(p.tags ?? []).slice(0, 2)}
         {p.person ? <Avatar login={p.person} /> : null}
-        {p.since !== undefined ? (
+        {/* No time known (a PR whose opening wasn't read): no empty age. */}
+        {p.since ? (
           <span className={`row-age${p.age && p.age !== 'fresh' ? ` age-${p.age}` : ''}`} title={p.sinceTitle}>
             <Ago at={p.since} />
           </span>
@@ -210,7 +270,7 @@ export function Tag({
   className,
   children,
 }: {
-  tone?: Tone | 'muted';
+  tone?: ReasonTone;
   title?: string;
   className?: string;
   children: ReactNode;
@@ -241,8 +301,8 @@ export function AvatarDot({ login }: { login: string }) {
   let h = 0;
   for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
-    // Dark enough in both themes for the white initial (5.3:1 at the worst hue).
-    <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
+    // Bright, and the same lightness at every hue (OKLCH): the white initial reads at about 5:1 on any of them.
+    <span className="avatar-dot" style={{ background: `oklch(0.52 0.15 ${h})` }} aria-hidden>
       {[...nameOf(login)][0]?.toUpperCase()}
     </span>
   );
@@ -251,7 +311,7 @@ export function AvatarDot({ login }: { login: string }) {
 /** What a PR's row says it waits on; nothing when all is well. */
 export function prReason(pr: PrView): RowProps['reason'] {
   if (pr.queue.state === 'Blocked') return { text: 'Blocked in the merge queue', tone: 'danger' };
-  if (pr.queue.state) return { text: pr.queue.label, tone: 'teal' };
+  if (pr.queue.state) return { text: plainWhy(pr.queue.label), tone: 'teal' };
   if (pr.draft) return { text: 'Draft' };
   if (pr.waiting === 'CI FAIL') return { text: 'Red CI', tone: 'danger' };
   if (pr.conflicting) return { text: 'Conflicts with main', tone: 'danger' };
@@ -263,7 +323,18 @@ export function prReason(pr: PrView): RowProps['reason'] {
 }
 
 /** A PR in any list: the cards, the side panel's lists. */
-export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
+export function PrRow({
+  pr,
+  children,
+  dim,
+  theirs,
+}: {
+  pr: PrView;
+  children?: ReactNode;
+  dim?: boolean;
+  /** In a section of the author's own (Offers): no avatar and no Contributor hat, it's all them. */
+  theirs?: boolean;
+}) {
   // The shared filter (lens.tsx): a PR it leaves out isn't drawn.
   if (!useLens().matches(pr)) return null;
   const reason = prReason(pr);
@@ -281,7 +352,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
         {agents}
       </Tag>,
     );
-  if (pr.outside) tags.push(<Tag key="outside">Contributor</Tag>);
+  if (pr.outside && !theirs) tags.push(<Tag key="outside">Contributor</Tag>);
   return (
     <WorkRow
       kind="pr"
@@ -294,7 +365,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
       // A conflict under another reason still needs a rebase.
       detail={pr.conflicting && reason?.text !== 'Conflicts with main' ? 'needs a rebase' : null}
       tags={tags}
-      person={pr.author}
+      person={theirs ? null : pr.author}
       since={pr.updatedAt}
       sinceTitle="Last updated"
       dim={dim}
@@ -315,7 +386,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'to-test': { text: 'Test it', tone: 'teal', theirs: 'Waiting for their test' },
   'qa-failed': { text: 'Fix what failed', tone: 'danger', theirs: 'Failed QA' },
   collision: { text: 'Talk it over', tone: 'amber', theirs: 'Running into someone' },
-  'agent-draft': { text: 'Read the draft', tone: 'violet', theirs: 'A draft waits for them' },
+  'agent-draft': { text: 'Read the draft', tone: 'amber', theirs: 'A draft waits for them' },
   'runs-to-approve': { text: 'Approve its runs', tone: 'amber', theirs: 'Runs for them to approve' },
   decision: { text: 'Decide', tone: 'warn', theirs: 'For them to decide' },
   'to-merge': { text: 'Merge it', tone: 'amber', theirs: 'For them to merge' },
@@ -330,13 +401,14 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'no-answer': { text: 'Nudge the reporter, or close it', tone: 'amber', theirs: 'No answer' },
   'todo-untouched': { text: 'Check on it', tone: 'amber', theirs: 'Untouched' },
   'offer-quiet': { text: 'Offer it to someone else', tone: 'amber', theirs: 'Offer not taken' },
-  'offer-next': { text: 'Offer them the next issue', tone: 'teal', theirs: 'Free for the next issue' },
+  'offer-next': { text: 'Offer them the next issue', tone: 'amber', theirs: 'Free for the next issue' },
   'blocked-session': { text: 'Unblock them', tone: 'danger', theirs: 'Someone blocked' },
   'stuck-pr': { text: 'Unstick it', tone: 'danger', theirs: 'Stuck' },
   'stuck-issue': { text: 'Check on it', tone: 'danger', theirs: 'Untouched' },
   'next-review': { text: 'Review it', theirs: 'Next for them to review' },
   todo: { text: 'Pick it up', theirs: 'Todo' },
-  urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
+  // The rail, tint, icon and Urgent tag say urgent already.
+  urgent: { text: 'Start it', tone: 'danger', theirs: 'Urgent, not started' },
   claimed: { text: 'Start it', theirs: 'Claimed' },
   'area-open': { text: 'Unassigned' },
   offered: { text: 'Offered to you', theirs: 'Offered' },
@@ -346,7 +418,8 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   ready: { text: 'Ready to merge' },
   'merge-queue': { text: 'In the merge queue', tone: 'teal' },
   'no-pr': { text: 'Open a PR', tone: 'amber', theirs: 'No PR yet' },
-  'in-review': { text: 'In review' },
+  // As My PRs and Today's side card say it.
+  'in-review': { text: 'Waiting for a review' },
   'runs-pending': { text: 'Runs to approve' },
   slot: { text: 'Waiting for a review slot' },
   'with-qa': { text: 'With the QA', tone: 'teal' },

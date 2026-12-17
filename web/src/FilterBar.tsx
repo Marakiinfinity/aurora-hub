@@ -5,7 +5,7 @@
 // kept as a link, and gone back to; a saved view is that address under a
 // name, kept in this browser for this page.
 
-import { IconBookmark, IconFilter, IconX } from '@tabler/icons-react';
+import { IconBookmark, IconFilter, IconHelpCircle, IconX } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { setParams, usePath, useSearchString, VIEW_APPLIED } from './route';
 
@@ -91,6 +91,8 @@ export function FilterBar({
   onView,
   sort,
   note,
+  help,
+  results,
   children,
 }: {
   /** What the bar narrows, for its landmark: "Filter the PRs". */
@@ -108,6 +110,10 @@ export function FilterBar({
   sort?: ReactNode;
   /** Under the field: what the filter left out, or what it didn't use. */
   note?: ReactNode;
+  /** The filter's words, opened by the field's ?: its syntax in a line. */
+  help?: ReactNode;
+  /** How many the list shows now ("5 PRs"), said to screen readers as it changes. */
+  results?: string;
   /** Controls of the page's own between the field and the sort (Mine, a section). */
   children?: ReactNode;
 }) {
@@ -115,6 +121,7 @@ export function FilterBar({
   const search = useSearchString();
   const { saved, save, remove } = useSavedViews(path);
   const [naming, setNaming] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   // Where the focus goes once the name is given or given up: the new chip, or Save this view again.
   const [focusAfter, setFocusAfter] = useState<string | null>(null);
   const bar = useRef<HTMLElement>(null);
@@ -141,11 +148,23 @@ export function FilterBar({
           <IconFilter size={15} aria-hidden />
           <input
             type="search"
-            aria-label={placeholder}
+            // Its name is what it narrows, not its placeholder's syntax.
+            aria-label={label}
             placeholder={placeholder}
             value={text}
             onChange={(e) => onText(e.target.value)}
           />
+          {help ? (
+            <button
+              type="button"
+              className="icon-button bare"
+              aria-label="How to filter"
+              aria-expanded={helpOpen}
+              onClick={() => setHelpOpen(!helpOpen)}
+            >
+              <IconHelpCircle size={15} />
+            </button>
+          ) : null}
         </div>
         {children}
         <span className="spacer" />
@@ -160,7 +179,8 @@ export function FilterBar({
                 <button
                   key={v.id}
                   type="button"
-                  className="chip"
+                  // An empty one stays reachable, quieter.
+                  className={`chip${v.count === 0 ? ' chip-empty' : ''}`}
                   aria-pressed={view === v.id}
                   title={v.title}
                   onClick={() => onView?.(v.id)}
@@ -175,6 +195,22 @@ export function FilterBar({
                 </button>
               ))}
             </fieldset>
+          ) : null}
+          {/* On a phone the views are a menu: chips would push the list half a screen down. */}
+          {views?.length ? (
+            <select
+              className="chips-menu"
+              aria-label={viewsLabel}
+              value={view}
+              onChange={(e) => onView?.(e.target.value)}
+            >
+              {views.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                  {v.count != null ? ` (${v.count})` : ''}
+                </option>
+              ))}
+            </select>
           ) : null}
           {saved.length ? (
             <fieldset className="chips saved-views">
@@ -210,7 +246,8 @@ export function FilterBar({
             current && !saved.some((v) => normal(v.search) === current) ? (
               <button type="button" className="button small save-view-open" onClick={() => setNaming('')}>
                 <IconBookmark size={14} aria-hidden />
-                Save this view
+                {/* On a phone the bookmark alone: its words for screen readers only. */}
+                <span className="save-view-word">Save this view</span>
               </button>
             ) : null
           ) : (
@@ -238,8 +275,26 @@ export function FilterBar({
           )}
         </div>
       ) : null}
+      {helpOpen && help ? <p className="hint filter-help">{help}</p> : null}
       {note ? <p className="muted filter-note">{note}</p> : null}
+      {results != null ? (
+        <p className="visually-hidden" role="status">
+          {results}
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+/** A filtered list with nothing left: says so, and the way out. */
+export function FilterEmpty({ text, onClear }: { text: string; onClear: () => void }) {
+  return (
+    <p className="empty filter-empty">
+      Nothing matches “{text.trim()}”.{' '}
+      <button type="button" className="link-button" onClick={onClear}>
+        Clear the filter
+      </button>
+    </p>
   );
 }
 

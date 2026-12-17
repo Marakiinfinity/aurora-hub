@@ -2,7 +2,10 @@
 // Act now count (src/widgets/my-work.ts) leads, "(3) Today · Aurora Hub",
 // and shows on the installed app's icon. Both clear at zero.
 
+import { useSyncExternalStore } from 'react';
+
 let page: string | null = null;
+const listeners = new Set<() => void>();
 /** Unknown at first: the first count is always applied, so an icon's badge from a last visit is cleared. */
 let count = -1;
 
@@ -15,6 +18,18 @@ function apply() {
 export function setPageTitle(name: string | null) {
   page = name;
   apply();
+  for (const l of listeners) l();
+}
+
+/** The page's own name, for the bar of a page the sidebar has no entry for (a PR, a person). */
+export function usePageTitle(): string | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => page,
+  );
 }
 
 /** Your Act now count, from My queue's model. */

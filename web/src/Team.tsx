@@ -1,15 +1,15 @@
 // The Team page (`/plan/team`), the planners' alone: who is on the team, what
-// steers their work, and who sees what, in one place. A large title with the
-// count and a search; the cards band (Highlighted, which opens its list);
-// the Priorities (the Team Focus, reviews first, open issues suggested to
-// devs) as one grouped list; then four tabs, each with its own address:
-// People (the roster grouped by highest role, as a guild roster is; a row
-// opens that person's sheet), Access (who sees what), Sign-In (the sign-in
-// teams and logins) and History (the access and the priorities' changes,
-// newest first). It took over the Access and Priorities pages, whose
-// addresses lead here.
+// steers their work, and who sees what, in one place. A lead line with the
+// count and a search, then four tabs, each with its own address: People (the
+// Highlighted tile, which opens its list; the Priorities, as one grouped
+// list: the Team Focus, reviews first, open issues suggested to devs; then
+// the roster grouped by highest role, as a guild roster is, a row opening
+// that person's sheet), Access (who sees what), Sign-in (the sign-in teams
+// and logins) and History (the access and the priorities' changes, newest
+// first). It took over the Access and Priorities pages, whose addresses lead
+// here.
 
-import { IconChevronRight, IconExternalLink, IconEye, IconSearch, IconX } from '@tabler/icons-react';
+import { IconChevronRight, IconEye, IconSearch, IconUser, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Role } from '../../src/access/access';
@@ -25,6 +25,7 @@ import { Since } from './time';
 import { setPageTitle } from './title';
 import type { AccessAnswer, AccessPerson, PrioritiesAnswer, SessionUser } from './types';
 import { AvatarDot } from './WorkRow';
+import { Pending } from './widgets';
 
 /** The Team page's address. */
 export const TEAM_PATH = teamPath();
@@ -32,7 +33,7 @@ export const TEAM_PATH = teamPath();
 const TAB_NAMES: Record<TeamTab, string> = {
   people: 'People',
   access: 'Access',
-  sources: 'Sign-In',
+  sources: 'Sign-in',
   history: 'History',
 };
 
@@ -125,8 +126,7 @@ function Body({ tab }: { tab: TeamTab }) {
   const members = useMemo(() => (a.data && p.data ? membersOf(a.data, p.data) : []), [a.data, p.data]);
   // A failed refresh keeps the page as it was: only a first read that fails says so.
   const error = (!a.data && a.error) || (!p.data && p.error);
-  if (error) return <p className="empty">{(error as Error).message}</p>;
-  if (!a.data || !p.data) return <p className="empty">Loading…</p>;
+  if (error || !a.data || !p.data) return <Pending error={error} />;
   const failed = a.failed ?? p.failed;
   const signedIn = members.filter((m) => m.access?.signedIn).length;
 
@@ -142,8 +142,8 @@ function Body({ tab }: { tab: TeamTab }) {
           <IconSearch size={16} aria-hidden />
           <input
             type="search"
-            placeholder="Search"
-            aria-label="Search people"
+            placeholder="Find a person"
+            aria-label="Find a person"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -154,15 +154,6 @@ function Body({ tab }: { tab: TeamTab }) {
         </label>
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
-
-      <section className="team-band" aria-label="At a glance">
-        <HighlightedCard me={p.data.login} />
-      </section>
-
-      <section className="team-section" aria-labelledby="team-priorities">
-        <h2 id="team-priorities">Priorities</h2>
-        <PrioritiesList p={p} data={p.data} />
-      </section>
 
       <nav className="segmented quiet team-tabs" aria-label="The Team page's tabs">
         {TEAM_TABS.map((t) => (
@@ -179,11 +170,20 @@ function Body({ tab }: { tab: TeamTab }) {
       </nav>
 
       {tab === 'people' ? (
-        <Roster
-          members={members.filter((m) => matches(m.login, query, profileOf(m.login)?.nickname))}
-          access={a.data}
-          onOpen={setOpen}
-        />
+        <>
+          <section className="team-band" aria-label="At a glance">
+            <HighlightedCard me={p.data.login} />
+          </section>
+          <section className="team-section" aria-labelledby="team-priorities">
+            <h2 id="team-priorities">Priorities</h2>
+            <PrioritiesList p={p} data={p.data} />
+          </section>
+          <Roster
+            members={members.filter((m) => matches(m.login, query, profileOf(m.login)?.nickname))}
+            access={a.data}
+            onOpen={setOpen}
+          />
+        </>
       ) : tab === 'access' ? (
         <AccessTable a={a} data={a.data} />
       ) : tab === 'sources' ? (
@@ -224,6 +224,20 @@ function waysIn(m: Member, teams: AccessAnswer['teams']): string[] {
   );
 }
 
+/** How someone gets in, after when they were last seen: "via the Devs team", "by their login", "as an owner". */
+function viaWords(m: Member, teams: AccessAnswer['teams']): string | null {
+  const ways = (m.access?.sources ?? []).map((s) =>
+    s.kind === 'team'
+      ? `via the ${teams.find((t) => t.team === s.team.toLowerCase())?.name ?? s.team} team`
+      : s.kind === 'login'
+        ? 'by their login'
+        : s.planner
+          ? 'as an owner'
+          : 'as an owner, planner off',
+  );
+  return ways.length ? ways.join(', ') : null;
+}
+
 /** The Aurora wolf, next to the name of devs and above. */
 function Wolf({ size }: { size: number }) {
   return (
@@ -248,12 +262,13 @@ function RoleTags({ login, roles, reviewer = false }: { login: string; roles: st
     <span className="rule-tags">
       {custom ? <CustomRoleTag role={custom} /> : null}
       {byRank(roles).map((r) => (
-        <span key={r} className={`tag ${r === 'planner' ? 'tone-teal' : 'tone-violet'}`}>
+        // A role is a fact, not a state: no colour (teal is QA and builds', violet choices').
+        <span key={r} className="tag tone-muted">
           {ROLE_TITLES[r as Role] ?? r}
         </span>
       ))}
       {reviewer ? (
-        <span className="tag tone-teal team-reviewer" title="Reviews PRs">
+        <span className="tag tone-muted team-reviewer" title="Reviews PRs">
           Reviewer
         </span>
       ) : null}
@@ -266,7 +281,7 @@ function RoleTags({ login, roles, reviewer = false }: { login: string; roles: st
  * how they get in, then only what differs from their roles.
  */
 function statusLine(m: Member, teams: AccessAnswer['teams'], nicknamed: boolean, nameOf: (l: string) => string) {
-  const access = m.access?.planner ? 'Full Access' : m.access?.exceptions ? 'Custom Access' : null;
+  const access = m.access?.planner ? 'Full access' : m.access?.exceptions ? 'Custom access' : null;
   const record = m.recordBy.length ? `Reviewer: ${m.recordBy.map(nameOf).join(', ')}` : null;
   return [nicknamed ? `@${m.login}` : null, waysIn(m, teams).join(', ') || 'No way in', access, record]
     .filter(Boolean)
@@ -275,7 +290,8 @@ function statusLine(m: Member, teams: AccessAnswer['teams'], nicknamed: boolean,
 
 /** A reviewer's week in the roster: the duty's name, the count, and a meter against a Goal or a Limit. */
 function WeekCell({ reviewer }: { reviewer: Member['reviewer'] }) {
-  if (!reviewer) return <span className="muted">—</span>;
+  // Someone who doesn't review has no week: an empty cell, the columns kept.
+  if (!reviewer) return <span />;
   const { duty, week } = reviewer;
   const goal = duty && 'count' in duty ? duty.count : null;
   return (
@@ -286,6 +302,7 @@ function WeekCell({ reviewer }: { reviewer: Member['reviewer'] }) {
       </span>
       <span className="meter">
         <span
+          // A Limit reached is a state (no more suggested to them): amber, not the gradient's good news.
           className={duty?.kind === 'upTo' && goal !== null && week >= goal ? 'full' : ''}
           style={{ width: `${goal !== null ? Math.min(100, Math.round((week / goal) * 100)) : week ? 100 : 0}%` }}
         />
@@ -313,7 +330,8 @@ function Roster({
   const shown = groups.filter((g) => only === 'all' || g.key === only);
   return (
     <>
-      <div className="team-chips" role="toolbar" aria-label="Show">
+      <fieldset className="chips team-chips">
+        <legend className="visually-hidden">Show</legend>
         {[
           { key: 'all' as const, name: 'All', count: members.length },
           ...groups.map((g) => ({ key: g.key, name: g.name, count: g.people.length })),
@@ -321,14 +339,18 @@ function Roster({
           <button
             key={c.key}
             type="button"
-            className={`team-chip${only === c.key ? ' active' : ''}`}
+            className="chip"
             aria-pressed={only === c.key}
             onClick={() => setOnly(c.key)}
           >
-            {c.name} <span className="segmented-count">{c.count}</span>
+            {c.name}
+            <span className="chip-count">
+              <span className="visually-hidden">, </span>
+              {c.count}
+            </span>
           </button>
         ))}
-      </div>
+      </fieldset>
       {shown.length ? null : <p className="empty">Nobody matches.</p>}
       {shown.map((g) => (
         <section key={g.key} className="team-group" aria-labelledby={`team-group-${g.key}`}>
@@ -337,14 +359,9 @@ function Roster({
           </h3>
           <ul className="card team-roster" aria-label={g.name}>
             {g.people.map((m) => (
-              <li key={m.login}>
-                <button
-                  type="button"
-                  className="team-row"
-                  aria-label={`Open ${m.login}`}
-                  title={`@${m.login}`}
-                  onClick={() => onOpen(m.login)}
-                >
+              <li key={m.login} className="team-roster-item">
+                {/* Named by what it shows (name, roles, how they get in, last seen): a screen reader hears the row. */}
+                <button type="button" className="team-row" title={`@${m.login}`} onClick={() => onOpen(m.login)}>
                   <AvatarDot login={m.login} />
                   <span className="team-row-who">
                     <span className="team-row-name">
@@ -391,7 +408,13 @@ function Roster({
                   </span>
                   <WeekCell reviewer={m.reviewer} />
                   <span className="team-row-seen muted">
-                    {m.access?.lastSignInAt ? <Since at={m.access.lastSignInAt} /> : 'Not yet'}
+                    {m.access?.lastSignInAt ? (
+                      <>
+                        Signed in <Since at={m.access.lastSignInAt} />
+                      </>
+                    ) : (
+                      'Never signed in'
+                    )}
                   </span>
                   <IconChevronRight size={16} className="muted" aria-hidden />
                 </button>
@@ -421,6 +444,7 @@ function PersonSheet({
 }) {
   const { nameOf, profileOf } = useProfiles();
   const ref = useRef<HTMLDialogElement>(null);
+  const via = member ? viaWords(member, teams) : null;
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -442,6 +466,8 @@ function PersonSheet({
       className="pr-panel team-panel"
       aria-label={member ? nameOf(member.login) : 'Person'}
       onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
     >
       {member ? (
         <div className="dialog-body">
@@ -465,10 +491,13 @@ function PersonSheet({
                       Last seen <Since at={member.access.lastSignInAt} />
                     </>
                   ) : (
-                    'Not signed in yet'
+                    'Never signed in'
                   )}
-                  {' · '}
-                  {waysIn(member, teams).join(', ') || 'On no team, login or owners list: they can no longer sign in'}
+                  {via
+                    ? member.access?.lastSignInAt
+                      ? ` ${via}`
+                      : ` · may sign in ${via}`
+                    : ' · On no team, login or owners list: they can no longer sign in'}
                 </p>
               </div>
               <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
@@ -477,12 +506,12 @@ function PersonSheet({
             </div>
             <div className="sheet-actions">
               <a className="button" href={personPath(member.login)} onClick={follow(personPath(member.login))}>
-                <IconExternalLink size={16} />
+                <IconUser size={16} />
                 Profile
               </a>
               <a className="button" href={viewAsPath(member.login)} onClick={follow(viewAsPath(member.login))}>
                 <IconEye size={16} />
-                View As
+                View as
               </a>
             </div>
           </header>
@@ -493,6 +522,34 @@ function PersonSheet({
         </div>
       ) : null}
     </dialog>
+  );
+}
+
+/**
+ * A history line's words, its link named by what it opens: "#937 on GitHub" in the words becomes the link,
+ * else the link is added after them.
+ */
+function LineText({ text, url }: { text: string; url?: string | null }) {
+  if (!url) return <>{text}</>;
+  const named = /#\d+ on GitHub/.exec(text);
+  const link = (words: string) => (
+    <a href={url} target="_blank" rel="noreferrer">
+      {words}
+    </a>
+  );
+  if (named)
+    return (
+      <>
+        {text.slice(0, named.index)}
+        {link(named[0])}
+        {text.slice(named.index + named[0].length)}
+      </>
+    );
+  const n = /\/(\d+)(?:[/?#]|$)/.exec(url)?.[1];
+  return (
+    <>
+      {text} ({link(n ? `#${n} on GitHub` : 'on GitHub')})
+    </>
   );
 }
 
@@ -525,19 +582,9 @@ function History({ access, priorities }: { access: AccessAnswer; priorities: Pri
         // biome-ignore lint/suspicious/noArrayIndexKey: two identical changes at the same moment are two lines.
         <li key={`${i}-${l.at}`} className="team-line">
           <span className={`tag ${l.failed ? 'tone-warn' : 'tone-muted'}`}>{l.about}</span>{' '}
-          {/* The Hub's own (a quiet claim's release): src/github/write-queue.ts HUB. */}
-          <b>{l.by === 'aurora-hub' ? 'The Hub' : l.by}</b> {l.text}
-          {l.url ? (
-            <>
-              {' '}
-              (
-              <a href={l.url} target="_blank" rel="noreferrer">
-                open
-              </a>
-              )
-            </>
-          ) : null}
-          , <Since at={l.at} />
+          {/* The Hub's own: a quiet claim's release (src/github/write-queue.ts HUB), a sign-in team's change (src/auth/sign-in-teams.ts). */}
+          <b>{l.by === 'aurora-hub' || l.by === 'hub' ? 'The Hub' : l.by}</b> <LineText text={l.text} url={l.url} />,{' '}
+          <Since at={l.at} />
         </li>
       ))}
     </ul>

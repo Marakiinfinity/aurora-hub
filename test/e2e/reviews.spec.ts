@@ -9,13 +9,15 @@ test('the Reviews page lists the queue, the stale claims and what is left out', 
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Reviews' })).toBeVisible();
   const queue = page.locator('section', { has: page.getByRole('heading', { name: 'Your queue' }) });
   await expect(queue).toContainText('a PR nobody reviews yet');
-  await expect(queue.locator('.row', { hasText: 'a PR nobody reviews yet' })).toContainText('new');
+  await expect(queue.locator('.row', { hasText: 'a PR nobody reviews yet' })).toContainText('New');
   // CI red, a slot, a description: out of it.
   await expect(queue).not.toContainText('a PR with red CI');
 
   // The tester's ⚠️ on #44, nobody having answered: theirs to decide.
   const waiting = page.locator('section', { has: page.getByRole('heading', { name: 'Waiting on you' }) });
-  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).toContainText('CI green');
+  // Its CI is green, which isn't written: only what holds the merge back is.
+  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).toContainText('Decide');
+  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).not.toContainText('CI green');
   await expect(queue).not.toContainText('a PR needing a decision');
 
   const stale = page.locator('section', { has: page.getByRole('heading', { name: 'Stale claims' }) });
@@ -25,7 +27,7 @@ test('the Reviews page lists the queue, the stale claims and what is left out', 
   const left = page.locator('details', { hasText: 'Left out of your queue' });
   await left.getByText(/^Left out of your queue/).click();
   await expect(left.locator('.row', { hasText: 'a PR with red CI' })).toContainText('CI red: waiting on its author');
-  await expect(left.locator('.row', { hasText: 'half a description' })).toContainText('needs-description');
+  await expect(left.locator('.row', { hasText: 'half a description' })).toContainText('Waiting for its description');
 
   // A row opens its PR's panel.
   await queue.locator('.row', { hasText: 'a PR nobody reviews yet' }).locator('.row-title').click();

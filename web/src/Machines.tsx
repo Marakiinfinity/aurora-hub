@@ -27,7 +27,7 @@ import type {
   WorkTask,
 } from './types';
 import { prReason, type RowProps, WorkRow } from './WorkRow';
-import { useWidget } from './widgets';
+import { Pending, useWidget } from './widgets';
 
 interface StatusReporters {
   reporters: { login: string; machine: string; version: string | null; reportedAt: string }[];
@@ -70,8 +70,12 @@ export function MachinesPage({ login }: { login?: string }) {
   const links = useSessionLinks(sessionKeys.join(' '), sessionKeys.length > 0);
   // What they wait on, which you may answer from here (./asks.tsx).
   const asks = useAsks(sessionKeys.length > 0);
-  if (error && !data) return <p className="empty page">Your machines could not be read ({String(error)}).</p>;
-  if (!data || !login) return <p className="empty page">Loading…</p>;
+  if (!data || !login)
+    return (
+      <main className="page machines">
+        <Pending error={error} />
+      </main>
+    );
   const same = (a: string | null | undefined) => a?.toLowerCase() === login.toLowerCase();
   const me = data.people.find((p) => same(p.login));
   const machines = me?.machines ?? [];
@@ -85,19 +89,15 @@ export function MachinesPage({ login }: { login?: string }) {
   const noLink = links.ready && reportingSessions.length > 0 && !sessionKeys.some((k) => links.link(...splitKey(k)));
   const hint = linkHint(reporting.map((m) => version(m.machine)));
   return (
-    <main className="page machines">
+    // With no PC yet, the set-up reads at a reading width; with PCs, their lanes take the room.
+    <main className={`page machines${!me || !machines.length ? ' none' : ''}`}>
       <p className="page-lead">
-        Optional. Your PCs report their tasks and Claude sessions: names, times and counts, the files they change that
-        main has (to tell you when someone else changes them too), the agent rule files main changed, the issues your
-        agents read on the Hub and the status they set, never code.
+        Optional. With a reporter on your PC, Today shows your Claude sessions that wait for you, the reviews you are in
+        the middle of and work with no PR yet. It sends names, times and counts, never code.
       </p>
       {!me || !machines.length ? (
         <section className="machine none">
           <h2 className="machine-title none">No reporter on any of your PCs</h2>
-          <p>
-            With one, Today shows your Claude sessions that wait for you, the reviews you are in the middle of, and work
-            that has no PR yet. Everything else works without it.
-          </p>
           <Reporter />
         </section>
       ) : (

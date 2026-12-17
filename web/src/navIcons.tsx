@@ -1,10 +1,11 @@
-// Each page's icon (web/src/nav.ts): its card's, where it has one.
+// Each page's icon (web/src/nav.ts): its card's, where it has one. Outline, every one: a
+// filled glyph would read as the current or an urgent entry. No two pages share one.
 
 import {
   IconActivity,
   IconActivityHeartbeat,
-  IconBriefcaseFilled,
-  IconBugFilled,
+  IconBriefcase,
+  IconBug,
   IconBulb,
   IconCircleCheck,
   IconDevices,
@@ -13,21 +14,24 @@ import {
   IconGitPullRequest,
   IconHammer,
   IconHandFinger,
-  IconLayoutKanbanFilled,
+  IconLayoutDashboard,
+  IconLayoutKanban,
   IconListCheck,
-  IconMapPinFilled,
+  IconMapPin,
   IconSparkles,
   IconSunHigh,
   IconTag,
   IconTimeline,
   IconUserCheck,
+  IconUserCode,
   type TablerIcon,
 } from '@tabler/icons-react';
 
 export const PAGE_ICONS: Record<string, TablerIcon> = {
+  plan: IconLayoutDashboard,
   today: IconSunHigh,
   reviews: IconEyeCheck,
-  'my-prs': IconGitPullRequest,
+  'my-prs': IconUserCode,
   qa: IconUserCheck,
   'qa-team': IconUserCheck,
   contribute: IconHandFinger,
@@ -38,14 +42,14 @@ export const PAGE_ICONS: Record<string, TablerIcon> = {
   agents: IconTimeline,
   'my-agents': IconTimeline,
   pulls: IconGitPullRequest,
-  people: IconBriefcaseFilled,
+  people: IconBriefcase,
   builds: IconHammer,
   releases: IconTag,
   showcase: IconSparkles,
   ideas: IconBulb,
-  board: IconLayoutKanbanFilled,
-  epics: IconMapPinFilled,
-  crashes: IconBugFilled,
+  board: IconLayoutKanban,
+  epics: IconMapPin,
+  crashes: IconBug,
   tasks: IconListCheck,
   activity: IconActivity,
 };

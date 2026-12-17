@@ -2,9 +2,9 @@
 // You tile, and the Hub status.
 
 import { expect, type Page, test } from '@playwright/test';
+import { cardOf } from './cards.js';
 
-const card = (page: Page, title: string) =>
-  page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
+const card = (page: Page, title: string) => cardOf(page, title);
 
 /** The Pull requests page, in a view: the PR cards' place since the dashboard lost them. */
 async function pulls(page: Page, view?: string) {
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test('a PR row opens the side panel, with its checks and review', async ({ page }) => {
@@ -33,7 +33,7 @@ test('a PR row opens the side panel, with its checks and review', async ({ page 
 });
 
 test('an outside PR says what its description misses, on its row and in its panel', async ({ page }) => {
-  await pulls(page, "Contributors'");
+  await pulls(page, 'From contributors');
   const outside = card(page, 'Outside contributors');
   const row = outside.locator('.row', { hasText: '#47' });
   await expect(row).toContainText('missing');
@@ -51,7 +51,7 @@ test('an outside PR says what its description misses, on its row and in its pane
 });
 
 test('the review slots say who waits, and what the slot workflow owes', async ({ page }) => {
-  await pulls(page, "Contributors'");
+  await pulls(page, 'From contributors');
   const slots = card(page, 'Outside contributors').locator('ul.slots li', { hasText: 'visitor' });
   await expect(slots).toContainText('1/10 in review');
   await expect(slots).toContainText('1 waiting');

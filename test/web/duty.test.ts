@@ -17,7 +17,7 @@ describe('the review duty in words', () => {
     expect(dutyShort({ kind: 'most' })).toBe('always first');
     expect(dutyShort({ kind: 'atLeast', count: 20 })).toBe('goal of 20');
     expect(dutyShort({ kind: 'upTo', count: 5 })).toBe('limit of 5');
-    expect(Object.values(DUTY_NAMES)).toEqual(['Off', 'Always First', 'Goal', 'Limit']);
+    expect(Object.values(DUTY_NAMES)).toEqual(['Off', 'Always first', 'Goal', 'Limit']);
   });
 
   it("says where the week stands, a reached goal said so, no count to reach for 'as many as they can'", () => {
@@ -38,7 +38,7 @@ describe('the review duty in words', () => {
     expect(dutyHint('none', 5)).toBe('Same order as the rest of the team.');
   });
 
-  it("says what is left of the week: to go for a Goal, left for a Limit, none to count for 'Always First'", () => {
+  it("says what is left of the week: to go for a Goal, left for a Limit, none to count for 'Always first'", () => {
     expect(weekLeft({ kind: 'atLeast', count: 20 }, 12)).toBe('8 to go');
     expect(weekLeft({ kind: 'atLeast', count: 20 }, 25)).toBe('Goal reached');
     expect(weekLeft({ kind: 'upTo', count: 5 }, 3)).toBe('2 left');

@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 
 test("a PR's panel says who claimed its review, and when the claim went quiet", async ({ page }) => {
   await page.goto('/auth/login?next=%2Fpr%2F42');
-  await expect(page.getByRole('heading', { name: 'feat(ui): a PR to review' })).toBeVisible();
+  await expect(page.locator('.bar h1')).toHaveText('#42 feat(ui): a PR to review');
   const claim = page.locator('.review-claim');
   await expect(claim).toContainText('Claimed by');
   // river, by login or by the nickname nicknames.spec.ts gives them for a while, in another worker.

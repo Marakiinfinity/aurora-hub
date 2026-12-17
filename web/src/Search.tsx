@@ -31,6 +31,8 @@ import type { SearchAnswer } from './types';
 
 interface Hit {
   key: string;
+  /** What it is, to offer it again once opened (Recent); none for a filter or an action. */
+  kind?: Recent['kind'];
   group: string;
   icon: ReactNode;
   number?: number;
@@ -89,6 +91,45 @@ function lastToken(q: string): { start: number; not: string; key?: Key; value?: 
 /** A value as the query needs it: quoted when it has a space. */
 const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
 
+/** What was last opened from the box, newest first: an empty box offers them again. */
+interface Recent {
+  key: string;
+  title: string;
+  number?: number;
+  kind: 'pr' | 'issue' | 'person' | 'milestone' | 'task' | 'page';
+  href: string;
+  external: boolean;
+}
+const RECENT_KEY = 'hub-search-recent';
+const RECENT_COUNT = 5;
+/** Your pages an empty box offers: the role in view's first ones, its home first. */
+const YOUR_PAGES = 6;
+
+function readRecent(): Recent[] {
+  try {
+    const r = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(r) ? (r as Recent[]).slice(0, RECENT_COUNT) : [];
+  } catch {
+    return [];
+  }
+}
+function remember(r: Recent) {
+  try {
+    const rest = readRecent().filter((x) => x.key !== r.key);
+    localStorage.setItem(RECENT_KEY, JSON.stringify([r, ...rest].slice(0, RECENT_COUNT)));
+  } catch {
+    // No storage (a private window): nothing is remembered, the box still works.
+  }
+}
+const RECENT_ICON: Record<Recent['kind'], (size: number) => ReactNode> = {
+  pr: (n) => <IconGitPullRequest size={n} />,
+  issue: (n) => <IconCircleDot size={n} />,
+  person: (n) => <IconUser size={n} />,
+  milestone: (n) => <IconFlag size={n} />,
+  task: (n) => <IconChecklist size={n} />,
+  page: (n) => <IconLayoutGrid size={n} />,
+};
+
 const OPEN = 'hub-search';
 /** Opens the search box from elsewhere: the phone's tab bar. */
 export const openSearch = () => dispatchEvent(new Event(OPEN));
@@ -110,10 +151,13 @@ export function Search({
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOpen(true);
   }, []);
-  const close = () => {
-    setOpen(false);
-    if (opener.current?.isConnected) opener.current.focus();
-  };
+  const close = () => setOpen(false);
+  // Once the box is gone: while the modal is open, the page under it is inert and takes no focus.
+  useEffect(() => {
+    if (open || !opener.current) return;
+    if (opener.current.isConnected) opener.current.focus();
+    opener.current = null;
+  }, [open]);
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -140,7 +184,8 @@ export function Search({
       <button
         type="button"
         className="search-button"
-        title="Search PRs, issues, milestones, tasks and pages"
+        aria-label="Search"
+        title={`Search PRs, issues, milestones, tasks and pages (${SEARCH_KEY} or /)`}
         onClick={show}
       >
         <IconSearch size={16} />
@@ -162,6 +207,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
   const [settled, setSettled] = useState('');
   const [at, setAt] = useState(0);
   const [pending, setPending] = useState<{ newTab: boolean } | null>(null);
+  const [recent] = useState(readRecent);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -254,6 +300,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
             const Icon = PAGE_ICONS[pg.id] ?? IconLayoutGrid;
             return {
               key: `page-${pg.id}`,
+              kind: 'page' as const,
               group: 'Pages',
               icon: <Icon size={16} />,
               title: pg.label,
@@ -285,7 +332,8 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
     // `sign` or `light` searches, it doesn't sign out); the others after the results.
     const named = (h: Hit) => !!words.length && h.title.toLowerCase().startsWith(words.join(' '));
     const namedAction = (h: Hit) => h.title.toLowerCase() === words.join(' ');
-    out.push(...pageHits.filter(named), ...actionHits.filter(namedAction));
+    // The page named goes first, as where to go.
+    out.push(...pageHits.filter(named).map((h) => ({ ...h, group: 'Go to' })), ...actionHits.filter(namedAction));
     for (const h of actionHits) if (!namedAction(h)) h.chosen = true;
     const filterKeys = (): Hit[] => {
       // Every qualifier on an empty box; those starting with the word being typed.
@@ -305,10 +353,29 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
       }));
     };
     const otherPages = [...pageHits.filter((h) => !named(h)), ...actionHits.filter((h) => !namedAction(h))];
+    // An empty box: what you opened last, then your pages; every page and filter once you type.
+    if (!q.trim())
+      return [
+        ...recent.map(
+          (r): Hit => ({
+            key: `recent-${r.key}`,
+            kind: r.kind,
+            group: 'Recent',
+            icon: RECENT_ICON[r.kind](16),
+            number: r.number,
+            title: r.title,
+            meta: '',
+            href: r.href,
+            external: r.external,
+          }),
+        ),
+        ...pageHits.slice(0, YOUR_PAGES).map((h) => ({ ...h, group: 'Your pages' })),
+      ];
     if (!words.length || !data) return [...out, ...otherPages, ...(tok?.key ? [] : filterKeys())];
     for (const p of data.prs)
       out.push({
         key: `pr-${p.number}`,
+        kind: 'pr',
         group: 'Pull requests',
         icon: <IconGitPullRequest size={16} className={`state-${p.state}`} />,
         number: p.number,
@@ -325,6 +392,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
     for (const i of data.issues)
       out.push({
         key: `issue-${i.number}`,
+        kind: 'issue',
         group: 'Issues',
         icon: <IconCircleDot size={16} className={`state-${i.state}`} />,
         number: i.number,
@@ -338,6 +406,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
     for (const login of data.people)
       out.push({
         key: `person-${login}`,
+        kind: 'person',
         group: 'People',
         icon: <IconUser size={16} />,
         title: nameOf(login),
@@ -349,6 +418,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
     for (const m of data.milestones)
       out.push({
         key: `milestone-${m.number}`,
+        kind: 'milestone',
         group: 'Milestones',
         icon: <IconFlag size={16} />,
         title: m.title,
@@ -360,6 +430,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
     for (const t of data.tasks)
       out.push({
         key: `task-${t.line}`,
+        kind: 'task',
         group: 'Tasks',
         icon: <IconChecklist size={16} />,
         title: `${t.marker} ${t.text}`,
@@ -379,6 +450,15 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
 
   const go = (h: Hit, newTab: boolean) => {
     if (h.run && h.keep) return h.run();
+    if (h.kind)
+      remember({
+        key: h.key.replace(/^recent-/, ''),
+        title: h.title,
+        number: h.number,
+        kind: h.kind,
+        href: h.href,
+        external: h.external,
+      });
     if (h.run) h.run();
     else if (h.external || newTab) window.open(h.href, '_blank', 'noopener,noreferrer');
     else navigate(h.href);
@@ -430,6 +510,8 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
       className="dialog search-dialog"
       aria-label="Search"
       onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
@@ -441,6 +523,7 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
           autoFocus
           type="search"
           role="combobox"
+          aria-label="Search"
           aria-expanded={hits.length > 0}
           aria-controls="search-results"
           aria-activedescendant={hits[cur] ? `hit-${hits[cur].key}` : undefined}
@@ -480,10 +563,11 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
         </div>
       ) : null}
       <div id="search-results" className="search-results" role="listbox" aria-label="Results">
-        {groups.map(([group, items]) => (
+        {groups.map(([group, items], n) => (
+          // A group's name may come twice (the page named first, the other pages after): its id by place.
           // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, not of form fields.
-          <div key={group} role="group" aria-labelledby={`group-${group}`}>
-            <h3 id={`group-${group}`}>{group}</h3>
+          <div key={items[0]?.hit.key ?? group} role="group" aria-labelledby={`search-group-${n}`}>
+            <h3 id={`search-group-${n}`}>{group}</h3>
             {items.map(({ hit: h, i }) => (
               <a
                 key={h.key}
@@ -516,8 +600,13 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
         <p className="empty">Nothing matches every word and filter.</p>
       ) : null}
       <p className="search-help">
+        {q.trim() ? null : (
+          <>
+            Narrow with <code>author:me</code> <code>is:open</code> <code>label:</code> <code>type:</code> and more ·{' '}
+          </>
+        )}
         <kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> in a new tab ·{' '}
-        <kbd>Esc</kbd> to close
+        <kbd>Esc</kbd> to close · <kbd>?</kbd> every key
       </p>
     </dialog>
   );

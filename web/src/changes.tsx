@@ -213,6 +213,8 @@ function ChangesDialog({
       className="dialog"
       aria-label="Since your last visit"
       onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}

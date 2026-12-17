@@ -11,9 +11,10 @@
      into a card: fields, tags, a card's head), cards, dialogs and the bar,
      what is raised on them (a row that needs you, a key, a hover), and a
      highlight (the current view, the selection);
-   - colour means state: violet for focus and selection, red broken,
-     orange a decision, amber slow or waiting on you, teal QA and builds,
-     green only a status dot.
+   - colour means something (docs/design.md): red broken, orange a decision,
+     amber slow or waiting on you, teal QA and builds; violet your choice and
+     what invites you (Review it, Start it); green good news (done, merged,
+     passed); and a hue for each part of the Hub, its charts and people.
    Each text colour reads at 4.5:1 or more on the page and cards in both
    themes, and ink, muted and violet-light on every level
    (test/web/contrast.test.ts). */
@@ -70,10 +71,11 @@
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
-  --surface-0: #080b1d;
-  --surface-1: #10132a;
-  --surface-2: #1c2141;
-  --surface-3: #1a1640;
+  /* A warm navy, leaning to violet: the night sky the aurora shows in. */
+  --surface-0: #0d0a20;
+  --surface-1: #16112f;
+  --surface-2: #241c48;
+  --surface-3: #2c1f5a;
   --on-accent: #ffffff;
   /* White on it reads at 5.7:1: the active choice, the primary button. */
   --violet: #7c3aed;
@@ -89,6 +91,17 @@
   --warn: #fb923c;
   --danger: #f87171;
   --amber: #fcd34d;
+  /* The Hub's hues: a part of the Hub (a sidebar zone, a Pulse tile), a chart's series. Not states. */
+  --blue: #7cb7fb;
+  --pink: #f49ac8;
+  --gold: #f8c57a;
+  --periwinkle: #a5b4fc;
+  --sky: #38bdf8;
+  /* The aurora behind the top of every page: violet, green and a touch of pink, soft. */
+  --glow:
+    radial-gradient(60% 320px at 30% 40px, rgb(124 58 237 / 0.2), transparent 70%),
+    radial-gradient(45% 260px at 80% 40px, rgb(52 211 153 / 0.09), transparent 70%),
+    radial-gradient(35% 220px at 58% 20px, rgb(244 114 182 / 0.07), transparent 70%);
   --radius: 3px;
   /* A bar, a swatch or a progress track: thinner than a box. */
   --radius-sm: 2px;
@@ -114,9 +127,9 @@
 
 :root[data-theme="light"] {
   /* The same roles, moved in lightness. */
-  --surface-0: #eceef6;
+  --surface-0: #efecf7;
   --surface-1: #ffffff;
-  --surface-2: #e2e5ee;
+  --surface-2: #e5e1f0;
   --surface-3: #ede9fe;
   --violet: #7c3aed;
   --violet-light: #6d28d9;
@@ -130,6 +143,15 @@
   --warn: #b93c0a;
   --danger: #c81d1d;
   --amber: #946000;
+  --blue: #1d5fb8;
+  --pink: #b0246f;
+  --gold: #8a5a00;
+  --periwinkle: #4f46e5;
+  --sky: #0369a1;
+  --glow:
+    radial-gradient(60% 320px at 30% 40px, rgb(124 58 237 / 0.12), transparent 70%),
+    radial-gradient(45% 260px at 80% 40px, rgb(16 185 129 / 0.08), transparent 70%),
+    radial-gradient(35% 220px at 58% 20px, rgb(236 72 153 / 0.06), transparent 70%);
   --shadow: 0 12px 40px rgb(23 27 46 / 0.18);
   color-scheme: light;
 }
@@ -158,9 +180,14 @@ a:hover {
   color: var(--violet-light);
 }
 /* One focus ring for everything the keyboard reaches; a rule below may move its offset. */
-:where(a, button, summary, select, [tabindex]):focus-visible {
+:where(a, button, summary, select, [tabindex], input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--violet-light);
   outline-offset: 1px;
+}
+/* The browser's own grey reads under 4.5:1 on our surfaces: the muted ink, which passes in both themes. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 :where(button, .button, .icon-button, .chip, .nav-item, .row, .segmented label, .link-button, a) {
   transition:
@@ -173,6 +200,10 @@ a:hover {
 :root[data-theme-switch] * {
   transition: none !important;
 }
+/* Code-like text (a signature, a branch) in the mono face, wherever it is. */
+code {
+  font-family: var(--font-mono);
+}
 ::selection {
   background: color-mix(in srgb, var(--violet) 45%, transparent);
 }
@@ -180,7 +211,8 @@ a:hover {
 .bar {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Over the page's own sticky heads (Today's stages), which slide under it. */
+  z-index: 3;
   display: flex;
   align-items: center;
   /* A dozen items share one line: the small step between them. */
@@ -193,35 +225,18 @@ a:hover {
   border-bottom: 1px solid var(--surface-2);
 }
 .bar h1 {
+  /* A PR's or an issue's whole title can be the bar's: cut, never wider than the bar. */
+  min-width: 0;
+  overflow: hidden;
   margin: 0;
   font-size: var(--fs-16);
   font-weight: 600;
   letter-spacing: -0.011em;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .spacer {
   flex: 1;
-}
-.live {
-  font-size: var(--fs-12);
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.live::before,
-.bar-live::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted-dim);
-}
-.live-live::before {
-  background: var(--teal);
-}
-.live-offline::before {
-  background: var(--amber);
 }
 .icon-button {
   display: inline-flex;
@@ -268,11 +283,18 @@ a:hover {
   max-height: 70vh;
   overflow: auto;
 }
-.card-body h3 {
+/* A card alone on its page (the Board, Activity…) is the page: it grows with its list, no box to scroll in. */
+.card-page .card-body {
+  max-height: none;
+  overflow: visible;
+}
+/* A part's name in a card; a lone card's (the People page's) are h2s, as the page's h1 is the bar's. */
+.card-body h3,
+.card-body .card-part {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -287,7 +309,7 @@ a:hover {
 }
 .empty-state svg {
   flex: none;
-  color: var(--muted-dim);
+  color: var(--success);
 }
 .empty,
 .footnote {
@@ -308,7 +330,8 @@ a:hover {
   scroll-margin-top: 72px;
   scroll-margin-bottom: 88px;
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
-  border-left: 3px solid var(--muted-dim);
+  /* A rail only when something needs a hand: a healthy row has none (docs/design.md, "The row"). */
+  border-left: 3px solid transparent;
 }
 .pr + .pr {
   margin-top: var(--sp-half);
@@ -361,6 +384,10 @@ a:hover {
 .row:hover {
   background: var(--surface-0);
 }
+/* A row straight on the page (Today's stages) is already on its level: it lifts to a card's. */
+.stage .row:hover {
+  background: var(--surface-1);
+}
 .row.rail-danger {
   border-left-color: var(--danger);
 }
@@ -389,7 +416,8 @@ a:hover {
 .row-icon {
   flex: none;
   align-self: center;
-  color: var(--muted);
+  /* What invites you, violet; a state's tone (below) wins. */
+  color: var(--violet-light);
 }
 .row-title {
   min-width: 0;
@@ -398,8 +426,9 @@ a:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A row of less interest: its title steps back, still at 4.5:1. */
-.row.dim .row-title {
+/* A row of less interest: its title and icon step back, still at 4.5:1. */
+.row.dim .row-title,
+:where(.row.dim) .row-icon {
   color: var(--muted);
 }
 .row-number {
@@ -415,11 +444,15 @@ a:hover {
 }
 .row-reason {
   flex: none;
+  /* An invitation (Review it, Start it) in violet; a state's tone wins. */
+  color: var(--violet-light);
   font-weight: 600;
 }
 .row-detail {
   min-width: 0;
-  overflow: hidden;
+  /* Cut with an ellipsis, a link's focus ring in it still whole. */
+  overflow: clip;
+  overflow-clip-margin: var(--sp-1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -436,10 +469,11 @@ a:hover {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.row-age.age-slow {
+/* An age, wherever it's said (a row, the next action, a panel's lead): amber when slow, red when stuck. */
+.age-slow {
   color: var(--amber);
 }
-.row-age.age-stuck {
+.age-stuck {
   color: var(--danger);
 }
 /* Whose it is: an initial, white on a dark colour of their own (5.3:1 at the worst hue), and the login. */
@@ -464,18 +498,68 @@ a:hover {
   font-size: var(--fs-12);
   font-weight: 600;
 }
-.row-title:focus-visible,
-.avatar:focus-visible {
-  outline: 2px solid var(--violet-light);
-  outline-offset: 2px;
-}
 @media (max-width: 720px) {
   /* A phone: the title keeps its room; one tag (the Priority, first), never the hat (the role
-     picker says which), and the avatar without the login. */
+     picker says which), and the avatar without the login, which screen readers still hear. */
   .row-end .tag + .tag,
-  .row-end .tag-hat,
-  .row-end .avatar-login {
+  .row-end .tag-hat {
     display: none;
+  }
+  .row-end .avatar-login {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 600px), (max-width: 720px) and (pointer: coarse) {
+  .filter-row .chips:not(.saved-views) {
+    display: none;
+  }
+  /* Above the base rule's display: none, which comes later in the file. */
+  .filter-bar .chips-menu {
+    display: block;
+    padding: var(--sp-2);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--surface-0);
+    color: var(--ink);
+    font: inherit;
+  }
+  .save-view-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A title on two lines rather than cut to its "feat(ui):". */
+  .row-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+/* A touch screen: the row's small buttons (a star, a stage's hint, an avatar) take a thumb, their
+   look unchanged. */
+@media (pointer: coarse) {
+  .row-end .avatar,
+  .hl-star,
+  .stage-head .icon-button.bare,
+  .reviews-head .icon-button.bare {
+    position: relative;
+  }
+  .row-end .avatar::after,
+  .hl-star::after,
+  .stage-head .icon-button.bare::after,
+  .reviews-head .icon-button.bare::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
   }
 }
 .status-muted {
@@ -546,6 +630,10 @@ a:hover {
   font-weight: 600;
   font-size: var(--fs-12);
 }
+/* A row straight on the page (Today's stages): its tags set on a card's level, so they stay chips. */
+.stage .tag {
+  background: var(--surface-1);
+}
 .tone-muted {
   color: var(--muted);
 }
@@ -563,6 +651,10 @@ a:hover {
 }
 .tone-teal {
   color: var(--teal);
+}
+/* Working: sky blue, alive without asking anything (teal is QA's and builds', amber waits for someone). */
+.tone-sky {
+  color: var(--sky);
 }
 .tone-violet {
   color: var(--violet-light);
@@ -591,6 +683,10 @@ a:hover {
   font-size: var(--fs-12);
   color: var(--violet-light);
 }
+/* A row with a block under its lines (a decision's bullets): its end on its first line. */
+.row:has(.decisions, .review-link) .row-end {
+  align-self: flex-start;
+}
 .issues li {
   display: flex;
   flex-wrap: wrap;
@@ -618,7 +714,7 @@ a:hover {
 }
 .decisions code {
   font: var(--fs-12) var(--font-mono);
-  color: var(--violet-light);
+  color: var(--ink);
 }
 .issues li .issue-title {
   flex: 1;
@@ -673,14 +769,18 @@ a:hover {
 .meter {
   height: 4px;
   margin: var(--sp-2) 0 var(--sp-half);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--surface-0);
   overflow: hidden;
 }
+/* How far it is: violet growing into green as it nears done. */
 .meter span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--violet), var(--teal));
+  background: linear-gradient(90deg, var(--violet), var(--hl-green));
+}
+.meter-overdue span {
+  background: var(--danger);
 }
 /* Settings dialog */
 .dialog {
@@ -701,6 +801,10 @@ a:hover {
   padding: 0 0 var(--sp-4);
 }
 .dialog-head {
+  /* It stays at the top while a long dialog scrolls: its title and Close in reach. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   padding: var(--sp-3) var(--sp-4);
@@ -715,11 +819,29 @@ a:hover {
 .setting {
   padding: var(--sp-1) var(--sp-4) 0;
 }
-.setting h3 {
+/* Settings' parts (You, This device…): a name in ink over its sections; a part with none for this
+   reader hides. */
+.setting-part {
+  padding-top: var(--sp-2);
+}
+.setting-part + .setting-part {
+  margin-top: var(--sp-3);
+  border-top: 1px solid var(--surface-2);
+}
+.setting-part:not(:has(.setting)) {
+  display: none;
+}
+.setting-part-title {
+  margin: var(--sp-3) var(--sp-4) 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--ink);
+}
+.setting :is(h3, h4, h5) {
   margin: var(--sp-4) 0 var(--sp-2);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -737,6 +859,9 @@ a:hover {
 /* A hint in a tone (an error, a warning, "Copied."): `.hint` comes after the tones and would grey it. */
 .hint.tone-danger {
   color: var(--danger);
+}
+.hint.tone-amber {
+  color: var(--amber);
 }
 .hint.tone-warn {
   color: var(--warn);
@@ -781,14 +906,25 @@ a:hover {
 .segmented label:hover {
   color: var(--ink);
 }
+/* The current choice: the sidebar's violet wash, the one look of a current tab or span
+   everywhere (docs/design.md, "Colour"). */
 .segmented label.active {
-  background: var(--violet);
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
+  color: var(--ink);
 }
 .token-form {
   display: flex;
   gap: var(--sp-2);
   margin-bottom: var(--sp-3);
+}
+/* A word beside the form's button (On., a cost) sits on its centre line. */
+.token-form > span {
+  align-self: center;
+}
+/* Offers' issue picker: it gives way on a phone, the Offer button stays in sight. */
+.offer-form select {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .token-form input {
   flex: 1;
@@ -878,6 +1014,10 @@ a:hover {
 .button:hover:not(:disabled) {
   background: var(--hover);
 }
+/* A button whose part is open (Accept, Send back): the selection's level, not a second primary. */
+.button.active {
+  background: var(--surface-3);
+}
 .button:active:not(:disabled) {
   background: var(--press);
 }
@@ -929,6 +1069,7 @@ a:hover {
 }
 .tokens li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
   padding: var(--sp-2) 0;
@@ -936,6 +1077,10 @@ a:hover {
 .token-main {
   flex: 1;
   min-width: 0;
+}
+/* Revoke asks under its token, the whole width. */
+:where(.tokens) .confirm-line {
+  flex-basis: 100%;
 }
 .token-head {
   display: flex;
@@ -1028,9 +1173,6 @@ a:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink);
-}
-.issues.nested li {
-  padding: var(--sp-half) 0;
 }
 .issues li.dim .issue-title {
   color: var(--muted);
@@ -1165,7 +1307,13 @@ fieldset.segmented {
   color: var(--muted);
   font: inherit;
   font-size: var(--fs-12);
+  /* DESIGN.md: a chip's label semibold, its count in ink. */
+  font-weight: 600;
   cursor: pointer;
+}
+/* A view with nothing in it: quieter, still reachable. */
+.chip.chip-empty {
+  color: var(--muted-dim);
 }
 .chip b {
   color: var(--ink);
@@ -1189,18 +1337,6 @@ fieldset.segmented {
 .epic-progress .meter {
   width: 80px;
   margin: 0;
-}
-/* An In progress issue's epic: where it sits in the plan. */
-.epic-of {
-  /* Shrinks before the issue's own title does: the work item comes first. */
-  flex: 0 1 auto;
-  min-width: 3em;
-  max-width: 12em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-12);
-  color: var(--violet-light);
 }
 .task-lines {
   list-style: none;
@@ -1247,7 +1383,7 @@ fieldset.segmented {
   border-radius: var(--radius);
   background: var(--surface-2);
 }
-.needs-you h3 {
+.needs-you :is(h2, h3) {
   margin: var(--sp-1) var(--sp-3) var(--sp-half);
   color: var(--amber);
 }
@@ -1378,6 +1514,14 @@ fieldset.segmented {
 .facts dt {
   color: var(--muted);
 }
+/* A panel's first line under its title: the row's own reason, lane and age, or a merge thanked. */
+.panel-lead {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-13);
+}
+.claim-hint {
+  font-size: var(--fs-13);
+}
 .facts dd {
   margin: 0;
   min-width: 0;
@@ -1410,18 +1554,24 @@ fieldset.segmented {
   font-size: var(--fs-13);
 }
 
-/* Hub status */
-.status-button {
+/* The Hub's state (web/src/Status.tsx): one dot, the worst of updates arriving and GitHub
+   read, on the plug's corner; green when both are well (docs/design.md, "Colour means
+   something"). */
+.status-icon {
   position: relative;
+  display: inline-flex;
+  flex: none;
 }
 .status-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 7px;
-  height: 7px;
+  top: -2px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: currentColor;
+  /* Cut out of the icon by the sidebar's own colour. */
+  outline: 2px solid var(--surface-1);
 }
 .status-health {
   display: flex;
@@ -1436,8 +1586,13 @@ fieldset.segmented {
 }
 
 /* Folding a page's section to its title (web/src/Pages.tsx). */
-.card-head .fold {
+.card-head .fold,
+.your-prs-head .fold {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   margin: 0 calc(-1 * var(--sp-half)) 0 calc(-1 * var(--sp-2));
   padding: var(--sp-half);
   border: 0;
@@ -1446,11 +1601,9 @@ fieldset.segmented {
   color: var(--muted);
   cursor: pointer;
 }
-.card-head .fold:hover {
+.card-head .fold:hover,
+.your-prs-head .fold:hover {
   color: var(--ink);
-}
-.card.folded .card-head {
-  opacity: 0.85;
 }
 .icon-button.active {
   background: var(--violet);
@@ -1512,7 +1665,7 @@ fieldset.segmented {
   list-style: none;
 }
 /* Scoped to the page, these rows are no less specific than the earlier card
-   rules on the same elements (.issues.nested li, .issues li.dim .issue-title),
+   rules on the same elements (.issues li.dim .issue-title),
    which they never meet: a later, weaker rule would read as an override. Rows
    no card rule shares an element with stay unscoped. */
 .priorities .profiles > li {
@@ -1599,29 +1752,47 @@ fieldset.segmented {
   margin-top: var(--sp-2);
 }
 .preview h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
+  margin-bottom: 0;
 }
-.priorities .preview-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-half) 0;
+.preview-rule {
+  margin: 0 0 var(--sp-2);
   font-size: var(--fs-13);
 }
-.priorities .preview-list li .issue-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The one row, compact: a preview of an order, many rows in a sheet. */
+.preview-list .row {
+  padding-top: var(--sp-1);
+  padding-bottom: var(--sp-1);
 }
 .preview .hint {
   margin: var(--sp-3) 0 var(--sp-1);
 }
 
 /* The Team page's access parts (web/src/Access.tsx). */
+/* A "How … works" fold: the explanation stays one click away (Access, the bench, Offers, Settings). */
+.access-how,
+.how-fold {
+  margin: 0 0 var(--sp-3);
+}
+.access-how-head,
+.how-fold-head {
+  min-height: 24px;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.access-how .hint,
+.how-fold .hint {
+  margin-top: var(--sp-2);
+}
+.how-fold dl {
+  margin-bottom: 0;
+}
+.how-fold dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.how-fold dd {
+  margin: 0 0 var(--sp-1);
+}
 .access ul {
   margin: 0;
   padding: 0;
@@ -1718,6 +1889,7 @@ summary.fold {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  min-height: 24px;
   list-style: none;
   cursor: pointer;
 }
@@ -1740,6 +1912,16 @@ details[open] > summary.fold::before {
 }
 summary.fold:hover::before {
   border-color: var(--ink);
+}
+
+/* Just changed, with Undo for a few seconds (web/src/UndoLine.tsx). */
+.undo-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-13);
 }
 
 /* Search (web/src/Search.tsx) */
@@ -1775,7 +1957,8 @@ summary.fold:hover::before {
   margin-left: auto;
 }
 /* Short of room, the shortcut goes before the label wraps. */
-@media (max-width: 1100px) {
+/* Short of room on the rail's narrower widths: the key goes, the word stays. */
+@media (max-width: 900px) {
   .search-button kbd {
     display: none;
   }
@@ -1834,7 +2017,7 @@ summary.fold:hover::before {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1863,12 +2046,22 @@ summary.fold:hover::before {
 }
 .hit-meta {
   flex-shrink: 0;
-  max-width: 40%;
+  max-width: 45%;
+  /* A page's hint on two lines rather than cut mid-word. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  text-align: right;
   color: var(--muted);
   font-size: var(--fs-12);
+}
+.hit-meta:empty {
+  display: none;
+}
+.search-help code {
+  font: var(--fs-12) var(--font-mono);
+  color: var(--ink);
 }
 .state-open {
   color: var(--success);
@@ -1886,7 +2079,8 @@ summary.fold:hover::before {
   color: var(--muted);
   font-size: var(--fs-12);
 }
-@media (max-width: 720px) {
+/* A phone (the shell's breakpoint, below): the palette without its hints. */
+@media (max-width: 600px), (max-width: 720px) and (pointer: coarse) {
   .search-button {
     min-width: 0;
   }
@@ -1903,6 +2097,7 @@ summary.fold:hover::before {
 /* The shell (web/src/Sidebar.tsx): the sidebar, then the page. Under 1200 px
    the sidebar is an icon rail; on a phone, a tab bar at the bottom. */
 .shell {
+  background: var(--glow), var(--surface-0);
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
@@ -1911,18 +2106,39 @@ summary.fold:hover::before {
   position: sticky;
   top: 0;
   height: 100vh;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  overflow: hidden;
   background: var(--surface-1);
   border-right: 1px solid var(--surface-2);
 }
+/* The brand, the roles and the foot stay in sight; the pages between them scroll when the
+   window is shorter than they are, so Settings and the Hub's status are never below the fold. */
 .side-inner {
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
-  min-height: 100%;
+  height: 100%;
   box-sizing: border-box;
   padding: var(--sp-4) var(--sp-3);
+}
+/* Skips the sidebar and the search for the page: out of sight until the keyboard reaches it. */
+.skip-link {
+  position: fixed;
+  top: var(--sp-2);
+  left: var(--sp-2);
+  z-index: 10;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--violet);
+  color: var(--on-accent);
+  font-weight: 600;
+  transform: translateY(calc(-100% - var(--sp-4)));
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+/* The page the skip link lands on: focused only to move the keyboard there, no ring. */
+#page:focus {
+  outline: none;
 }
 .side-brand {
   display: flex;
@@ -1979,10 +2195,9 @@ summary.fold:hover::before {
   font-weight: 600;
 }
 .role-count {
-  /* On the button's corner: the button stays as wide as its name, four roles on one line. */
-  position: absolute;
-  top: -6px;
-  right: -4px;
+  /* Inside the button, after its name: a count that belongs to its role and to no other. */
+  display: inline-block;
+  margin-left: var(--sp-1);
   min-width: 16px;
   padding: 0 var(--sp-half);
   border-radius: var(--radius-pill);
@@ -1994,14 +2209,111 @@ summary.fold:hover::before {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+/* On the violet of the role picked: the count white, its number violet. */
+.role-home[aria-pressed="true"] .role-count {
+  background: var(--on-accent);
+  color: var(--violet);
+}
+/* The rail's role selector (web/src/Sidebar.tsx RailRoles): only on the rail. */
+.rail-roles {
+  display: none;
+}
+.rail-role {
+  position: relative;
+  min-width: 40px;
+  min-height: 32px;
+  padding: var(--sp-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--violet);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+.rail-role .nav-count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+}
+.rail-role-menu {
+  inset: auto;
+  min-width: 180px;
+  margin: 0;
+  padding: var(--sp-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.rail-role-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rail-role-menu button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.rail-role-menu button[aria-checked="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+  font-weight: 600;
+}
 .brand-mark {
   flex: none;
   color: var(--violet-light);
+}
+.brand-eye {
+  fill: var(--surface-1);
 }
 .side-nav {
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  /* Room for the focus ring inside the scroller, the entries where they were. */
+  margin: calc(-1 * var(--sp-1));
+  padding: var(--sp-1);
+}
+/* More entries below: the last ones fade into the foot, until the list is scrolled to its end.
+   Scroll-driven, so a list that fits has no fade; a browser without it shows none. */
+@property --nav-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes nav-more {
+  from,
+  90% {
+    --nav-fade: 32px;
+  }
+  to {
+    --nav-fade: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .side-nav {
+    animation: nav-more linear both;
+    animation-timeline: scroll(self);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--nav-fade)), transparent);
+  }
 }
 .nav-zone ul {
   display: flex;
@@ -2011,9 +2323,27 @@ summary.fold:hover::before {
   padding: 0;
   list-style: none;
 }
-/* The header's live dot: on a phone only, where the sidebar's is in the menu. */
+/* The header's state dot: on a phone only, where the sidebar's is in the menu. */
 .bar-live {
   display: none;
+  align-items: center;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+.bar-live .status-dot {
+  position: static;
+  outline: 0;
+}
+@media (pointer: coarse) {
+  /* The phone's one way to the Hub status: a finger's size, not the dot's. */
+  .bar-live {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 .zone-label {
   display: block;
@@ -2039,13 +2369,26 @@ summary.fold:hover::before {
   text-align: left;
   cursor: pointer;
 }
+/* Each zone's icons in its own hue (docs/design.md); the current page keeps the violet wash. */
+.zone-me {
+  --zone: var(--violet-light);
+}
+.zone-team {
+  --zone: var(--blue);
+}
+.zone-project {
+  --zone: var(--pink);
+}
+.zone-plan {
+  --zone: var(--gold);
+}
 .nav-icon {
   flex: none;
-  color: var(--muted-dim);
+  color: var(--zone, var(--muted-dim));
   transition: color var(--ease);
 }
 .nav-item:hover .nav-icon {
-  color: var(--ink);
+  color: var(--zone, var(--ink));
 }
 .nav-label {
   flex: 1;
@@ -2058,15 +2401,16 @@ summary.fold:hover::before {
   background: var(--surface-2);
   color: var(--ink);
 }
-/* The page you are on: violet means the current choice (docs/design.md): the highlight's
-   level, its icon in violet. */
+/* The page you are on: violet means the current choice (docs/design.md): a violet wash,
+   stronger than a hover's lift so the entry under the pointer never outshines it, its icon
+   in violet. */
 .nav-item[aria-current="page"] {
-  background: var(--surface-3);
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
   color: var(--ink);
   font-weight: 600;
 }
 .nav-item[aria-current="page"] .nav-icon {
-  color: var(--violet-light);
+  color: var(--zone, var(--violet-light));
 }
 .side-foot {
   display: flex;
@@ -2076,17 +2420,44 @@ summary.fold:hover::before {
   padding-top: var(--sp-3);
   border-top: 1px solid var(--surface-2);
 }
-.side-status,
 .side-user {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
 }
+/* Sign-out is an entry of the foot: flat, lifted under the pointer as the entries are. */
+.side-user .icon-button {
+  background: none;
+  color: var(--muted);
+}
+.side-user .icon-button:hover {
+  color: var(--ink);
+}
 .side-user .avatar {
   flex: 1;
   min-width: 0;
+  /* A target of 24 px at least (WCAG 2.5.8): the dot alone is 20. */
+  min-height: 24px;
 }
+/* An entry's name beside the rail (web/src/Sidebar.tsx RailTip), on the top layer: it floats,
+   so it has the shadow. */
+.rail-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  transform: translateY(-50%);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .content {
   min-width: 0;
 }
@@ -2104,13 +2475,17 @@ summary.fold:hover::before {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-/* A page of cards (web/src/nav.ts): one above the other, as wide as reads well. */
+/* A page of cards (web/src/nav.ts): one above the other, in the pages' frame (.page). */
 .card-page {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  max-width: 1100px;
+  max-width: 920px;
+  margin: 0 auto;
   padding: var(--sp-4);
+}
+.card-page.wide {
+  max-width: 1180px;
 }
 .tab-bar {
   display: none;
@@ -2130,7 +2505,29 @@ summary.fold:hover::before {
   background: var(--backdrop);
 }
 .side-drawer .side-inner {
+  position: relative;
   padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom));
+}
+/* In the menu, targets a thumb can hit: 44 px. */
+.side-drawer .nav-item,
+.side-drawer .role-home {
+  min-height: 44px;
+}
+.drawer-close {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+}
+/* Something waits inside the menu that the tab bar doesn't show. */
+.menu-dot {
+  position: absolute;
+  top: var(--sp-1);
+  left: calc(50% + var(--sp-2));
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  /* Violet light: 3:1 and more on the bar in both themes, where indigo read at 2.9:1 on the dark one. */
+  background: var(--violet-light);
 }
 
 @media (max-width: 1199px) {
@@ -2138,12 +2535,15 @@ summary.fold:hover::before {
     grid-template-columns: 60px minmax(0, 1fr);
   }
   /* A scrollbar would take a third of the rail: it scrolls without one. */
-  .side {
+  .side .side-nav {
     scrollbar-width: none;
   }
   /* No room for words on the rail: the homes are its first entries, and the menu's. */
   .side .role-switcher {
     display: none;
+  }
+  .side .rail-roles {
+    display: block;
   }
   .side .side-inner {
     padding: var(--sp-4) var(--sp-2);
@@ -2160,9 +2560,11 @@ summary.fold:hover::before {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  .side .side-foot {
+    align-items: center;
+  }
   .side .side-brand,
   .side .nav-item,
-  .side .side-status,
   .side .side-user {
     position: relative;
     justify-content: center;
@@ -2177,9 +2579,15 @@ summary.fold:hover::before {
     top: -2px;
     right: -6px;
   }
+  /* In the rail's role menu, the count after its role's name, as in the buttons it stands for. */
+  .side .rail-role-menu .nav-count {
+    position: static;
+  }
 }
 
-@media (max-width: 720px) {
+/* A phone, the tab bar and the menu: under 600 px, or a touch screen under 720. A desktop
+   window that narrow, beside an editor, keeps the rail. */
+@media (max-width: 600px), (max-width: 720px) and (pointer: coarse) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     /* Clear of the tab bar, and of a phone's home indicator under it. */
@@ -2196,9 +2604,9 @@ summary.fold:hover::before {
     flex-wrap: wrap;
     row-gap: var(--sp-2);
   }
-  /* Its icon only, sized to it: a wrapped row keeps a flex basis. */
+  /* The tab bar has Search: the bar keeps the title and the Hub's state. */
   .bar .search-button {
-    flex: none;
+    display: none;
   }
   .card-page {
     padding: var(--sp-2);
@@ -2211,7 +2619,9 @@ summary.fold:hover::before {
     display: grid;
     /* As many columns as tabs: a QA alone has four. */
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    /* A tab no wider than a phone's: on a wider touch screen the tabs stay together, centred. */
+    grid-auto-columns: minmax(0, 96px);
+    justify-content: center;
     padding: var(--sp-1) var(--sp-1) max(var(--sp-2), env(safe-area-inset-bottom));
     background: var(--surface-1);
     border-top: 1px solid var(--surface-2);
@@ -2237,7 +2647,7 @@ summary.fold:hover::before {
     font-weight: 600;
   }
   .tab-bar [aria-current="page"] .nav-icon {
-    color: var(--violet-light);
+    color: var(--zone, var(--violet-light));
   }
   .tab-bar .nav-count {
     position: absolute;
@@ -2264,18 +2674,24 @@ summary.fold:hover::before {
 }
 .chip-count {
   margin-left: var(--sp-1);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+.chip[aria-pressed="true"] .chip-count,
+.chip.chip-empty .chip-count {
+  color: inherit;
 }
 .pulls-sort {
   color: var(--muted);
   font-size: var(--fs-13);
 }
 .pulls-sort select {
+  /* A list's menu, as Tasks' section menu: set into the bar. */
   margin-left: var(--sp-1);
-  padding: var(--sp-half) var(--sp-1);
-  border: 1px solid var(--surface-3);
+  padding: var(--sp-2);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background: var(--surface-0);
   color: var(--ink);
   font: inherit;
 }
@@ -2287,7 +2703,8 @@ summary.fold:hover::before {
   align-items: baseline;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-2);
-  font-size: var(--fs-14);
+  /* A section's title, as on Today, My PRs and Reviews. */
+  font-size: var(--fs-16);
   font-weight: 600;
 }
 .pulls-lane h2 .count {
@@ -2336,10 +2753,9 @@ summary.fold:hover::before {
   outline: 2px solid var(--violet-light);
   outline-offset: 2px;
 }
-@media (min-width: 1000px) {
-  .tile.wide {
-    grid-column: span 2;
-  }
+/* Latest takes its whole row: no empty cell beside it, whatever the columns. */
+.tile.wide {
+  grid-column: 1 / -1;
 }
 .tile-head {
   display: flex;
@@ -2353,6 +2769,42 @@ summary.fold:hover::before {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+/* A tile wears its topic's hue: a top edge and its name. */
+.tile[class*="topic-"] {
+  border-top: 2px solid var(--topic);
+}
+.tile[class*="topic-"] .tile-name {
+  color: var(--topic);
+}
+.topic-builds,
+.topic-qa {
+  --topic: var(--teal);
+}
+.topic-releases {
+  --topic: var(--pink);
+}
+.topic-prs,
+.topic-activity {
+  --topic: var(--violet-light);
+}
+.topic-queue {
+  --topic: var(--periwinkle);
+}
+.topic-board,
+.topic-team {
+  --topic: var(--blue);
+}
+.topic-milestones,
+.topic-closing {
+  --topic: var(--success);
+}
+.topic-contributors,
+.topic-offers {
+  --topic: var(--gold);
+}
+.topic-crashes {
+  --topic: var(--danger);
 }
 /* Where the tile leads: quiet until the pointer is on it; always there on a touch screen. */
 .tile-go {
@@ -2388,7 +2840,6 @@ summary.fold:hover::before {
   align-self: center;
 }
 .tile-unit {
-  margin-left: calc(-1 * var(--sp-half));
   color: var(--muted);
   font-size: var(--fs-16);
   font-weight: 500;
@@ -2442,7 +2893,8 @@ summary.fold:hover::before {
 }
 .lane-bar {
   display: grid;
-  grid-template-columns: minmax(0, 9em) 1fr 2em;
+  /* "Waiting on the author" on one line. */
+  grid-template-columns: minmax(0, 11em) 1fr 2em;
   align-items: center;
   gap: var(--sp-2);
 }
@@ -2461,23 +2913,19 @@ summary.fold:hover::before {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.fill-danger {
-  background: var(--danger);
-}
-.fill-violet {
-  background: var(--violet);
-}
 .fill-warn {
   background: var(--warn);
 }
-.fill-success {
-  background: var(--success);
+/* Main's CI when it is green: the dot, then the words in green (good news). */
+.ci-green {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--success);
 }
-.fill-teal {
-  background: var(--teal);
-}
-.fill-muted {
-  background: var(--muted-dim);
+/* A lane with no state of its own: the Hub's violet. */
+.fill-neutral {
+  background: var(--violet-light);
 }
 .stack-bar {
   display: flex;
@@ -2486,26 +2934,28 @@ summary.fold:hover::before {
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
+/* A part of a whole, in order: a hue each (a column or a stage), the legend naming them in words
+   and counts. */
 .stack-0 {
-  background: var(--amber);
+  background: var(--violet-light);
 }
 .stack-1 {
-  background: var(--indigo);
+  background: var(--periwinkle);
 }
 .stack-2 {
-  background: var(--violet);
+  background: var(--blue);
 }
 .stack-3 {
-  background: var(--teal);
+  background: var(--sky);
 }
 .stack-4 {
-  background: var(--warn);
+  background: var(--pink);
 }
 .stack-5 {
-  background: var(--success);
+  background: var(--gold);
 }
 .stack-6 {
-  background: var(--muted-dim);
+  background: var(--hl-green);
 }
 .swatch {
   display: inline-block;
@@ -2529,17 +2979,28 @@ summary.fold:hover::before {
 }
 .latest-kind {
   flex: none;
-  width: 5em;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: 6.5em;
+  color: var(--muted);
 }
-.kind-merge {
-  color: var(--success);
+.latest-icon {
+  flex: none;
+  align-self: center;
 }
-.kind-release {
-  color: var(--teal);
-}
-.kind-issue {
-  color: var(--violet-light);
+@media (max-width: 600px) {
+  .latest-kind {
+    width: auto;
+  }
+  .latest-verb {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* My machines (web/src/Machines.tsx) */
@@ -2566,10 +3027,11 @@ summary.fold:hover::before {
   width: var(--sp-2);
   height: var(--sp-2);
   border-radius: 50%;
-  background: var(--teal);
+  /* A status dot: green is for these (docs/design.md); offline is said in words and dims it. */
+  background: var(--success);
 }
 .machine.offline .machine-dot {
-  background: var(--amber);
+  background: var(--muted-dim);
 }
 .machine-setup {
   margin: 0 0 var(--sp-2);
@@ -2582,8 +3044,19 @@ summary.fold:hover::before {
   font-size: var(--fs-16);
 }
 .machine-add summary {
-  color: var(--violet-light);
   cursor: pointer;
+}
+/* No PC yet: the set-up reads at the reading width, as a form does. */
+.page.machines.none {
+  max-width: 920px;
+}
+/* The desktop app's download, on its own line under the choice, its words under it. */
+.reporter-app {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
 }
 
 /* A QA's Test bench (web/src/Bench.tsx): the builds, then the issues by where the fix is. */
@@ -2591,9 +3064,6 @@ summary.fold:hover::before {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-}
-.bench-lead {
-  margin: 0;
 }
 .bench-builds {
   display: grid;
@@ -2612,6 +3082,11 @@ summary.fold:hover::before {
 .bench-tag {
   font-size: var(--fs-16);
   font-weight: 600;
+}
+/* A build's name is a link to its release: underlined on hover. */
+a.bench-tag:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .bench-downloads {
   display: flex;
@@ -2635,9 +3110,6 @@ summary.fold:hover::before {
   flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
-}
-.bench-hint {
-  font-size: var(--fs-12);
 }
 .bench-side {
   display: flex;
@@ -2664,13 +3136,23 @@ summary.fold:hover::before {
   margin: var(--sp-1) 0 0;
   font-size: var(--fs-12);
 }
-/* Start test / Continue test: one line, the links wrap under it on a phone. */
+/* Start test / Continue test: one line, the links wrap under it on a phone; the Hub's own button size. */
 .bench-test-link {
+  font-size: var(--fs-14);
   white-space: nowrap;
 }
-.bench-note {
-  margin: 0;
-  font-size: var(--fs-12);
+/* The bench's links reach 24 px, the least WCAG asks of a target. */
+.bench-links a {
+  /* Inline-block, not flex: the words and the age inside keep their spaces. */
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
+/* A Ready row's line 2 names the build that carries the fix: on a phone it wraps, never cut. */
+@media (max-width: 600px) {
+  .bench .row-detail {
+    white-space: normal;
+  }
 }
 
 /* Person, epic and milestone pages (web/src/Pages.tsx) */
@@ -2680,15 +3162,11 @@ summary.fold:hover::before {
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
 }
-.page-head h2 {
+/* The page's lead, muted: the bar names it (docs/design.md, "Pages"). */
+.page-head-lead {
   flex: 1;
   margin: 0;
-  font-size: var(--fs-16);
-}
-.person-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
+  color: var(--muted);
 }
 .page-section {
   margin-bottom: var(--sp-3);
@@ -2711,6 +3189,18 @@ summary.fold:hover::before {
 /* Releases (web/src/Releases.tsx) */
 .release .card-head .release-when {
   font-size: var(--fs-12);
+}
+/* A release (and a Showcase section) is a section of its page: its title at 16/600, as every page's. */
+:where(.release) .card-head h2 {
+  font-size: var(--fs-16);
+}
+/* Builds: the branch, a name in code, muted as a row's number. */
+.branch-name {
+  color: var(--muted);
+  font: var(--fs-13) var(--font-mono);
+}
+.card-page-lead {
+  margin: 0;
 }
 /* A phone's release head (Releases, the Showcase): its title and buttons on the
    first line, when and how many under them, not squeezed into columns beside it. */
@@ -2795,21 +3285,8 @@ summary.fold:hover::before {
   margin: 0 0 var(--sp-1);
   font-size: var(--fs-12);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.showcase-kind-title.kind-new {
-  color: var(--hl-green);
-}
-.showcase-kind-title.kind-breaking {
-  color: var(--warn);
-}
-.showcase-kind-title.kind-fixed {
-  color: var(--teal);
-}
-.showcase-kind-title.kind-performance {
-  color: var(--amber);
-}
-.showcase-kind-title.kind-other {
+  letter-spacing: 0.04em;
+  /* A part name, muted: a section is a fact, not a state (docs/design.md). */
   color: var(--muted);
 }
 /* An auto entry: made from its PR, not written yet. */
@@ -2898,20 +3375,13 @@ button.showcase-hl-note {
   gap: var(--sp-2);
   margin: var(--sp-2) 0 0;
 }
-.showcase-hl-edit input {
+.showcase-hl-edit .field {
   flex: 1;
   min-width: 220px;
-  height: 28px;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--surface-2);
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  color: var(--ink);
-  font: inherit;
 }
-.showcase-hl-edit input:focus {
-  border-color: var(--hl-green);
-  outline: 0;
+/* An entry is surface-0, as a field is: a field in it a step up, so it has an edge. */
+.showcase-entry .field {
+  background: var(--surface-1);
 }
 .showcase-hl-icon {
   flex: none;
@@ -3063,25 +3533,30 @@ button.showcase-hl-note {
 .showcase-pr {
   color: var(--muted);
 }
-.showcase-leftout .pr {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.showcase .showcase-leftout li .pr-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .showcase-hide {
   font-size: var(--fs-12);
 }
 .showcase-leftout summary {
-  cursor: pointer;
-  color: var(--muted);
   font-size: var(--fs-13);
+}
+.showcase-leftout-lead {
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-13);
+}
+/* A form written in the list is drawn as an entry: the same ground and edge, in line with them. */
+.showcase .card.showcase-form {
+  padding: var(--sp-3);
+  border-left: 2px solid var(--surface-2);
+  background: var(--surface-0);
+}
+.showcase-form .field {
+  background: var(--surface-1);
+}
+/* What a fold folds, said on the form. */
+.showcase-form-what {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .showcase-form-row {
   display: flex;
@@ -3172,6 +3647,10 @@ button.showcase-hl-note {
 .qa-people td:last-child {
   padding: 0 var(--sp-2);
 }
+/* The phone's line under a QA's name: hidden where its columns show. */
+.qa-more-line {
+  display: none;
+}
 /* A phone: headings on two lines and closer columns, so the filter stays on screen. */
 @media (max-width: 720px) {
   .qa-people th,
@@ -3183,6 +3662,14 @@ button.showcase-hl-note {
   }
   .qa-people td:last-child {
     padding: 0 var(--sp-1);
+  }
+  /* Done in all and Last done: under the name, the three that matter as columns. */
+  .qa-people .qa-more {
+    display: none;
+  }
+  .qa-people .qa-more-line {
+    display: block;
+    font-size: var(--fs-12);
   }
 }
 /* A name is a link: dotted, so it shows without a colour of its own. */
@@ -3201,13 +3688,15 @@ a.person-link:hover {
 }
 
 /* Today (web/src/Today.tsx): the next action, the stages, and a side column. */
-.today-lead {
-  color: var(--ink);
+/* The lead's parts wrap whole on a phone: never "0 / in flight". */
+.lead-part {
+  white-space: nowrap;
 }
 .main-ok {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
+  color: var(--success);
 }
 .today-alert {
   display: flex;
@@ -3241,7 +3730,7 @@ a.person-link:hover {
   min-width: 0;
 }
 .next-action {
-  /* The state's colour (a rail-* class below), violet when it has none. */
+  /* The state's colour (a rail-* class below); none, violet: it invites you. */
   --tone: var(--violet);
   display: flex;
   flex-wrap: wrap;
@@ -3254,6 +3743,9 @@ a.person-link:hover {
   background:
     radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 60%),
     var(--surface-1);
+}
+/* It rises into place when it replaces another, not on every visit (web/src/Today.tsx). */
+.next-action.arrive {
   animation: next-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .next-action.rail-danger {
@@ -3315,6 +3807,11 @@ a.person-link:hover {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* Its role in sentence case, as on the rows, under the label's capitals. */
+.next-hat {
+  text-transform: none;
+  letter-spacing: 0;
+}
 .next-what {
   font-size: var(--fs-28);
   font-weight: 600;
@@ -3343,9 +3840,11 @@ a.person-link:hover {
   padding: var(--sp-2) 0;
   background: var(--surface-0);
 }
-.stage-head h2 {
+.stage-head h2,
+.stage-empty h2 {
   margin: 0;
   font-size: var(--fs-16);
+  font-weight: 600;
 }
 .stage-empty {
   display: flex;
@@ -3373,7 +3872,7 @@ a.person-link:hover {
 }
 .stage-hint {
   margin: 0 0 var(--sp-2);
-  font-size: var(--fs-12);
+  font-size: var(--fs-13);
 }
 .today-later {
   display: flex;
@@ -3405,21 +3904,57 @@ a.person-link:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.later-chevron {
+.later-name {
   flex: none;
-  transition: transform 0.15s;
-}
-.later-stage[open] .later-chevron {
-  transform: rotate(90deg);
 }
 .later-stage .hint {
   margin: 0 var(--sp-3) var(--sp-2);
-  font-size: var(--fs-12);
+  font-size: var(--fs-13);
 }
 .today-side {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+/* Under the page's stages on a narrower screen: side by side, not stretched to the page's width. */
+@media (max-width: 1100px) {
+  .today-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    align-items: start;
+  }
+}
+/* Later stages (In flight, Waiting on others) hold nobody's move of theirs: no rail, no colour. */
+.later-stage .row {
+  border-left-color: transparent;
+}
+.later-stage .row-reason,
+.later-stage .row-icon {
+  color: var(--muted);
+}
+/* Nothing waits on them: good news where the next action would be, a green check and wash. */
+.next-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--success) 14%, transparent), transparent 60%),
+    var(--surface-1);
+  font-size: var(--fs-16);
+}
+.clear-check {
+  flex: none;
+  color: var(--success);
+}
+/* An empty stage that is good news (Act now): its check, then its words. */
+.stage-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ink);
 }
 .side-panel {
   padding: var(--sp-3) var(--sp-4);
@@ -3457,7 +3992,7 @@ a.person-link:hover {
   margin: 0;
   font-size: var(--fs-12);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .side-panel .my-epics-title {
@@ -3537,7 +4072,7 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .my-epic-meter {
@@ -3658,6 +4193,19 @@ a.person-link:hover {
   background: color-mix(in srgb, var(--violet) 34%, var(--surface-1));
   color: var(--ink);
 }
+/* Done today, once something is in it: a green edge and a soft green wash, its heading green. */
+.side-panel.done-some {
+  border-left: 3px solid var(--success);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--success) 12%, var(--surface-1)), var(--surface-1) 70%);
+}
+.done-some h3,
+.done-kind {
+  color: var(--success);
+}
+.done-kind {
+  margin-top: var(--sp-2);
+  font-weight: 600;
+}
 .done-counts {
   display: flex;
   gap: var(--sp-4);
@@ -3687,25 +4235,6 @@ a.person-link:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.steps {
-  display: flex;
-  gap: var(--sp-1);
-}
-.step {
-  flex: 1;
-  height: var(--sp-1);
-  border-radius: var(--radius-sm);
-  /* Visible against the panel (3:1 for a graphic): the text under it says the step too. */
-  background: var(--muted-dim);
-  opacity: 0.5;
-}
-.step.on {
-  background: var(--violet);
-  opacity: 1;
-}
-.step.on.back {
-  background: var(--danger);
-}
 .my-pr-why {
   font-size: var(--fs-12);
 }
@@ -3718,7 +4247,7 @@ a.person-link:hover {
   flex: 1;
 }
 .machine-line.offline .machine-dot {
-  background: var(--amber);
+  background: var(--muted-dim);
 }
 
 /* What changed since your last visit (web/src/changes.tsx) */
@@ -3739,7 +4268,7 @@ a.person-link:hover {
   margin: var(--sp-3) var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -3789,6 +4318,13 @@ a.person-link:hover {
   .contribute-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* One column: the side's panels join it, and the first-time guide, while it shows, comes first. */
+  .contribute-grid > .your-side {
+    display: contents;
+  }
+  .your-guide-panel {
+    order: -1;
+  }
 }
 .contribute-main,
 .your-side,
@@ -3819,7 +4355,7 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .your-status {
@@ -3863,22 +4399,45 @@ a.person-link:hover {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--sp-1);
 }
-.track-step {
-  height: 5px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
+.track-bar {
+  align-items: center;
 }
+/* The next step stands taller than the rest, whatever its colour. */
+.track-step:is(.now-team, .now-you, .now-line) {
+  height: 9px;
+}
+.track-labels .track-now {
+  color: var(--ink);
+  font-weight: 600;
+}
+.track-step {
+  box-sizing: border-box;
+  height: 5px;
+  border-radius: var(--radius-sm);
+  /* A step to come: an outline, 3:1 against the card for a graphic. */
+  border: 1px solid var(--muted-dim);
+}
+/* Done: filled green, the good news so far. */
 .track-step.done {
+  border-color: var(--success);
   background: var(--success);
 }
-.track-step.now-you {
-  background: var(--amber);
-}
+/* The next step: violet when it is the team's, amber when it is theirs, red when it is broken. */
 .track-step.now-team {
+  border-color: var(--violet-light);
   background: var(--violet-light);
 }
+.track-step.now-you {
+  border-color: var(--amber);
+  background: var(--amber);
+}
+.track-step.now-you.broken {
+  border-color: var(--danger);
+  background: var(--danger);
+}
 .track-step.now-line {
-  background: var(--muted-dim);
+  border-style: dashed;
+  border-color: var(--muted);
 }
 .track-labels {
   margin-top: var(--sp-1);
@@ -3925,31 +4484,48 @@ a.person-link:hover {
 .plan-head .page-lead {
   margin: 0;
 }
-/* The seven cards: four a row, two on a narrower screen (the odd one out as wide as the
-   row), one on a phone, where they come after what needs you. */
+/* The seven figures: four a row, two on a narrower screen, the first (with its stages' bar)
+   two wide, so the grid has no hole; one a row on a phone. Under 1100 px they fold into one
+   line (ControlRoom.tsx), as Needs you comes first. */
 .plan-cards {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.plan-cards > .tile:first-child {
+  grid-column: span 2;
 }
 @media (max-width: 1280px) {
   .plan-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .plan-cards > .tile:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
 }
 @media (max-width: 600px) {
-  /* A phone: two a row, each its name, its value and one line (the tile opens the rest), so
-     Needs you comes a screen sooner; the order stays the page's, for the keyboard and readers. */
-  .plan-cards .tile {
-    padding: var(--sp-3);
+  .plan-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .plan-cards .tile > :nth-child(n + 4) {
-    display: none;
+  .plan-cards > .tile:first-child {
+    grid-column: auto;
   }
-  .plan-cards .tile-go {
-    display: none;
-  }
+}
+.plan-flow-head {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: var(--fs-13);
+}
+.plan-flow-line {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plan-flow-fold > .plan-cards {
+  margin-top: var(--sp-3);
+}
+.plan-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-half);
 }
 /* Needs you and the rest, with Team load in a narrow column beside it. */
 .plan-grid {
@@ -3995,26 +4571,18 @@ a.person-link:hover {
   gap: var(--sp-2);
   margin-top: var(--sp-2);
 }
+/* Steering: three tiles, three a row (one on a phone), each its move first. */
 .plan-steer {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--sp-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.plan-steer-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--surface-2);
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+@media (max-width: 600px) {
+  .plan-steer {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-.plan-steer-item:hover {
-  border-color: var(--violet);
+.plan-steer-lead {
+  font-size: var(--fs-14);
+  font-weight: 600;
 }
 .plan-load {
   padding: var(--sp-3);
@@ -4022,6 +4590,8 @@ a.person-link:hover {
   background: var(--surface-1);
 }
 .plan-table-wrap {
+  /* Its cells' hidden labels are placed inside it, not past a phone's edge (the page panned sideways). */
+  position: relative;
   overflow-x: auto;
 }
 .plan-table {
@@ -4071,6 +4641,8 @@ a.person-link:hover {
   font-weight: 400;
 }
 .plan-load-table {
+  /* Full width under 1100 px: its figures stay near the names. */
+  max-width: 480px;
   table-layout: fixed;
 }
 .plan-load-cell {
@@ -4116,6 +4688,10 @@ a.person-link:hover {
 
 /* A planner's View as (web/src/ViewAsPage.tsx): whose home this is, read only, and the way back. */
 .view-as-bar {
+  /* In sight while their page scrolls: under the Hub's bar, over the page's own sticky heads. */
+  position: sticky;
+  top: 52px;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4126,8 +4702,15 @@ a.person-link:hover {
   background: var(--surface-1);
   font-size: var(--fs-13);
 }
-.view-as-bar a {
+.view-as-bar a,
+.view-as-out a {
   color: var(--violet-light);
+}
+.view-as-out {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
 }
 .plan-head {
   display: flex;
@@ -4202,6 +4785,42 @@ li.my-pr:focus-visible {
   margin: 0;
   border-radius: 0;
   background: none;
+}
+/* A card alone on its page (the Board, Tasks, Crashes…) is the page: no surface of its own, its
+   filter bar in a box and its rows on the page, as Pull requests has them. */
+.card.alone {
+  background: none;
+}
+.card.alone > .card-body {
+  padding: 0;
+}
+.card.alone .filter-bar {
+  margin: 0 0 var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.page.pulls .row:hover,
+.card.alone .row:hover {
+  background: var(--surface-1);
+}
+.page.pulls .tag,
+.card.alone .tag {
+  background: var(--surface-1);
+}
+.filter-row .search {
+  /* The field takes the room; its syntax is behind its ?. */
+  flex: 1 1 320px;
+}
+.filter-help {
+  margin: 0;
+}
+/* The views as a menu: on a phone only (below). */
+.chips-menu {
+  display: none;
+}
+.end-slot {
+  flex: none;
+  width: 20px;
 }
 .filter-row {
   display: flex;
@@ -4450,7 +5069,8 @@ li.my-pr:focus-visible {
   gap: var(--sp-1);
   padding: var(--sp-3) var(--sp-4);
   border: 0;
-  border-left: 3px solid var(--violet);
+  /* A rail only when it says something (green: something is highlighted). */
+  border-left: 3px solid transparent;
   color: var(--ink);
   font: inherit;
   text-align: left;
@@ -4471,13 +5091,18 @@ li.my-pr:focus-visible {
   align-items: center;
   justify-content: space-between;
   align-self: stretch;
+  /* A part's name, as a Pulse tile's (docs/design.md, "Type"). */
   color: var(--muted);
-  font-size: var(--fs-13);
+  font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .team-tile-number {
+  /* A figure, drawn tight as Pulse's. */
   font-size: var(--fs-28);
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.022em;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -4488,14 +5113,19 @@ li.my-pr:focus-visible {
 .team-section {
   margin-bottom: var(--sp-5);
 }
-.team-section h2,
+.team-section h2 {
+  /* A section's title, as on every page (16/600). */
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
 .team-group h3,
 .sheet-section h3 {
   margin: 0 0 var(--sp-2);
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .team-group h3 .muted {
@@ -4520,6 +5150,10 @@ li.my-pr:focus-visible {
 /* In a person's sheet, on the panel's own surface: a step lighter. */
 .team-panel .group-row {
   background: var(--surface-2);
+}
+/* On it a quiet word is muted, not muted-dim, which reads at 4.3:1 in the light theme. */
+.team-panel .group-row .muted {
+  color: var(--muted);
 }
 .team-panel .group-row + .group-row {
   border-top-color: var(--surface-1);
@@ -4588,6 +5222,9 @@ label.group-row {
   margin: 0;
   border-radius: var(--radius);
   background: var(--surface-2);
+  /* Its track shows on any row, off too: an edge at 3:1. */
+  outline: 1px solid var(--muted-dim);
+  outline-offset: -1px;
   appearance: none;
   cursor: pointer;
   transition: background 0.15s;
@@ -4607,6 +5244,7 @@ label.group-row {
 }
 .switch:checked {
   background: var(--violet);
+  outline-color: var(--violet);
 }
 .switch:checked::after {
   left: 19px;
@@ -4632,14 +5270,11 @@ label.group-row {
 .tab-link:hover {
   color: var(--ink);
 }
-.tab-link.active {
-  background: var(--violet);
-  color: var(--on-accent);
-}
+.tab-link.active,
 .segmented.quiet .tab-link.active,
 .segmented.quiet label.active,
 .segmented.quiet button.active {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
   color: var(--ink);
 }
 .segmented button {
@@ -4669,30 +5304,9 @@ label.group-row {
   font-variant-numeric: tabular-nums;
 }
 .team-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-4);
-}
-.team-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-4);
+  padding: 0;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-13);
-  cursor: pointer;
-}
-.team-chip:hover {
-  color: var(--ink);
-}
-.team-chip.active {
-  background: var(--surface-2);
-  color: var(--ink);
 }
 .team-group {
   margin-bottom: var(--sp-4);
@@ -4707,7 +5321,8 @@ label.group-row {
 }
 .team-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 132px 84px auto;
+  /* The last column says "Signed in 19 min ago" whole: its words, not only a time. */
+  grid-template-columns: auto minmax(0, 1fr) 132px 168px auto;
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
@@ -4720,7 +5335,8 @@ label.group-row {
   cursor: pointer;
 }
 .team-row:hover {
-  background: var(--surface-2);
+  /* As every row on a card: set in (docs/design.md, "The row"). */
+  background: var(--surface-0);
 }
 .team-row:focus-visible {
   outline: 2px solid var(--violet-light);
@@ -4817,7 +5433,7 @@ label.group-row {
   gap: var(--sp-2);
   margin: 0 0 var(--sp-1);
   font-size: var(--fs-20);
-  font-weight: 700;
+  font-weight: 600;
 }
 .sheet-seen {
   margin: var(--sp-1) 0 0;
@@ -4959,7 +5575,7 @@ label.group-row {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .team-dialog-list .empty {
@@ -5001,7 +5617,9 @@ label.group-row {
   font-size: var(--fs-16);
 }
 .idea-score .icon-button.active {
-  color: var(--violet-light);
+  /* Your vote is the current choice: the violet wash, the arrow in ink, seen even once voting ends. */
+  background: color-mix(in srgb, var(--violet) 20%, var(--surface-1));
+  color: var(--ink);
 }
 .idea-main {
   display: flex;
@@ -5075,10 +5693,46 @@ label.group-row {
 }
 .idea-area-choice {
   cursor: pointer;
+  font-weight: 600;
 }
+/* A picked area: a pressed chip, solid violet (docs/design.md). */
 .idea-area-choice.picked {
   background: var(--violet);
   color: var(--on-accent);
+}
+/* Voting over: the score alone, where the arrows were. */
+.idea-score.settled {
+  justify-content: center;
+  color: var(--muted);
+}
+/* An idea's author's changes on the left, a planner's call on the right. */
+.idea-own,
+.idea-plan {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.idea-plan {
+  margin-left: auto;
+}
+.idea-why {
+  font-size: var(--fs-12);
+}
+/* Asking first, in place (web/src/ConfirmLine.tsx): what will happen, then the two buttons. */
+.confirm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+.confirm-line > span {
+  flex: 1 1 16rem;
 }
 .idea-area-box {
   position: absolute;
@@ -5166,6 +5820,18 @@ label.group-row {
 .hl-star.on {
   color: var(--hl-green);
 }
+/* A planner's star on a row: under the pointer or the keyboard (and while its popup is open), not a
+   column of stars; always when on, and always on a touch screen, which has no hover. */
+@media (hover: hover) {
+  .row .hl-star:not(.on, [aria-expanded="true"]) {
+    opacity: 0;
+    transition: opacity var(--ease);
+  }
+  .row:hover .hl-star,
+  .row:focus-within .hl-star {
+    opacity: 1;
+  }
+}
 .row.lit.moving {
   position: relative;
   isolation: isolate;
@@ -5245,6 +5911,11 @@ label.group-row {
   position: relative;
   border-left-color: var(--danger);
   background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 14%, transparent), transparent 75%);
+}
+/* In the light theme the red tint takes the red words under 4.5:1: on it they go a shade darker. */
+:root[data-theme="light"] .row.urgent .tone-danger,
+:root[data-theme="light"] .pr.urgent .tone-danger {
+  color: color-mix(in srgb, var(--danger) 80%, #000);
 }
 .row.urgent::after,
 .pr.urgent::after {
@@ -5349,7 +6020,7 @@ label.group-row {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 .hp-label em {
   color: var(--muted-dim);
@@ -5851,11 +6522,8 @@ button.hp-opt:hover {
 .ws dt {
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--surface-2);
-  color: var(--muted-dim);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  /* A term as the panel's facts have theirs: one label style in a panel. */
+  color: var(--muted);
   white-space: nowrap;
 }
 .ws dd {
@@ -5983,6 +6651,12 @@ button.hp-opt:hover {
 .bench-steps-none {
   margin: var(--sp-1) 0;
 }
+/* A link inside a sentence: violet (it invites) and underlined, never told apart by colour alone. */
+.prose-link {
+  color: var(--violet-light);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* A QA's test of an issue (web/src/TestRun.tsx): the steps as a checklist, saved as the tester goes. */
 .test-run {
@@ -5996,6 +6670,12 @@ button.hp-opt:hover {
   flex-wrap: wrap;
   gap: var(--sp-1);
   margin: 0;
+}
+/* Each part but the last ends with its separator: a wrapped line starts with a part, never a dot. */
+.test-lead > :not(:last-child)::after {
+  content: " ·";
+  color: var(--muted);
+  font-weight: 400;
 }
 .test-start,
 .test-form,
@@ -6131,22 +6811,26 @@ button.hp-opt:hover {
   grid-column: 1 / -1;
   font-size: var(--fs-13);
 }
-/* Each result in its own colour once picked, the text on it readable on both themes. */
+/* Each result in its own colour once picked: a soft wash, an edge and the words in that colour; the
+   step's rail says it too, so it needn't be the loudest thing on the page. */
+.test-results label.active:is(.passed, .failed, .blocked, .skipped) {
+  --result: var(--muted);
+  background: color-mix(in srgb, var(--result) var(--result-wash, 16%), transparent);
+  box-shadow: inset 0 0 0 1px var(--result);
+  color: var(--result);
+}
 .test-results label.active.passed {
-  background: var(--success);
-  color: var(--surface-0);
+  --result: var(--success);
 }
 .test-results label.active.failed {
-  background: var(--danger);
-  color: var(--surface-0);
+  --result: var(--danger);
 }
 .test-results label.active.blocked {
-  background: var(--warn);
-  color: var(--surface-0);
+  --result: var(--warn);
 }
-.test-results label.active.skipped {
-  background: var(--muted-dim);
-  color: var(--surface-0);
+/* On white a 16% wash takes the red and amber words under 4.5:1; 12% keeps them over it. */
+:root[data-theme="light"] .test-results {
+  --result-wash: 12%;
 }
 .test-foot {
   display: flex;
@@ -6196,6 +6880,9 @@ button.hp-opt:hover {
 .test-result.blocked {
   color: var(--warn);
 }
+.test-result.skipped {
+  color: var(--muted);
+}
 .test-history-notes {
   white-space: pre-wrap;
 }
@@ -6212,7 +6899,9 @@ button.hp-opt:hover {
 }
 .test-report-title {
   margin: 0;
-  font-size: var(--fs-14);
+  /* Where the test ends: a section title's size. */
+  font-size: var(--fs-16);
+  font-weight: 600;
 }
 /* How the test ends when the page can't post it yet (no leave, or reports off): a callout, not a footnote. */
 .test-report-callout {
@@ -6308,7 +6997,14 @@ button.hp-opt:hover {
 }
 .reviews-section h2 {
   margin: 0 0 var(--sp-2);
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+/* Your queue's title and its hint button on one line, the title's own margin under them. */
+.reviews-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
 }
 /* The shared rows run to the card's edges, their rail at its border, as in every other card. */
 .reviews-section .rows {
@@ -6319,7 +7015,7 @@ button.hp-opt:hover {
   font-size: var(--fs-13);
 }
 .reviews-summary {
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
   font-weight: 600;
   cursor: pointer;
 }
@@ -6335,10 +7031,11 @@ button.hp-opt:hover {
 }
 .my-prs-section h2 {
   margin: 0;
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
+  font-weight: 600;
 }
 .my-prs-summary {
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
   font-weight: 600;
   cursor: pointer;
 }
@@ -6369,6 +7066,12 @@ button.hp-opt:hover {
   align-items: baseline;
   gap: var(--sp-1) var(--sp-2);
 }
+.showcase-todo-item a {
+  text-decoration: none;
+}
+.showcase-todo-list li.showcase-todo-item a:hover {
+  text-decoration: underline;
+}
 .showcase-todo-written {
   margin-left: auto;
   font-size: var(--fs-12);
@@ -6395,13 +7098,27 @@ button.hp-opt:hover {
    nothing where it didn't report. */
 .agents-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-3);
 }
+/* The lead as every page's, the span on its right. */
 .agents-lead {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+}
+.agents-head > .segmented {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .agents-head {
+    flex-wrap: wrap;
+  }
+  /* The lead takes the line; the span switch goes under it. */
+  .agents-lead {
+    flex-basis: 100%;
+  }
 }
 .lane-legend {
   display: flex;
@@ -6426,6 +7143,10 @@ button.hp-opt:hover {
 }
 .lane-swatch.lane-off {
   border: 1px dashed var(--muted-dim);
+}
+/* No session: the legend's swatch outlined, as the lane's own background can't show on the card. */
+.lane-swatch.lane-none {
+  border: 1px solid var(--muted-dim);
 }
 .lane-swatch.lane-pr-opened,
 .lane-swatch.lane-pr-merged {
@@ -6473,7 +7194,8 @@ button.hp-opt:hover {
   min-width: 1px;
 }
 .lane-working {
-  background: var(--teal);
+  /* Working in sky blue, as everywhere a session works (docs/design.md, "Colour"). */
+  background: var(--sky);
 }
 .lane-waiting {
   background: var(--amber);
@@ -6481,8 +7203,12 @@ button.hp-opt:hover {
   bottom: 0;
 }
 .lane-idle {
+  /* 3:1 against the lane, and thinner than working: told apart by its height too, not its colour alone. */
   background: var(--muted-dim);
-  opacity: 0.55;
+}
+.lane-seg.lane-idle {
+  top: 5px;
+  bottom: 5px;
 }
 .lane-none {
   background: var(--surface-2);
@@ -6509,7 +7235,8 @@ button.hp-opt:hover {
   background: var(--violet-light);
 }
 .lane-pr-merged {
-  background: var(--ink);
+  /* A merged PR is good news: green, like its row's icon. */
+  background: var(--success);
 }
 .lane-pr:focus-visible {
   outline: 2px solid var(--violet-light);
@@ -6530,6 +7257,16 @@ button.hp-opt:hover {
   position: absolute;
   right: 0;
   white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .lane-tick-near {
+    display: none;
+  }
+}
+.lane-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 @media (max-width: 720px) {
   .lane-row {
@@ -6669,4 +7406,145 @@ button.hp-opt:hover {
   align-items: center;
   gap: var(--sp-2);
   margin: var(--sp-2) 0;
+}
+
+/* A touch screen: the controls take a thumb (44 px), last so it wins over each control's own size. */
+@media (pointer: coarse) {
+  :root
+    :is(
+      .chip,
+      .segmented label,
+      .segmented button,
+      .page-head > .icon-button,
+      .row-end .button,
+      .chips-menu,
+      .tab-link,
+      .button,
+      .icon-button,
+      select.field
+    ) {
+    min-height: 44px;
+  }
+  :root .icon-button {
+    min-width: 44px;
+    justify-content: center;
+  }
+  :root .button {
+    min-width: 44px;
+    justify-content: center;
+  }
+  /* Releases', Showcase's and Ideas' small controls (checkpoint 5): a thumb's height, their look unchanged. */
+  .release-toggle,
+  .showcase-todo-item {
+    min-height: 44px;
+  }
+  .showcase-todo-item {
+    align-items: center;
+  }
+  .idea-actions .link-button,
+  .showcase-entry-prs a {
+    position: relative;
+  }
+  /* Taller only: side by side, they keep their own width. */
+  .idea-actions .link-button::after,
+  .showcase-entry-prs a::after {
+    content: "";
+    position: absolute;
+    inset: -12px -4px;
+  }
+  /* A checkbox takes no padding: drawn bigger, at the size WCAG asks at least. */
+  .showcase-entry-head input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+  /* Checkpoint 6: the Test bench's links and folds, a card's fold, the test's and Settings' fields. */
+  .bench-links a,
+  .bench-steps > summary,
+  .card-head .fold,
+  .your-prs-head .fold {
+    position: relative;
+  }
+  .bench-links a::after,
+  .bench-steps > summary::after {
+    content: "";
+    position: absolute;
+    inset: -12px -4px;
+  }
+  .card-head .fold::after,
+  .your-prs-head .fold::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+  .test-fields input,
+  .test-note,
+  .token-form input,
+  .notify-reasons label {
+    min-height: 44px;
+  }
+  .notify-reasons label {
+    display: flex;
+    align-items: center;
+  }
+}
+
+/* Offers (web/src/Pages.tsx ContributePage, a planner's): each contributor's section named by their avatar and name. */
+.offers-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.their-detail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+/* People (web/src/work.tsx): the lead line, and a heading's count after it, muted. */
+.work-lead {
+  margin: var(--sp-3) var(--sp-4) var(--sp-1);
+}
+.work-lead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+}
+.work-lead-row .work-lead {
+  flex: 1 1 280px;
+}
+.card.alone .work-lead-row .filter-bar {
+  flex: 1 1 420px;
+  margin: var(--sp-2) var(--sp-4) 0;
+}
+/* Nothing after the field here: its spacer would leave an empty strip in the box. */
+.work-lead-row .filter-row > .spacer:last-child {
+  display: none;
+}
+/* A person's heading: their avatar and name, the size of the rows' titles (not a card part's caps). */
+.person-head > .person-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.count-after {
+  margin-left: var(--sp-1);
+  color: var(--muted-dim);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* A task's issues, the one row under the task: the page's type, set in a step. */
+.pr .rows.nested {
+  margin: var(--sp-1) 0 0;
+  font: var(--fs-13) var(--font-ui);
+}
+.pr .rows.nested .row {
+  padding-left: 0;
 }

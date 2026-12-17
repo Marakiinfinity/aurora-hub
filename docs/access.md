@@ -252,37 +252,43 @@ without QA work, the cards of PRs and of issues).
 The planners steer the team on the **Team** page (`/plan/team`), from the
 foot of the sidebar, Today's order line or the Control room's steering,
 shown to planners only (the old `/plan/access` and `/plan/priorities` lead
-to it). A large title with how many people and how many have signed in,
-and a search through the roster; the cards (**Highlighted**, which opens
-its list); the **Priorities** (the [Team Focus](priorities.md#the-team-focus),
-**Reviews First** and **Suggest Open Issues**); then four tabs, each with
-its own address:
+to it). A lead line with how many people and how many have signed in, and
+**Find a person** through the roster; then four tabs, each with its own
+address:
 
-- **People** (`/plan/team`): the [roster](#the-roster) (the teams' members
+- **People** (`/plan/team`): the **Highlighted** tile (which opens its
+  list); the **Priorities** (the [Team Focus](priorities.md#the-team-focus),
+  **Reviews first** and **Suggest open issues**); then the
+  [roster](#the-roster) (the teams' members
   read from GitHub every 10 minutes, the sign-in logins and the owners),
   whether or not they have signed in yet, and anyone else with exceptions
   or assigned labels and epics, grouped by their highest role (Planners,
   Maintainers, Devs, QA, Contributors), with chips to show one group. A
   row shows their name (with the Aurora wolf for devs and above), roles
-  (and Reviewer), how they get in, Full Access or Custom Access when not
+  (and Reviewer), how they get in, Full access or Custom access when not
   their roles', their reviewer of record, their
   [assigned labels and epics](priorities.md#assigned-labels-and-epics) (one
-  someone else has too in amber), their weekly reviews and last sign-in. A
-  row opens their **sheet**: their roles and ways in, links to their page
-  and to View As; their **Access** (Role Default, or Customized with their
+  someone else has too in amber), their weekly reviews (a reviewer's only)
+  and their last sign-in ("Signed in 19 min ago", or "Never signed in"). A
+  row opens their **sheet**: their roles, when they were last seen and how
+  they get in ("via the Devs team"), links to their page
+  and to View as; their **Access** (Role default, or Customized with their
   exceptions as tags: **Customize** sets them, each level "As their roles"
   or another, and labels they also see; the bin removes them), their role
-  when they are let in by their login (**Change Role**); their assigned
+  when they are let in by their login (**Change role**); their assigned
   labels and epics (edited with a preview of the order); and their
   **Reviews**. Their [nickname](#nicknames-and-custom-roles) opens the
   sheet and their custom role closes it.
 - **Access** (`/plan/team/access`): the access table, a row per
   role (the teams and logins giving it beside its name), a column each for
-  PRs, issues and QA. Each cell is a menu (All, Their own, None), saved as
-  it changes; the pencil sets the labels a role sees whatever its levels. A
-  role without a rule shows Their own everywhere; the Planner row is
-  locked to everything.
-- **Sign-In** (`/plan/team/sources`): the sign-in teams (who added it,
+  PRs, issues and QA, under one sentence (**How levels work** unfolds the
+  rest). Each cell is a menu (All, Their own, None), saved as it changes,
+  then **Saved** with **Undo** for 8 seconds; the pencil sets the labels a
+  role sees whatever its levels (its Save, as a person's exceptions', stays
+  off until something changed). A role without a rule shows Their own
+  everywhere; the Planner row is locked to everything.
+- **Sign-in** (`/plan/team/sources`), each part under one sentence (**How
+  sign-in works** unfolds the rest): the sign-in teams (who added it,
   hub.config.yaml for the config's, and when), each with its role: **Add a
   team** picks one of the organisation's teams (read from GitHub) and gives
   it one of the roles (Planner makes its members planners), the pencil
@@ -291,7 +297,9 @@ its own address:
   GitHub login and a role (`contributor` to start with), the pencil changes
   the role and the bin takes them off.
 - **History** (`/plan/team/history`): every change to access and to the
-  priorities (who, what, when), newest first, each tagged with which.
+  priorities (who, what, when; the Hub's own as "The Hub"), newest first,
+  each tagged with which, a write's link named by what it opens ("#937 on
+  GitHub").
 
 A rule's change applies at once: every open page is sent its cards again,
 and its views follow. A team's change reaches those signed in at their next

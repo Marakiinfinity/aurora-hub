@@ -4,15 +4,17 @@
 // The Hub does the filtering (/api/board, /api/tasks); a push of the board
 // or tasks widget means something changed, and the open list is asked again.
 
-import { IconLayoutKanbanFilled, IconListCheck } from '@tabler/icons-react';
+import { IconLayoutKanban, IconListCheck } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
-import { FilterBar } from './FilterBar';
+import { FilterBar, FilterEmpty } from './FilterBar';
 import { useStars } from './Highlight';
+import { usePlanner } from './HighlightBar';
+import { closedOf } from './progress';
 import { setParams, signIn, useParam, useSearchString, VIEW_APPLIED } from './route';
 import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
 import { Tag, WorkRow } from './WorkRow';
-import { Card, InlineCode, loading, useWidget } from './widgets';
+import { Card, InlineCode, loading, Pending, useWidget } from './widgets';
 
 /** A choice kept in this browser between visits. */
 function useStored<T extends string>(key: string, initial: T): [T, (v: T) => void] {
@@ -97,6 +99,7 @@ export function Board() {
   const [list, setList] = useChoice<string>('list', 'hub-board-list', 'Triage');
   const [mine, setMine] = useChoice<'all' | 'mine'>('who', 'hub-board-mine', 'all');
   const [text, q, setText] = useSearch();
+  const planner = usePlanner();
   const { data, isFetching, error } = useQuery({
     queryKey: ['board', list, mine, q, widget?.computedAt],
     queryFn: () =>
@@ -112,12 +115,19 @@ export function Board() {
   }, [data, list, mine]);
 
   return (
-    <Card title="Board" icon={<IconLayoutKanbanFilled size={18} />} tone="violet" count={data?.total}>
+    <Card title="Board" icon={<IconLayoutKanban size={18} />} tone="muted" count={data?.total}>
+      {data ? <BoardLead lists={data.lists} /> : null}
       <FilterBar
         label="Filter the board"
         text={text}
         onText={setText}
-        placeholder="Search issues, #number, label, person"
+        placeholder="Search issues…"
+        help={
+          <>
+            Words match titles and labels; a <code>#number</code> finds that issue; a login, its person's.
+          </>
+        }
+        results={data ? `${data.items.length} issue${data.items.length === 1 ? '' : 's'}` : undefined}
         views={data?.lists.map((l) => ({ id: l.key, label: l.label, count: l.count })) ?? []}
         viewsLabel="Board list"
         view={list}
@@ -132,7 +142,16 @@ export function Board() {
           ))}
         </fieldset>
       </FilterBar>
-      {error ? <p className="empty tone-danger">Could not load the board.</p> : null}
+      {/* A refetch that failed keeps the last list on screen: say so above it, or it reads as the answer. */}
+      {error ? (
+        data ? (
+          <p className="hint">
+            <Pending error={error} compact />
+          </p>
+        ) : (
+          <Pending error={error} />
+        )
+      ) : null}
       {!data ? (
         error ? null : (
           loading
@@ -142,11 +161,13 @@ export function Board() {
           {data.items.length ? (
             <ul className={`rows board-items${isFetching ? ' fetching' : ''}`}>
               {data.items.map((i) => (
-                <BoardRow key={i.number} item={i} triage={list === 'Triage'} />
+                <BoardRow key={i.number} item={i} triage={list === 'Triage'} planner={!!planner} />
               ))}
             </ul>
+          ) : q ? (
+            <FilterEmpty text={text} onClear={() => setText('')} />
           ) : (
-            <p className="empty">{q ? 'Nothing matches.' : 'Nothing in this list.'}</p>
+            <p className="empty">No issue in {data.lists.find((l) => l.key === list)?.label ?? list}.</p>
           )}
           {data.total > data.items.length ? (
             <p className="footnote">
@@ -159,7 +180,19 @@ export function Board() {
   );
 }
 
-function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
+/** The Board's lead: how many are open and how many wait for the triage, from its lists' counts. */
+function BoardLead({ lists }: { lists: BoardAnswer['lists'] }) {
+  const open = lists.find((l) => l.key === 'all')?.count;
+  const triage = lists.find((l) => l.key === 'Triage')?.count;
+  if (open == null) return null;
+  return (
+    <p className="page-lead">
+      {open} open{triage ? ` · ${triage} to triage` : ''}
+    </p>
+  );
+}
+
+function BoardRow({ item: i, triage, planner }: { item: BoardItem; triage: boolean; planner: boolean }) {
   const starOf = useStars();
   const tags: ReactNode[] = [];
   if (i.priority)
@@ -181,14 +214,16 @@ function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
       number={i.number}
       url={i.url}
       // Urgent is broken until someone is on it.
-      rail={i.priority === 'Urgent' ? 'danger' : null}
+      rail={i.priority === 'Urgent' ? 'danger' : triage && planner ? 'warn' : null}
+      // In Triage, what to do: a planner's to triage, waiting on one for anyone else.
+      reason={triage ? (planner ? { text: 'Triage it', tone: 'warn' } : { text: 'Waiting for the triage' }) : null}
       detail={
         i.sub ? (
           <span className="epic-progress" title={`${i.sub.done} of ${i.sub.total} sub-issues closed`}>
             <span className="meter">
               <span style={{ width: `${Math.round((100 * i.sub.done) / i.sub.total)}%` }} />
             </span>
-            {i.sub.done}/{i.sub.total}
+            {closedOf(i.sub.done, i.sub.total)}
             {detail.length ? ` · ${detail.join(' · ')}` : ''}
           </span>
         ) : (
@@ -199,8 +234,8 @@ function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
       person={i.assignees[0] ?? null}
       since={triage ? i.createdAt : i.updatedAt}
       sinceTitle={triage ? 'Opened' : 'Last updated'}
-      // An epic orders nothing itself: no star.
-      end={i.type === 'Epic' ? null : starOf(i.number, i.title)}
+      // An epic orders nothing itself: no star, its place kept so the ages line up.
+      end={i.type === 'Epic' ? <span className="end-slot" aria-hidden /> : starOf(i.number, i.title)}
       // Urgent is the highest Priority: on the Board every Urgent issue pulses.
       urgent={i.priority === 'Urgent'}
       moving={i.priority === 'Urgent'}
@@ -208,12 +243,13 @@ function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
   );
 }
 
+// TASKS.md's markers by their names: an emoji alone says nothing to a screen reader (DESIGN.md, no emoji icons).
 const MARKERS: { key: string; label: string; title: string }[] = [
   { key: 'open', label: 'Open', title: 'To do, in progress and to verify' },
-  { key: '⬜', label: '⬜', title: 'To do' },
-  { key: '🔧', label: '🔧', title: 'In progress' },
-  { key: '🟡', label: '🟡', title: 'Done, to verify on the grid' },
-  { key: '✅', label: '✅', title: 'Done' },
+  { key: '⬜', label: 'To do', title: 'To do (⬜)' },
+  { key: '🔧', label: 'In progress', title: 'In progress (🔧)' },
+  { key: '🟡', label: 'To verify', title: 'Done, to verify on the grid (🟡)' },
+  { key: '✅', label: 'Done', title: 'Done (✅)' },
   { key: 'all', label: 'All', title: 'Every task line' },
 ];
 
@@ -247,12 +283,19 @@ export function Tasks() {
           : counts[key as TaskMarker];
 
   return (
-    <Card title="Tasks" icon={<IconListCheck size={18} />} tone="violet" count={data?.total}>
+    <Card title="Tasks" icon={<IconListCheck size={18} />} tone="muted" count={data?.total}>
+      {counts ? (
+        <p className="page-lead">
+          {count('open')} open line{count('open') === 1 ? '' : 's'}
+          {section && section !== 'all' ? ` in ${section}` : ''}
+        </p>
+      ) : null}
       <FilterBar
         label="Filter the tasks"
         text={text}
         onText={setText}
         placeholder="Search TASKS.md"
+        results={data ? `${data.items.length} line${data.items.length === 1 ? '' : 's'}` : undefined}
         views={data ? MARKERS.map((m) => ({ id: m.key, label: m.label, title: m.title, count: count(m.key) })) : []}
         viewsLabel="Task state"
         view={marker}
@@ -267,7 +310,16 @@ export function Tasks() {
           ))}
         </select>
       </FilterBar>
-      {error ? <p className="empty tone-danger">Could not load the tasks.</p> : null}
+      {/* A refetch that failed keeps the last list on screen: say so above it, or it reads as the answer. */}
+      {error ? (
+        data ? (
+          <p className="hint">
+            <Pending error={error} compact />
+          </p>
+        ) : (
+          <Pending error={error} />
+        )
+      ) : null}
       {!data ? (
         error ? null : (
           loading
@@ -289,13 +341,15 @@ export function Tasks() {
                     <InlineCode text={t.text} />
                   </span>
                   <a className="ago" href={`${data.fileUrl}#L${t.line}`} target="_blank" rel="noreferrer">
-                    {section && section !== 'all' ? `L${t.line}` : t.section}
+                    {section && section !== 'all' ? `line ${t.line}` : t.section}
                   </a>
                 </li>
               ))}
             </ul>
+          ) : q ? (
+            <FilterEmpty text={text} onClear={() => setText('')} />
           ) : (
-            <p className="empty">{q ? 'Nothing matches.' : 'No task here.'}</p>
+            <p className="empty">No task here.</p>
           )}
           {data.total > data.items.length ? (
             <p className="footnote">

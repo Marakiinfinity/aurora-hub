@@ -182,8 +182,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   row opens a sheet for that person's nickname (shown in place of their
   login across the Hub; they can set their own in Settings), access,
   assigned labels and epics, reviews and custom role (a title and an icon
-  shown beside their roles). The Highlighted card and the Priorities (the Team Focus, Reviews
-  First, Suggest Open Issues) at the top; tabs for access (each role's level
+  shown beside their roles). Its People tab opens on the Highlighted tile and the Priorities (the
+  Team Focus, Reviews first, Suggest open issues); tabs for access (each role's level
   for PRs, issues and QA work: all, their own (for PRs and issues also with
   their labels, or their labels and the Team Focus) or none, plus labels;
   the server leaves out the rest everywhere), sign-in, and the history

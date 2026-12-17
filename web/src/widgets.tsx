@@ -1,6 +1,6 @@
 import { IconCircleCheck, IconUsers } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { LensLeftOut } from './lens';
 import { PrRow } from './PrRow';
 import { signIn } from './route';
@@ -44,6 +44,11 @@ export function useWidget<T>(id: WidgetId) {
   };
 }
 
+/** Whether a card is alone on its page (web/src/main.tsx CardPage). */
+export const CardAlone = createContext(false);
+/** A page's PR filter, for a card alone that sets it beside its own lead line (People): null elsewhere. */
+export const CardFilter = createContext<ReactNode>(null);
+
 export function Card({
   title,
   icon,
@@ -60,13 +65,18 @@ export function Card({
   wide?: boolean;
   children: ReactNode;
 }) {
+  const alone = useContext(CardAlone);
   return (
-    <section className={`card${wide ? ' wide' : ''}`}>
-      <header className={`card-head tone-${tone}`}>
-        {icon}
-        <h2>{title}</h2>
-        {count != null ? <span className="count">{count}</span> : null}
-      </header>
+    // Alone, a region named by its title: found by it, with no heading repeating the bar's h1.
+    <section className={`card${wide ? ' wide' : ''}${alone ? ' alone' : ''}`} aria-label={alone ? title : undefined}>
+      {/* Alone on its page the bar names it: no head, nor a hidden heading repeating the bar's h1. */}
+      {alone ? null : (
+        <header className={`card-head tone-${tone}`}>
+          {icon}
+          <h2>{title}</h2>
+          {count != null ? <span className="count">{count}</span> : null}
+        </header>
+      )}
       <div className="card-body">{children}</div>
     </section>
   );
@@ -85,13 +95,34 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
-export function Pending({ error }: { error: unknown }) {
+export function Pending({ error, compact = false }: { error: unknown; compact?: boolean }) {
+  // A tile's few words (Pulse): the same, on one short line.
+  if (compact) {
+    if (!error) return <span className="muted">Loading…</span>;
+    if (/^4\d\d$/.test(error instanceof Error ? error.message : ''))
+      return <span className="tone-danger">Not shown to you here.</span>;
+    return (
+      <span className="tone-danger pending-failed">
+        This didn't load.{' '}
+        <button type="button" className="link-button" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </span>
+    );
+  }
   if (!error) return loading;
   // A refusal (View as someone, a card outside the reader's access, someone who no longer signs in)
   // doesn't mend with a reload: any 4xx, as useWidget stops asking again on one.
   const refused = /^4\d\d$/.test(error instanceof Error ? error.message : '');
+  if (refused) return <p className="empty tone-danger">Not shown to you here.</p>;
+  // The one way a page or a card says it didn't load (Today, My PRs, Reviews, the cards), with the way out.
   return (
-    <p className="empty tone-danger">{refused ? 'Not shown to you here.' : 'Could not be read: reload the page'}</p>
+    <p className="empty tone-danger pending-failed">
+      This didn't load.{' '}
+      <button type="button" className="button" onClick={() => location.reload()}>
+        Reload
+      </button>
+    </p>
   );
 }
 

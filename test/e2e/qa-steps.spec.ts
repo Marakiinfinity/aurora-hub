@@ -35,8 +35,8 @@ test('a QA has the Hub draft the steps a fix PR lacks, and tests with them', asy
   await form.getByRole('button', { name: 'Use the new steps' }).click();
   await expect(form.locator('.test-step')).toHaveCount(2);
   // Others' specs read qa-ann's bench: no test left under way on it.
-  page.once('dialog', (d) => void d.accept());
   await form.getByRole('button', { name: 'Start over' }).click();
+  await page.getByRole('alert').getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByRole('button', { name: 'Start test' })).toBeVisible();
 
   // Back on the bench, folded under the issue, said to be the Hub's.

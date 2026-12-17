@@ -87,7 +87,7 @@ export function QaPicker({
         </span>
       ) : null}
       {error ? (
-        <span className="tone-warn" role="alert">
+        <span className="tone-danger" role="alert">
           {error}
         </span>
       ) : null}

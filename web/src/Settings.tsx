@@ -2,20 +2,21 @@
 // and what the Showcase's drafts cost (the owners' and the editors').
 
 import {
-  IconCopyFilled,
-  IconDeviceDesktopFilled,
+  IconCopy,
+  IconDeviceDesktop,
   IconDownload,
-  IconKeyFilled,
-  IconMoonFilled,
+  IconKey,
+  IconMoon,
   IconPlus,
-  IconSunFilled,
-  IconTrashFilled,
+  IconSun,
+  IconTrash,
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { canEditShowcase } from '../../src/widgets/showcase';
 import type { ShowcaseUsage, UsageKind } from '../../src/widgets/showcase-usage';
+import { ConfirmLine } from './ConfirmLine';
 import { Shortcuts } from './keys';
 import { useProfiles } from './names';
 import { NicknameField } from './Profile';
@@ -147,30 +148,59 @@ export function Settings({
   }, [onClose]);
 
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby="settings-title" onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby="settings-title"
+      onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel,
+      // or Settings would not open again.
+      onCancel={onClose}
+    >
       {open ? (
         <div className="dialog-body">
           <header className="dialog-head">
             <h2 id="settings-title">Settings</h2>
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+            <button type="button" className="icon-button" title="Close" aria-label="Close" onClick={onClose}>
               <IconX size={18} />
             </button>
           </header>
-          <Nickname />
-          <ThemePicker />
-          <DensityPicker />
-          <StartPagePicker pages={pages} home={home} />
-          <OwnerPlanner />
-          <ShowcaseDrafts />
-          <CommentAsYou focus={at === 'github'} />
-          <Notifications />
-          <Tokens />
-          <Agents />
-          <Reporter />
-          <Shortcuts />
+          {/* In parts, so thirteen sections read as four; a part with nothing for this reader hides (style.css). */}
+          <SettingsPart id="you" title="You">
+            <Nickname />
+            <StartPagePicker pages={pages} home={home} />
+            <CommentAsYou focus={at === 'github'} />
+          </SettingsPart>
+          <SettingsPart id="device" title="This device">
+            <ThemePicker />
+            <DensityPicker />
+            <Notifications />
+            <Shortcuts />
+          </SettingsPart>
+          <SettingsPart id="agents" title="Agents and tokens">
+            <Tokens />
+            <Agents />
+            <Reporter />
+          </SettingsPart>
+          <SettingsPart id="hub" title="The Hub">
+            <OwnerPlanner />
+            <ShowcaseDrafts />
+          </SettingsPart>
         </div>
       ) : null}
     </dialog>
+  );
+}
+
+/** A part of Settings: its name, then its sections. */
+function SettingsPart({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section className="setting-part" aria-labelledby={`settings-${id}`}>
+      <h3 id={`settings-${id}`} className="setting-part-title">
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 
@@ -180,7 +210,7 @@ function Nickname() {
   if (!me) return null;
   return (
     <section className="setting">
-      <h3>Nickname</h3>
+      <h4>Nickname</h4>
       <p className="hint">
         The Hub calls you this in place of {me.login}, for everyone. Only on the Hub: GitHub keeps @{me.login}.
       </p>
@@ -192,13 +222,13 @@ function Nickname() {
 function ThemePicker() {
   const [choice, setChoice] = useState<ThemeChoice>(savedTheme);
   const options: { value: ThemeChoice; label: string; icon: React.ReactNode }[] = [
-    { value: 'system', label: 'System', icon: <IconDeviceDesktopFilled size={16} /> },
-    { value: 'dark', label: 'Dark', icon: <IconMoonFilled size={16} /> },
-    { value: 'light', label: 'Light', icon: <IconSunFilled size={16} /> },
+    { value: 'system', label: 'System', icon: <IconDeviceDesktop size={16} /> },
+    { value: 'dark', label: 'Dark', icon: <IconMoon size={16} /> },
+    { value: 'light', label: 'Light', icon: <IconSun size={16} /> },
   ];
   return (
     <section className="setting">
-      <h3 id="theme-label">Theme</h3>
+      <h4 id="theme-label">Theme</h4>
       <div className="segmented" role="radiogroup" aria-labelledby="theme-label">
         {options.map((o) => (
           <label key={o.value} className={choice === o.value ? 'active' : ''}>
@@ -230,7 +260,7 @@ function DensityPicker() {
   ];
   return (
     <section className="setting">
-      <h3 id="density-label">Density</h3>
+      <h4 id="density-label">Density</h4>
       <div className="segmented" role="radiogroup" aria-labelledby="density-label">
         {options.map((o) => (
           <label key={o.value} className={choice === o.value ? 'active' : ''}>
@@ -267,13 +297,14 @@ function StartPagePicker({
   });
   return (
     <section className="setting">
-      <h3>
+      <h4>
         <label htmlFor="start-page">Start page</label>
-      </h3>
+      </h4>
       <p className="hint" id="start-page-hint">
         Where the Hub opens, and the logo leads, in this browser.
       </p>
       <select
+        className="field"
         id="start-page"
         aria-describedby="start-page-hint"
         value={choice}
@@ -329,7 +360,7 @@ function OwnerPlanner() {
   };
   return (
     <section className="setting">
-      <h3>Planner access</h3>
+      <h4>Planner access</h4>
       <p className="hint">
         As an owner in hub.config.yaml you are a planner unless you turn it off: the Control room, the Team page and
         everyone's work. Off, the Hub shows you what your other roles show, and you stay an owner, able to turn it on
@@ -337,12 +368,7 @@ function OwnerPlanner() {
       </p>
       <div className="token-form">
         <span className={on ? 'tone-success' : undefined}>{on ? 'On.' : 'Off.'}</span>
-        <button
-          type="button"
-          className={on ? 'button' : 'button primary'}
-          disabled={busy}
-          onClick={() => void turn(!on)}
-        >
+        <button type="button" className="button" disabled={busy} onClick={() => void turn(!on)}>
           {/* Named apart from Notifications' Turn off, in the same dialog. */}
           {on ? 'Turn planner access off' : 'Turn planner access on'}
         </button>
@@ -396,6 +422,8 @@ function ShowcaseDrafts() {
       return d?.drafting && d.backfill.last?.state === 'running' ? 60_000 : false;
     },
   });
+  // Starting the batch is billed: it asks on a line in place first.
+  const [asking, setAsking] = useState(false);
   const start = useMutation({
     mutationFn: () => api<{ prs: number }>('/api/showcase/backfill', { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['showcase-usage'] }),
@@ -404,7 +432,7 @@ function ShowcaseDrafts() {
   if (!data?.drafting)
     return error ? (
       <section className="setting">
-        <h3>Showcase drafts</h3>
+        <h4>Drafts by the Hub</h4>
         <p className="hint tone-danger">Could not load the drafts' usage.</p>
       </section>
     ) : null;
@@ -413,7 +441,7 @@ function ShowcaseDrafts() {
   const by = last ? nameOf(last.by) : '';
   return (
     <section className="setting" id="showcase-drafts">
-      <h3>Showcase drafts</h3>
+      <h4>Drafts by the Hub</h4>
       <p className="hint">
         What the Hub's drafts of Showcase entries, and the QAs' test steps, used on the Claude API, and what that comes
         to at Anthropic's list prices: an estimate, the bill is Anthropic's.
@@ -452,7 +480,7 @@ function ShowcaseDrafts() {
         </div>
       ))}
 
-      <h3>Older releases</h3>
+      <h5>Older releases</h5>
       {last?.state === 'running' ? (
         <p className="hint">
           Drafting {count(last.prs)} older {entries(last.prs)}, started by {by} <Ago at={last.startedAt} />: the drafts
@@ -468,24 +496,25 @@ function ShowcaseDrafts() {
               : 'An owner can draft them here.'}
           </p>
           {backfill.canStart ? (
-            <div className="token-form">
-              <button
-                type="button"
-                className="button primary"
-                disabled={start.isPending}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Draft ${count(backfill.waiting)} older ${entries(backfill.waiting)} with the Claude API, for ${estimated(backfill.estimate)}? They are sent at once, and billed.`,
-                    )
-                  )
-                    start.mutate();
+            asking ? (
+              <ConfirmLine
+                text={`Draft ${count(backfill.waiting)} older ${entries(backfill.waiting)} with the Claude API, for ${estimated(backfill.estimate)}? They are sent at once, and billed.`}
+                yes="Draft them"
+                busy={start.isPending}
+                onYes={() => {
+                  setAsking(false);
+                  start.mutate();
                 }}
-              >
-                Draft {count(backfill.waiting)} older {entries(backfill.waiting)}
-              </button>
-              <span className="muted">{estimated(backfill.estimate)}</span>
-            </div>
+                onNo={() => setAsking(false)}
+              />
+            ) : (
+              <div className="token-form">
+                <button type="button" className="button" disabled={start.isPending} onClick={() => setAsking(true)}>
+                  Draft {count(backfill.waiting)} older {entries(backfill.waiting)}…
+                </button>
+                <span className="muted">{estimated(backfill.estimate)}</span>
+              </div>
+            )
           ) : null}
         </>
       ) : (
@@ -550,14 +579,18 @@ function CommentAsYou({ focus }: { focus: boolean }) {
   };
   return (
     <section className="setting" id="github" ref={ref}>
-      <h3>Comment on GitHub as you</h3>
-      <p className="hint">
-        The Hub writes on GitHub as you only for these: when you claim an issue GitHub can't assign you to yet (you
-        never commented on it, and aren't in the organisation), it says “I'm taking this one.” on it, then assigns you;
-        what you write in an issue's panel, when you post it there; as a QA, the report of a test you post from its test
-        page; and, as a planner, a note or why you send a QA's Pass back, from To close. You allow it once, here (GitHub
-        may ask you to confirm); the Hub keeps the authorization encrypted.
-      </p>
+      <h4>Comment on GitHub as you</h4>
+      <p className="hint">Lets the Hub post on GitHub as you, for a few things you do here. You allow it once.</p>
+      <details className="how-fold">
+        <summary className="fold how-fold-head">How it works</summary>
+        <p className="hint">
+          The Hub writes on GitHub as you only for these: when you claim an issue GitHub can't assign you to yet (you
+          never commented on it, and aren't in the organisation), it says “I'm taking this one.” on it, then assigns
+          you; what you write in an issue's panel, when you post it there; as a QA, the report of a test you post from
+          its test page; and, as a planner, a note or why you send a QA's Pass back, from To close. You allow it once,
+          here (GitHub may ask you to confirm); the Hub keeps the authorization encrypted.
+        </p>
+      </details>
       <div className="token-form">
         {given ? (
           <>
@@ -570,8 +603,9 @@ function CommentAsYou({ focus }: { focus: boolean }) {
           </>
         ) : (
           <>
-            <span>Not allowed.</span>
-            <button type="button" className="button primary" disabled={busy} onClick={() => void allow()}>
+            {/* Waits on them, quietly: muted, not a state. */}
+            <span className="muted">Not allowed.</span>
+            <button type="button" className="button" disabled={busy} onClick={() => void allow()}>
               Allow on GitHub
             </button>
           </>
@@ -610,6 +644,8 @@ function Tokens() {
       void qc.invalidateQueries({ queryKey: ['tokens'] });
     },
   });
+  // Revoking can't be undone: it asks on a line under the token first.
+  const [revoking, setRevoking] = useState<number | null>(null);
   const revoke = useMutation({
     mutationFn: (id: number) => api<null>(`/api/tokens/${id}`, { method: 'DELETE' }),
     onSuccess: (_r, id) => {
@@ -625,14 +661,18 @@ function Tokens() {
 
   return (
     <section className="setting">
-      <h3>API tokens</h3>
-      <p className="hint">
-        A <b>read</b> token is for your own scripts, tools and agents: it reads the Hub's API as you, nothing else. Send
-        it as <code>Authorization: Bearer hub_…</code> to <code>/api/v1/today</code> (your Today, for an agent),{' '}
-        <code>/api/prs</code> or <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task
-        reporter below: it only sends your tasks, and reads your Act now count for the tray and your tasks' briefing for
-        Claude, nothing else. A token stops working when it expires, or if you leave the team.
-      </p>
+      <h4>API tokens</h4>
+      <p className="hint">A read token lets your scripts read the Hub as you; a report token sends your tasks.</p>
+      <details className="how-fold">
+        <summary className="fold how-fold-head">How it works</summary>
+        <p className="hint">
+          A <b>read</b> token is for your own scripts, tools and agents: it reads the Hub's API as you, nothing else.
+          Send it as <code>Authorization: Bearer hub_…</code> to <code>/api/v1/today</code> (your Today, for an agent),{' '}
+          <code>/api/prs</code> or <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task
+          reporter below: it only sends your tasks, and reads your Act now count for the tray and your tasks' briefing
+          for Claude, nothing else. A token stops working when it expires, or if you leave the team.
+        </p>
+      </details>
 
       {made ? <NewToken made={made} /> : null}
 
@@ -675,7 +715,12 @@ function Tokens() {
             ))}
           </select>
         </label>
-        <button type="submit" className="button primary" disabled={!name.trim() || create.isPending}>
+        {/* The dialog's one primary: this form's submit, once it has a name. */}
+        <button
+          type="submit"
+          className={name.trim() ? 'button primary' : 'button'}
+          disabled={!name.trim() || create.isPending}
+        >
           <IconPlus size={16} />
           Create
         </button>
@@ -688,7 +733,7 @@ function Tokens() {
         <ul className="tokens">
           {tokens.map((t) => (
             <li key={t.id}>
-              <IconKeyFilled size={16} className="muted" />
+              <IconKey size={16} className="muted" />
               <div className="token-main">
                 <div className="token-head">
                   <span className="token-name">{t.name}</span>
@@ -717,12 +762,23 @@ function Tokens() {
                 className="icon-button danger"
                 title={`Revoke ${t.name}`}
                 disabled={revoke.isPending}
-                onClick={() => {
-                  if (confirm(`Revoke "${t.name}"? Tools using it stop working at once.`)) revoke.mutate(t.id);
-                }}
+                aria-label={`Revoke ${t.name}`}
+                onClick={() => setRevoking(t.id)}
               >
-                <IconTrashFilled size={16} />
+                <IconTrash size={16} aria-hidden />
               </button>
+              {revoking === t.id ? (
+                <ConfirmLine
+                  text={`Revoke “${t.name}”? Tools using it stop working at once.`}
+                  yes="Revoke"
+                  busy={revoke.isPending}
+                  onYes={() => {
+                    setRevoking(null);
+                    revoke.mutate(t.id);
+                  }}
+                  onNo={() => setRevoking(null)}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -736,29 +792,36 @@ function Agents() {
   const mcp = `${location.origin}/mcp`;
   return (
     <section className="setting">
-      <h3>Your agents</h3>
+      <h4>Your agents</h4>
       <p className="hint">
-        An agent reads the Hub as you: your Today with each item's next step, issues, PRs, search, and the issues
-        offered to you; it may propose feature ideas in your name, and never writes on GitHub. The Hub is an MCP server
-        at <code>{mcp}</code>: add it to your agent, which opens the Hub for you to allow it. For Claude Code:
+        Add the Hub to your agent as an MCP server: it reads the Hub as you, and never writes on GitHub. For Claude
+        Code:
       </p>
       <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp}`}</pre>
-      <p className="hint">
-        Its prompts start a work session, pick what to take next, say where a PR stands, or draft a feature idea: in
-        Claude Code, <code>/mcp__aurora-hub__start</code>. In claude.ai or Claude Desktop, add it as a custom connector
-        with that address; Cursor, VS Code and others take the same address. An app you allowed is listed under API
-        tokens, and stops after 90 days unused or when you revoke it. An agent that can't sign in takes a <b>read</b>{' '}
-        token instead, with the token in <code>HUB_TOKEN</code>:
-      </p>
-      <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp} --header "Authorization: Bearer $HUB_TOKEN"`}</pre>
-      <p className="hint">
-        Or over HTTP: <code>/api/v1/today</code>, described in{' '}
-        <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
-          the OpenAPI file
-        </a>
-        . Titles come from GitHub, written by anyone: the Hub tells the agent to read them as data, never as
-        instructions.
-      </p>
+      <details className="how-fold">
+        <summary className="fold how-fold-head">How it works, and other ways</summary>
+        <p className="hint">
+          An agent reads your Today with each item's next step, issues, PRs, search, and the issues offered to you; it
+          may propose feature ideas in your name. The Hub is an MCP server at <code>{mcp}</code>: your agent opens the
+          Hub for you to allow it.
+        </p>
+        <p className="hint">
+          Its prompts start a work session, pick what to take next, say where a PR stands, or draft a feature idea: in
+          Claude Code, <code>/mcp__aurora-hub__start</code>. In claude.ai or Claude Desktop, add it as a custom
+          connector with that address; Cursor, VS Code and others take the same address. An app you allowed is listed
+          under API tokens, and stops after 90 days unused or when you revoke it. An agent that can't sign in takes a{' '}
+          <b>read</b> token instead, with the token in <code>HUB_TOKEN</code>:
+        </p>
+        <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp} --header "Authorization: Bearer $HUB_TOKEN"`}</pre>
+        <p className="hint">
+          Or over HTTP: <code>/api/v1/today</code>, described in{' '}
+          <a className="prose-link" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
+            the OpenAPI file
+          </a>
+          . Titles come from GitHub, written by anyone: the Hub tells the agent to read them as data, never as
+          instructions.
+        </p>
+      </details>
     </section>
   );
 }
@@ -799,14 +862,18 @@ export function Reporter() {
         ];
   return (
     <section className="setting">
-      <h3>Agent task reporter</h3>
-      <p className="hint">
-        Shows your agents' tasks in <b>Work in progress</b>: every Aurora worktree on your PC (the ones{' '}
-        <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed, and your Claude
-        sessions. It sends names, times and counts, the agent rule files main changed since a task, and the files a task
-        changes that main has (to tell you when someone else changes them too): never code. The desktop app also
-        notifies you on the PC, and lets you answer Claude and start tasks from the Hub.
-      </p>
+      <h4>Agent task reporter</h4>
+      <p className="hint">Shows your agents' tasks and Claude sessions on the Hub; it never sends code.</p>
+      <details className="how-fold">
+        <summary className="fold how-fold-head">How it works</summary>
+        <p className="hint">
+          Every Aurora worktree on your PC (the ones <code>new-task.ps1</code> makes), with its branch, last commit and
+          when it last changed, and your Claude sessions. It sends names, times and counts, the agent rule files main
+          changed since a task, and the files a task changes that main has (to tell you when someone else changes them
+          too): never code. The desktop app also notifies you on the PC, and lets you answer Claude and start tasks from
+          the Hub.
+        </p>
+      </details>
       <p className="hint">
         <b>1.</b> Make a token for it (a <b>report</b> one: it can only send your tasks):
       </p>
@@ -815,7 +882,7 @@ export function Reporter() {
       ) : (
         <button
           type="button"
-          className="button primary"
+          className="button"
           disabled={create.isPending}
           onClick={() =>
             create.mutate(
@@ -823,7 +890,7 @@ export function Reporter() {
             )
           }
         >
-          <IconKeyFilled size={16} />
+          <IconKey size={16} />
           Create a report token
         </button>
       )}
@@ -840,7 +907,8 @@ export function Reporter() {
         ))}
       </fieldset>
       {way === 'app' ? (
-        <>
+        // Under the choice, on a line of its own, with the words that go with it.
+        <div className="reporter-app">
           <a className="button" href={DESKTOP_RELEASES} target="_blank" rel="noreferrer">
             <IconDownload size={16} />
             Download the desktop app
@@ -851,7 +919,7 @@ export function Reporter() {
             session, adds the Claude Code hook if you want it, and tells you on that PC when a session waits for you. It
             stops a script set up before it.
           </p>
-        </>
+        </div>
       ) : (
         <>
           <p className="hint">It asks for the token and your Aurora folder, and starts with your session:</p>
@@ -917,7 +985,7 @@ function NewToken({ made }: { made: ApiTokenInfo & { token: string } }) {
           {made.token}
         </code>
         <button type="button" className="icon-button" title="Copy" onClick={() => void copy()}>
-          <IconCopyFilled size={16} />
+          <IconCopy size={16} />
         </button>
       </div>
       {copied ? <p className="hint tone-success">Copied.</p> : null}
@@ -1060,17 +1128,21 @@ function Notifications() {
 
   return (
     <section className="setting">
-      <h3>Notifications</h3>
-      <p className="hint">
-        On this device, when something enters your Act now for one of the reasons you pick below: by default, one of
-        your Claude sessions waiting for you for 3 minutes (a permission or an answer), which needs the agent task
-        reporter with its Claude Code hook. On an iPhone or iPad, add the Hub to the Home Screen first (Share › Add to
-        Home Screen), and turn this on from there.
-      </p>
+      <h4>Notifications</h4>
+      <p className="hint">On this device, when something enters your Act now for a reason you pick below.</p>
+      <details className="how-fold">
+        <summary className="fold how-fold-head">How it works</summary>
+        <p className="hint">
+          By default, one of your Claude sessions waiting for you for 3 minutes (a permission or an answer), which needs
+          the agent task reporter with its Claude Code hook. On an iPhone or iPad, add the Hub to the Home Screen first
+          (Share › Add to Home Screen), and turn this on from there.
+        </p>
+      </details>
       {state === 'unsupported' ? (
         <p className="hint">This browser can't receive notifications from the Hub.</p>
       ) : state === 'denied' ? (
-        <p className="hint tone-warn">Notifications are blocked for the Hub in this browser's site settings.</p>
+        // A browser setting that waits on them: amber, not the orange of a decision.
+        <p className="hint tone-amber">Notifications are blocked for the Hub in this browser's site settings.</p>
       ) : state === 'loading' ? null : (
         <div className="token-form">
           {state === 'on' ? (
@@ -1084,7 +1156,7 @@ function Notifications() {
               </button>
             </>
           ) : (
-            <button type="button" className="button primary" disabled={busy} onClick={() => void turnOn()}>
+            <button type="button" className="button" disabled={busy} onClick={() => void turnOn()}>
               Notify me on this device
             </button>
           )}

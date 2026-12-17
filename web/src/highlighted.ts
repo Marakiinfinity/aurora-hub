@@ -16,9 +16,9 @@ export type HighlightTab = 'all' | 'you' | 'everyone' | 'others';
 
 export const HIGHLIGHT_TABS: { tab: HighlightTab; name: string }[] = [
   { tab: 'all', name: 'All' },
-  { tab: 'you', name: 'For You' },
-  { tab: 'everyone', name: 'For Everyone' },
-  { tab: 'others', name: 'For Others' },
+  { tab: 'you', name: 'For you' },
+  { tab: 'everyone', name: 'For everyone' },
+  { tab: 'others', name: 'For others' },
 ];
 
 /** Whom a highlight is for, from the reader's side: them (named among others too), everyone, or other people. */
@@ -33,7 +33,7 @@ export function inTab<T extends Highlighted>(list: T[], tab: HighlightTab, me: s
 }
 
 /** The groups of days the list shows, newest first, as the reader's own calendar has them. */
-export const DAY_GROUPS = ['Today', 'Yesterday', 'Earlier This Week', 'Older'] as const;
+export const DAY_GROUPS = ['Today', 'Yesterday', 'Earlier this week', 'Older'] as const;
 
 /** The day group a time falls in, seen from `now` in local time; "this week" is the last seven days. */
 export function dayGroup(at: string, now: Date): (typeof DAY_GROUPS)[number] {
@@ -42,7 +42,7 @@ export function dayGroup(at: string, now: Date): (typeof DAY_GROUPS)[number] {
   const t = Date.parse(at);
   if (t >= start.getTime()) return 'Today';
   if (t >= start.getTime() - 86_400_000) return 'Yesterday';
-  if (t >= start.getTime() - 6 * 86_400_000) return 'Earlier This Week';
+  if (t >= start.getTime() - 6 * 86_400_000) return 'Earlier this week';
   return 'Older';
 }
 

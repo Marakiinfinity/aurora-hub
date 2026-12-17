@@ -5,6 +5,7 @@
 // card was; the PR tiles (PRs, the merge queue, contributors) follow whom the
 // sidebar offers Pull requests (web/src/nav.ts). It replaces the dashboard.
 
+import { IconCircleDot, IconGitMerge, IconTag } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { dueText } from './format';
@@ -31,16 +32,11 @@ import type {
 } from './types';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
-import { useWidget } from './widgets';
+import { Pending, useWidget } from './widgets';
 
-/** How a lane's bar is coloured: colour means state (docs/design.md). */
+/** How a lane's bar is coloured: the decisions orange (a state), the rest the Hub's violet (style.css .fill-neutral). */
 const LANE_TONE: Record<string, string> = {
-  waiting: 'danger',
-  review: 'violet',
   decision: 'warn',
-  ready: 'success',
-  queue: 'teal',
-  held: 'muted',
 };
 
 export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: { path: string; label: string } }) {
@@ -81,9 +77,12 @@ export function Tile({
   to,
   label,
   wide,
+  topic,
   children,
 }: {
   name: string;
+  /** Its topic's hue (style.css .topic-*): a top edge and its name. */
+  topic?: string;
   to: string;
   /** The page it opens. */
   label: string;
@@ -92,7 +91,12 @@ export function Tile({
 }) {
   return (
     // Its words are its name, numbers included: a screen reader reads what the tile says.
-    <a className={`tile${wide ? ' wide' : ''}`} href={to} onClick={follow(to)} title={`Open ${label}`}>
+    <a
+      className={`tile${wide ? ' wide' : ''}${topic ? ` topic-${topic}` : ''}`}
+      href={to}
+      onClick={follow(to)}
+      title={`Open ${label}`}
+    >
       <span className="tile-head">
         <span className="tile-name">{name}</span>
         <span className="tile-go" aria-hidden>
@@ -104,22 +108,24 @@ export function Tile({
   );
 }
 
-/** "4 PRs", "12 h": the number at full size, its unit beside it a step down. */
+/** "4 PRs", "12 h": the number at full size, its unit beside it a step down, a space between them read out too. */
 function Measure({ children }: { children: ReactNode }) {
-  const m = typeof children === 'string' ? /^([+−-]?[<>]?\s?[\d.,]+)\s(.+)$/.exec(children) : null;
+  // `{n} open` arrives as parts: read as one string, every count gets the same unit.
+  const parts = Array.isArray(children) ? children : [children];
+  const text = parts.every((c) => typeof c === 'string' || typeof c === 'number') ? parts.join('') : null;
+  const m = text ? /^([+−-]?[<>]?\s?[\d.,]+)\s(.+)$/.exec(text) : null;
   if (!m) return <>{children}</>;
   return (
-    <>
-      {m[1]}
-      <span className="tile-unit">{m[2]}</span>
-    </>
+    <span>
+      {m[1]} <span className="tile-unit">{m[2]}</span>
+    </span>
   );
 }
 
-/** A tile's value, in its state's colour; a healthy one in ink with a green dot (green only for a status dot). */
+/** A tile's value, in its state's colour; good news in green after a green dot. */
 export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) =>
   tone === 'success' ? (
-    <span className="tile-big">
+    <span className="tile-big tone-success">
       <span className="dot tone-success" aria-hidden />
       <Measure>{children}</Measure>
     </span>
@@ -128,14 +134,17 @@ export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) 
       <Measure>{children}</Measure>
     </span>
   );
-/** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */
+/** An issue in Triage longer than this is slow: its age turns amber. */
+const TRIAGE_SLOW_MS = 24 * 3_600_000;
+/** "28 Nov": a day, in the reader's own words for it. */
+const day = (at: string | null) =>
+  at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'not dated';
+/** The board's columns, a shade each in column order (style.css .stack-0 to .stack-6): seven, the board's own count. */
 const STACK_COLOURS = 7;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** While a model loads, or when it can't be read: a tile never waits forever in silence. */
-function Waiting({ error }: { error: unknown }) {
-  return <span className="muted">{error ? 'Could not be read: reload the page' : 'Loading…'}</span>;
-}
+const Waiting = ({ error }: { error: unknown }) => <Pending error={error} compact />;
 
 /**
  * You: My queue's counts (decision 3: the `me` widget is this tile), to your
@@ -173,7 +182,7 @@ function BuildsTile() {
   const busy = data?.runners?.runners.filter((r) => r.busy).length ?? 0;
   const queued = data?.runners?.waiting.reduce((n, w) => n + w.count, 0) ?? 0;
   return (
-    <Tile name="main and builds" to="/builds" label="Builds">
+    <Tile name="main and builds" topic="builds" to="/builds" label="Builds">
       {!data ? (
         <Waiting error={error} />
       ) : (
@@ -202,7 +211,7 @@ function BuildsTile() {
           <span>
             {data.nightly ? (
               <>
-                Nightly {data.nightly.tag} · <Ago at={data.nightly.publishedAt} />
+                Last nightly {day(data.nightly.publishedAt)} · <Since at={data.nightly.publishedAt} />
               </>
             ) : (
               'No nightly yet'
@@ -228,7 +237,7 @@ function ReleasesTile() {
   const { data, error } = useReleases(1, true);
   const latest = data?.releases[0];
   return (
-    <Tile name="Releases" to="/releases" label="Releases">
+    <Tile name="Releases" topic="releases" to="/releases" label="Releases">
       {!data ? (
         <Waiting error={error} />
       ) : (
@@ -258,7 +267,7 @@ function PullsTile() {
   const lanes = data?.lanes.filter((l) => l.id !== 'held') ?? [];
   const most = Math.max(1, ...lanes.map((l) => open.filter((r) => r.lane === l.id).length));
   return (
-    <Tile name="Pull requests" to="/pulls" label="Pull requests">
+    <Tile name="Pull requests" topic="prs" to="/pulls" label="Pull requests">
       {!data ? (
         <Waiting error={error} />
       ) : (
@@ -276,7 +285,7 @@ function PullsTile() {
                   <span>{l.label}</span>
                   <span className="tile-bar">
                     <span
-                      className={`tile-bar-fill fill-${LANE_TONE[l.id] ?? 'muted'}`}
+                      className={`tile-bar-fill fill-${LANE_TONE[l.id] ?? 'neutral'}`}
                       style={{ width: `${(n / most) * 100}%` }}
                     />
                   </span>
@@ -300,7 +309,7 @@ function QueueTile() {
   const auto = (data?.items.length ?? 0) - queued.length;
   const blocked = queued.filter((i) => i.stage === 'blocked').length;
   return (
-    <Tile name="Merge queue" to="/builds" label="Builds">
+    <Tile name="Merge queue" topic="queue" to="/builds" label="Builds">
       {!data ? (
         <Waiting error={error} />
       ) : (
@@ -328,7 +337,7 @@ function BoardTile() {
   const total = data?.counts.reduce((n, c) => n + c.count, 0) ?? 0;
   const oldest = data?.triage[0]?.createdAt ?? null;
   return (
-    <Tile name="Board" to="/board" label="Board">
+    <Tile name="Board" topic="board" to="/board" label="Board">
       {!data ? (
         <Waiting error={error} />
       ) : (
@@ -336,7 +345,8 @@ function BoardTile() {
           <span className="tile-line">
             <Big>{total} open</Big>
             {oldest ? (
-              <span className="tone-amber">
+              // Amber means slow: an issue in Triage for over a day; before that, a fact.
+              <span className={Date.now() - Date.parse(oldest) > TRIAGE_SLOW_MS ? 'tone-amber' : 'muted'}>
                 Triage oldest <Ago at={oldest} />
               </span>
             ) : null}
@@ -367,7 +377,7 @@ function MilestonesTile() {
   // The next due first: what is at risk shows.
   const next = [...open].sort((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'))[0];
   return (
-    <Tile name="Milestones" to="/epics" label="Epics and milestones">
+    <Tile name="Milestones" topic="milestones" to="/epics" label="Epics and milestones">
       {!data ? (
         <Waiting error={error} />
       ) : !next ? (
@@ -378,8 +388,9 @@ function MilestonesTile() {
             <b>{next.title}</b>
             {next.dueOn ? <span className={next.overdue ? 'tone-danger' : 'muted'}>{dueText(next.dueOn)}</span> : null}
           </span>
-          <span className="tile-bar">
-            <span className="tile-bar-fill fill-violet" style={{ width: `${next.percent}%` }} />
+          {/* How far it is, as Epics and milestones draws it: a quiet fill; red only when overdue. */}
+          <span className={`meter${next.overdue ? ' meter-overdue' : ''}`} aria-hidden>
+            <span style={{ width: `${next.percent}%` }} />
           </span>
           <span>
             {next.closedIssues} of {next.openIssues + next.closedIssues} done · {next.openIssues} open
@@ -398,7 +409,7 @@ function ContributorsTile() {
   const authors = new Set(rows.map((r) => r.pr.author)).size;
   const toReview = rows.filter((r) => r.lane === 'review');
   return (
-    <Tile name="Contributors" to="/pulls" label="Pull requests">
+    <Tile name="Contributors" topic="contributors" to="/pulls" label="Pull requests">
       {!pulls ? (
         <Waiting error={error} />
       ) : (
@@ -433,7 +444,7 @@ function CrashesTile() {
   const week = data?.groups.filter((g) => g.recent) ?? [];
   const reports = week.reduce((n, g) => n + g.recent, 0);
   return (
-    <Tile name="Crashes this week" to="/crashes" label="Crashes">
+    <Tile name="Crashes this week" topic="crashes" to="/crashes" label="Crashes">
       {!data ? (
         <Waiting error={error} />
       ) : (
@@ -454,13 +465,15 @@ function CrashesTile() {
 }
 
 const KIND = { merge: 'Merged', issue: 'Opened', release: 'Released' } as const;
+/** On a phone the verb is its icon, so the title gets the room; the word stays for a screen reader. */
+const KIND_ICON = { merge: IconGitMerge, issue: IconCircleDot, release: IconTag } as const;
 
 function LatestTile() {
   const { data, error } = useWidget<ActivityModel>('activity');
   // The model's own items: the widget union mixes in other widgets' `items`.
   const items = (data?.items ?? []) as ActivityModel['items'];
   return (
-    <Tile name="Latest" to="/activity" label="Activity" wide>
+    <Tile name="Latest" topic="activity" to="/activity" label="Activity" wide>
       {!data ? (
         <Waiting error={error} />
       ) : !items.length ? (
@@ -469,7 +482,13 @@ function LatestTile() {
         <span className="latest">
           {items.slice(0, 5).map((e) => (
             <span key={`${e.kind}-${'number' in e ? e.number : e.tag}`} className="latest-item">
-              <span className={`latest-kind kind-${e.kind}`}>{KIND[e.kind]}</span>
+              <span className="latest-kind">
+                {(() => {
+                  const Icon = KIND_ICON[e.kind];
+                  return <Icon size={14} className="latest-icon" aria-hidden />;
+                })()}
+                <span className="latest-verb">{KIND[e.kind]}</span>
+              </span>
               <span className="tile-clip">
                 {e.kind === 'release' ? e.title : `#${e.number} ${e.title}${e.author ? ` · ${e.author}` : ''}`}
               </span>

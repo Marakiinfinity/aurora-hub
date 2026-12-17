@@ -33,6 +33,8 @@ import { StartOnPc } from './starts';
 import { Since } from './time';
 import type { IssueDetail } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
+import { Avatar } from './WorkRow';
+import { Pending } from './widgets';
 
 const OpenIssue = createContext<(n: number) => void>(() => {});
 const ShownIssue = createContext<{ number: number | null; close: () => void }>({ number: null, close: () => {} });
@@ -91,7 +93,14 @@ function IssuePanel({ number, onClose }: { number: number | null; onClose: () =>
   const { data, error } = useIssueDetail(number);
 
   return (
-    <dialog ref={ref} className="pr-panel" aria-label={number ? `Issue #${number}` : 'Issue'} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="pr-panel"
+      aria-label={number ? `Issue #${number}` : 'Issue'}
+      onClose={onClose}
+      // Escape: its state follows at once, even where a browser leaves out the close event after the cancel.
+      onCancel={onClose}
+    >
       {number != null ? (
         <div className="dialog-body">
           <header className="dialog-head">
@@ -114,11 +123,17 @@ function IssuePanel({ number, onClose }: { number: number | null; onClose: () =>
                 GitHub
               </a>
             ) : null}
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+            <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
               <IconX size={18} />
             </button>
           </header>
-          {error ? <p className="empty">{issueError(error, number)}</p> : null}
+          {error ? (
+            (error as Error).message === 'missing' ? (
+              <p className="empty">{issueError(error, number)}</p>
+            ) : (
+              <Pending error={error} />
+            )
+          ) : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
           {data ? <IssueView d={data} /> : null}
         </div>
@@ -151,18 +166,21 @@ export function issueError(e: unknown, number: number) {
     : `Issue #${number} could not be read (${(e as Error).message}).`;
 }
 
-/** What the panel and the issue page show: its facts, then On GitHub. */
-export function IssueView({ d }: { d: IssueDetail }) {
+/**
+ * What the panel and the issue page show: its facts, then On GitHub. `asPage`: on the issue's own
+ * page, whose bar names it: no title of its own.
+ */
+export function IssueView({ d, asPage = false }: { d: IssueDetail; asPage?: boolean }) {
   return (
     <>
-      <IssueFacts d={d} />
+      <IssueFacts d={d} asPage={asPage} />
       {/* Its own draft per issue: one typed here never goes on another the panel opens next. */}
       {d.github ? <IssueWrites key={d.number} d={d} /> : null}
     </>
   );
 }
 
-function IssueFacts({ d }: { d: IssueDetail }) {
+function IssueFacts({ d, asPage }: { d: IssueDetail; asPage: boolean }) {
   const openPr = useOpenPr();
   const closed = d.state === 'closed';
   const me = useQuery<{ login: string }>({ queryKey: ['me'], enabled: false }).data?.login?.toLowerCase();
@@ -170,7 +188,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
   const mine = !!me && d.assignees.some((a) => a.toLowerCase() === me);
   return (
     <div className="panel-content">
-      <h3 className="panel-title">{d.title}</h3>
+      {asPage ? null : <h3 className="panel-title">{d.title}</h3>}
       <div className="pr-meta">
         {d.type ? <span className="tag tone-muted">{d.type}</span> : null}
         {d.priority ? (
@@ -192,9 +210,17 @@ function IssueFacts({ d }: { d: IssueDetail }) {
       {/* Theirs already: started on one of their PCs (./starts.tsx). Theirs to claim (src/http/take.ts):
           claimed here, or started, which claims it once started. The signed-in reader's own, as
           the panel's comment is, View as or not. */}
+      {/* Theirs to test: the way to the test page, as the Test bench has it. */}
+      {!closed && me && d.qa?.toLowerCase() === me ? (
+        <div className="start-row">
+          <a className="button" href={`/qa/test/${d.number}`} onClick={follow(`/qa/test/${d.number}`)}>
+            Start test
+          </a>
+        </div>
+      ) : null}
       {!closed && d.type !== 'Epic' && (mine || d.claimable) ? (
         <div className="start-row">
-          {d.claimable && !mine ? <ClaimButton n={d.number} /> : null}
+          {d.claimable && !mine ? <ClaimButton n={d.number} explain /> : null}
           <StartOnPc n={d.number} />
         </div>
       ) : null}
@@ -204,8 +230,8 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           {d.assignees.length
             ? d.assignees.map((a, k) => (
                 <span key={a}>
-                  {k ? ', ' : ''}
-                  <PersonLink login={a} />
+                  {k ? ' ' : ''}
+                  <Avatar login={a} />
                 </span>
               ))
             : 'nobody'}
@@ -237,7 +263,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           <>
             <dt>QA</dt>
             <dd>
-              <PersonLink login={d.qa} />
+              <Avatar login={d.qa} />
             </dd>
           </>
         ) : null}
@@ -326,7 +352,9 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           ))}
         </ul>
       ) : (
-        <p className="empty">No PR closes it or refers to it yet.</p>
+        <p className="empty">
+          {d.state === 'closed' ? 'No PR closed it or referred to it.' : 'No PR closes it or refers to it yet.'}
+        </p>
       )}
     </div>
   );
@@ -352,7 +380,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
   const [reason, setReason] = useState<(typeof REASONS)[number][0]>('completed');
   const [duplicateOf, setDuplicateOf] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'success' | 'warn'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   /** The text the panel put in, followed while they haven't changed it: a summary that fits the reason. */
   const [started, setStarted] = useState('');
   /** Their agent's draft put in, by when it was written: a newer one comes in while they haven't typed. */
@@ -396,7 +424,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       setMessage({ tone: 'success', text: 'Discarded: the draft is gone.' });
       void qc.invalidateQueries({ queryKey: ['issue', d.number] });
     } catch (err) {
-      setMessage({ tone: 'warn', text: (err as Error).message });
+      setMessage({ tone: 'danger', text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -476,7 +504,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       // The Hub keeps what GitHub answers at once: read the issue again once it has.
       setTimeout(() => void qc.invalidateQueries({ queryKey: ['issue', d.number] }), 5_000);
     } catch (err) {
-      setMessage({ tone: 'warn', text: (err as Error).message });
+      setMessage({ tone: 'danger', text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -559,7 +587,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
         value={text}
         placeholder={
           mode === 'comment'
-            ? 'In English, facts only'
+            ? "In English: what changed, what's left"
             : mode === 'close'
               ? 'What fixed it (the PRs), the tests, the version that has it'
               : 'What shows the resolution no longer holds'
@@ -567,7 +595,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
         onChange={(e) => setText(e.target.value)}
       />
       {problems.length ? (
-        <ul className="draft-problems tone-warn">
+        <ul className="draft-problems tone-danger">
           {problems.map((p) => (
             <li key={p.found}>
               “{p.found}”: {p.why}. Take it out to post.

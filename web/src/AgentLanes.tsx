@@ -13,6 +13,8 @@ import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
 import { setPageTitle } from './title';
 import type { Lane, LaneSegment, LaneState, LanesModel, SpanPlace } from './types';
+import { AvatarDot } from './WorkRow';
+import { Pending } from './widgets';
 
 const SPANS = [
   { days: 1, label: '24 hours' },
@@ -44,10 +46,12 @@ export function duration(ms: number): string {
 const placeText = (p: SpanPlace) =>
   `${p.name || 'main checkout'}${p.branch ? ` (${p.branch})` : ''}: ${p.state}${p.sessions > 1 ? `, ${p.sessions} sessions` : ''}`;
 
-/** Its time working and waiting over the span, from the server's totals. */
+/** Its time working, waiting and idle over the span, from the server's totals. */
 function summary(lane: Lane): string {
   const t = lane.totals;
-  const parts = (['working', 'waiting'] as const).filter((s) => t[s] >= 60_000).map((s) => `${duration(t[s])} ${s}`);
+  const parts = (['working', 'waiting', 'idle'] as const)
+    .filter((s) => t[s] >= 60_000)
+    .map((s) => `${duration(t[s])} ${s}`);
   return parts.length ? parts.join(' · ') : 'no work';
 }
 
@@ -117,11 +121,15 @@ export function ticksOf(since: number, now: number, days: number): number[] {
 function Axis({ since, now, days }: { since: number; now: number; days: number }) {
   return (
     <div className="lane-axis" aria-hidden="true">
-      {ticksOf(since, now, days).map((t) => (
-        <span key={t} className="lane-tick" style={{ left: `${((t - since) / (now - since)) * 100}%` }}>
-          {days === 1 ? hour(t) : day(t)}
-        </span>
-      ))}
+      {ticksOf(since, now, days).map((t) => {
+        const at = (t - since) / (now - since);
+        // A tick close to "now" steps aside on a phone, where it would run into it (style.css).
+        return (
+          <span key={t} className={`lane-tick${at > 0.86 ? ' lane-tick-near' : ''}`} style={{ left: `${at * 100}%` }}>
+            {days === 1 ? hour(t) : day(t)}
+          </span>
+        );
+      })}
       <span className="lane-axis-now">now</span>
     </div>
   );
@@ -159,9 +167,9 @@ export function AgentsPage() {
   );
   if (!data)
     return (
-      <div className="page agents-page">
-        <p className="muted">{error ? `The lanes could not be read (${(error as Error).message}).` : 'Loading…'}</p>
-      </div>
+      <main className="page agents-page">
+        <Pending error={error} />
+      </main>
     );
   const since = Date.parse(data.since);
   const now = Date.parse(data.now);
@@ -169,9 +177,9 @@ export function AgentsPage() {
   const count = (s: LaneState) => lanes.filter((l) => l.current === s).length;
   const spanText = SPANS.find((s) => s.days === data.days)?.label ?? `${data.days} days`;
   return (
-    <div className="page agents-page">
+    <main className="page agents-page">
       <div className="agents-head">
-        <p className="muted agents-lead">
+        <p className="page-lead agents-lead">
           {data.team ? "The team's PCs" : 'Your PCs'} that run a reporter, their Claude sessions over the last{' '}
           {spanText}
           {lanes.length
@@ -198,7 +206,7 @@ export function AgentsPage() {
         </li>
       </ul>
       {lanes.length ? (
-        <section className="card lanes">
+        <section className="card lanes" aria-label="Lanes, one per PC">
           <div className="lane-row lane-row-axis">
             <span />
             <Axis since={since} now={now} days={data.days} />
@@ -208,7 +216,12 @@ export function AgentsPage() {
             p.lanes.map((lane, i) => (
               <div key={`${p.login}/${lane.machine}`} className={`lane-row${i === 0 ? ' lane-first' : ''}`}>
                 <div className="lane-label">
-                  {i === 0 ? <PersonLink login={p.login} /> : null}
+                  {i === 0 ? (
+                    <span className="lane-who">
+                      <AvatarDot login={p.login} />
+                      <PersonLink login={p.login} />
+                    </span>
+                  ) : null}
                   <span className="lane-machine">
                     {lane.machine} <span className="muted">· {nowText(lane)}</span>
                   </span>
@@ -225,6 +238,6 @@ export function AgentsPage() {
           reporter: <a href="/machines">My machines</a> tells how to set one up.
         </p>
       )}
-    </div>
+    </main>
   );
 }

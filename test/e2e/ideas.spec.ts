@@ -9,7 +9,7 @@ const idea = (page: Page, title: string) => page.locator('li.idea', { hasText: t
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 });
 
 test('the team proposes and votes; a planner approves an idea, named on it; an issued one followed to its PR', async ({
@@ -26,7 +26,8 @@ test('the team proposes and votes; a planner approves an idea, named on it; an i
   const audio = idea(page, 'Spatial audio for voice chat');
   await expect(audio.locator('.tag').first()).toHaveText('In a PR');
   await expect(audio.getByRole('link', { name: '#940' })).toBeVisible();
-  await expect(audio.getByRole('link', { name: '#45' })).toBeVisible();
+  // Its PR in the one row: its title, its number.
+  await expect(audio.locator('li.row', { hasText: '#45' })).toBeVisible();
   await expect(audio.locator('.idea-meta')).toContainText('approved by tester');
 
   // A declined one, folded, with why.
@@ -70,11 +71,15 @@ test('the team proposes and votes; a planner approves an idea, named on it; an i
   await dev.close();
 
   // The tester, a planner, approves it: named on it, waiting for the switch here.
-  page.once('dialog', (d) => d.accept());
+  // It asks first, in place, saying what follows.
+  await bookmarks.getByRole('button', { name: 'Approve' }).click();
+  await expect(bookmarks.getByRole('alert')).toContainText('Its votes stop, and you are named as approving it.');
   await bookmarks.getByRole('button', { name: 'Approve' }).click();
   await expect(bookmarks.locator('.tag').first()).toHaveText('Approved');
   await expect(bookmarks.locator('.idea-meta')).toContainText('approved by tester');
-  await expect(bookmarks).toContainText('writes.ideas is off');
-  await expect(bookmarks.getByRole('button', { name: 'Vote up' })).toBeDisabled();
+  await expect(bookmarks).toContainText("This Hub doesn't open issues yet");
+  // Voting is over: its score alone, no arrows.
+  await expect(bookmarks.getByRole('button', { name: 'Vote up' })).toHaveCount(0);
+  await expect(bookmarks.locator('.idea-score b')).toHaveText('3');
   await expect(bookmarks.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 });

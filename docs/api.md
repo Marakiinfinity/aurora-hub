@@ -120,7 +120,7 @@ QA field's options) and, while a pick waits for GitHub, `pending` (the QA
 it names, null for none).
 `claimable` is true when nobody holds the open issue and the reader may
 claim it, as `PUT /api/contribute/claims/:n` would take it (offered to them,
-open in a dev's areas with Suggest Open Issues on, highlighted for them, or
+open in a dev's areas with Suggest open issues on, highlighted for them, or
 free under an epic in Todo or In progress; `src/http/take.ts`): the panel's
 **Claim** and **Start on my PC**. False for one theirs already, an epic, and
 a token's read.
@@ -762,7 +762,16 @@ A token is one of two kinds. A **read** token reads as its owner and nothing
 else. A **report** token sends its owner's agent tasks and reads, of their work,
 only their Act now count, the reasons of what to notify them of
 (`GET /api/work/act`, below) and their tasks' briefing
-(`GET /api/work/briefing`). Either way it can't open the page, the websocket or manage tokens,
+(`GET /api/work/briefing`). It also passes a PC's asks and gets their answers
+(`PUT /api/work/asks`), and takes the starts asked of a PC, each with its
+issue's or PR's number, title and link, and settles them
+(`GET /api/work/starts/next`, `PUT /api/work/starts/:id`): a start settled as
+started has the Hub try to claim its issue or review, as Claim does; one it
+can't claim (someone else's meanwhile, or a Hub that claims no reviews) is
+said in the start's `claim`, and the answer is still 204
+([Reporter](#reporter)).
+The PC it reports for is the name the request gives: a report token is its
+owner's, not one PC's. Either way it can't open the page, the websocket or manage tokens,
 so a leaked one mints no others. Only its SHA-256 is stored.
 
 A token lasts `lifetime` days, 30, 90 or 365, or `null` for never: 90 days
@@ -1082,9 +1091,10 @@ Act now that the person's push reasons announce (Settings ›
 Notifications; their waiting sessions left out, the app sees them itself),
 `{ id, reason }`: `id` an opaque hash that changes when the item comes back,
 `reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
-`to-test`, `qa-failed`, `decision`, `collision`). No title, number or link: a report token reads the
+`to-test`, `qa-failed`, `decision`, `collision`). No title, number or link: here a report token reads the
 count and nothing else of the person's work (`src/work/act.ts`); the briefing
-below is the one read that gives numbers.
+below gives numbers, and a waiting start (`GET /api/work/starts/next`) the
+number, title and link of what the person asked to start.
 
 `GET /api/work/briefing?machine=<PC>` is the desktop app's Claude hook
 ([the briefing](reporter.md#briefing)): `{ at, tasks: [{ name, lines }] }`,

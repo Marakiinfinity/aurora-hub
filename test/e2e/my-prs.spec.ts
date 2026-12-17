@@ -11,7 +11,8 @@ test('My PRs lists your open PRs with their review claim, the merged ones folded
   const open = page.locator('section', { has: page.getByRole('heading', { name: 'Open' }) });
   const row = open.locator('.row', { hasText: 'a PR to review' });
   await expect(row).toBeVisible();
-  await expect(row).toContainText('CI green');
+  // A green CI isn't written (docs/design.md, "Colour means state"): only a red or a running one.
+  await expect(row).not.toContainText('CI green');
   await expect(row).toContainText('Review claimed by river');
   await expect(row).toContainText('stale');
   // Someone else's: not listed.

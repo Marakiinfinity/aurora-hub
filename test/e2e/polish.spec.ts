@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 async function signIn(page: Page) {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
 }
 const theme = (page: Page) => page.locator('html').getAttribute('data-theme');
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
@@ -74,8 +74,9 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
     `claude mcp add --transport http aurora-hub ${origin}/mcp --header "Authorization: Bearer $HUB_TOKEN"`,
   ]);
 
-  page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Revoke e2e script' }).click();
+  // It asks on a line under the token first.
+  await dialog.getByRole('alert').getByRole('button', { name: 'Revoke' }).click();
   await expect(mine).toHaveCount(0);
   const after = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(after.status()).toBe(401);
@@ -122,7 +123,7 @@ test('the sign-in page links the manifest and follows the theme', async ({ page 
 
 test('an open page offers to reload once the Hub is updated', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const mine = await page.locator('meta[name="hub-build"]').getAttribute('content');
   expect(mine).toMatch(/^[0-9a-f]{12}$/);
   await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
@@ -133,7 +134,7 @@ test('an open page offers to reload once the Hub is updated', async ({ page }) =
   await expect(page.getByText('The Hub was updated.')).toBeVisible();
   await page.unroute('/api/version');
   await page.getByRole('button', { name: 'Reload' }).click();
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
 });
 
@@ -229,4 +230,20 @@ test('Settings lets the Hub comment as you on GitHub, and stops it', async ({ pa
   await expect(back).toBeInViewport();
   await back.getByRole('button', { name: 'Stop commenting as me' }).click();
   await expect(back.getByText('Not allowed.')).toBeVisible();
+});
+
+test('a closed box or inline form gives focus back to what opened it', async ({ page }) => {
+  await signIn(page);
+  // Search, closed with Escape: back to its button, not the page's top.
+  const search = page.locator('header.bar').getByRole('button', { name: /^Search/ });
+  await search.click();
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).toBeFocused();
+  // Ideas' Propose: into its title, then back to Propose once cancelled.
+  await page.goto('/ideas');
+  await page.getByRole('button', { name: 'Propose an idea' }).click();
+  await expect(page.locator('form.idea-form input').first()).toBeFocused();
+  await page.locator('form.idea-form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Propose an idea' })).toBeFocused();
 });

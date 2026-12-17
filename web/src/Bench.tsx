@@ -6,7 +6,7 @@
 // (src/widgets/bench.ts); a fix's builds are placed by time
 // (src/domain/builds.ts).
 
-import { IconDownload } from '@tabler/icons-react';
+import { IconCircleCheck, IconDownload } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { askedForSteps, type TestStep } from '../../src/domain/pr-description';
 import { follow } from './route';
@@ -15,15 +15,35 @@ import type { BenchItem, BenchModel } from './types';
 import { useViewAs } from './viewAs';
 import { WorkRow } from './WorkRow';
 
-export function Bench({ bench, done, days }: { bench: BenchModel; done: number; days: number }) {
+/** The bench's counts: the page's one lead line (web/src/Pages.tsx QaPage). */
+export const benchLead = ({ ready, notInBuild, coming }: BenchModel) =>
+  `${ready.length} ready to test · ${notInBuild.length} not in a build yet · ${coming.length} coming your way`;
+
+const HINTS = {
+  ready: 'In Waiting Review, given to you, the fix in a published build or no PR to wait for.',
+  nobuild: 'The fix merged after the latest builds: the next nightly brings it.',
+  coming: 'Given to you, the fix still in review, or not in Waiting Review yet.',
+};
+
+export function Bench({
+  bench,
+  done,
+  ever,
+  week,
+  days,
+}: {
+  bench: BenchModel;
+  done: number;
+  /** Done in all: a QA with none lately isn't on their first test. */
+  ever: number;
+  /** Of `done`, those closed in the last 7 days. */
+  week: number;
+  days: number;
+}) {
   const { ready, notInBuild, coming, latest } = bench;
   const viewed = useViewAs();
   return (
     <div className="bench">
-      <p className="muted bench-lead">
-        {ready.length} ready to test · {notInBuild.length} not in a build yet · {coming.length} coming your way. Issues
-        the planner gave you on the board, each with the PR that fixes it.
-      </p>
       <section className="bench-builds" aria-label="Latest builds">
         <div className="bench-build">
           <span className="muted">Latest nightly</span>
@@ -80,22 +100,12 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
       ) : null}
       <div className="bench-grid">
         <div className="bench-main">
-          <BenchSection
-            id="ready"
-            title="Ready to test"
-            hint="In Waiting Review, given to you, the fix in a published build or no PR to wait for"
-            empty="Nothing to test now."
-          >
+          <BenchSection id="ready" title="Ready to test" empty="All caught up: nothing to test now." clear>
             {ready.map((i) => (
               <ReadyRow key={i.number} i={i} drafting={bench.drafting} />
             ))}
           </BenchSection>
-          <BenchSection
-            id="nobuild"
-            title="Not in a build yet"
-            hint="The fix merged after the latest builds: the next nightly brings it"
-            empty="Every fix of yours is in a build."
-          >
+          <BenchSection id="nobuild" title="Not in a build yet" empty="Every fix of yours is in a build." clear>
             {notInBuild.map((i) => (
               <WorkRow
                 key={i.number}
@@ -103,7 +113,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 title={i.title}
                 number={i.number}
                 url={i.url}
-                reason={{ text: 'Not in a build yet' }}
+                reason={{ text: 'Not in a build yet', tone: 'muted' }}
                 detail={fixed(i, ' · expected in the next nightly')}
                 since={i.fix?.mergedAt ?? null}
                 sinceTitle="Fix merged"
@@ -118,12 +128,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
               </WorkRow>
             ))}
           </BenchSection>
-          <BenchSection
-            id="coming"
-            title="Coming your way"
-            hint="Given to you, the fix still in review, or not in Waiting Review yet"
-            empty="Nothing else given to you."
-          >
+          <BenchSection id="coming" title="Coming your way" empty="Nothing else given to you.">
             {coming.map((i) => (
               <WorkRow
                 key={i.number}
@@ -131,7 +136,13 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 title={i.title}
                 number={i.number}
                 url={i.url}
-                reason={{ text: !i.fix ? 'No PR yet' : i.fix.mergedAt ? 'Fix merged' : 'Fix in review' }}
+                reason={
+                  !i.fix
+                    ? { text: 'No PR yet', tone: 'muted' }
+                    : i.fix.mergedAt
+                      ? { text: 'Fix merged', tone: 'success' }
+                      : { text: 'Fix in review', tone: 'muted' }
+                }
                 detail={[i.fix ? `PR #${i.fix.number}` : null, i.status, i.epic ? `part of ${i.epic}` : null]
                   .filter(Boolean)
                   .join(' · ')}
@@ -161,24 +172,54 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                       {c.title}
                     </a>
                     <span className="muted">
-                      {c.isNew ? 'New signature' : 'Seen before'} · {c.reports} report{c.reports === 1 ? '' : 's'}
+                      {/* A new crash is a state, red; one seen before is a fact. */}
+                      {c.isNew ? <span className="tone-danger">New signature</span> : 'Seen before'} · {c.reports}{' '}
+                      report{c.reports === 1 ? '' : 's'}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted">None.</p>
+              <p className="stage-clear">
+                <IconCircleCheck size={16} className="clear-check" aria-hidden />
+                {latest.nightly ? 'No new crash since the nightly.' : 'No crash this week.'}
+              </p>
             )}
           </section>
-          <section className="side-panel" aria-labelledby="bench-done">
+          {/* What they've done: good news, green, with thanks (docs/design.md, Good news). */}
+          <section className={`side-panel${done ? ' done-some' : ''}`} aria-labelledby="bench-done">
             <h3 id="bench-done">Your last {days} days</h3>
-            <p>
-              <b className="done-n">{done}</b> tested and done
-            </p>
+            {done ? (
+              <>
+                <p>
+                  <b className="done-n">{done}</b> tested and done
+                </p>
+                <p className="done-kind">{week ? `${week} this week, thank you!` : 'Thank you for every one.'}</p>
+              </>
+            ) : (
+              <p className="muted">
+                {ever
+                  ? `${ever} tested and done in all: thank you.`
+                  : ready.length
+                    ? 'Your first test is waiting in Ready to test.'
+                    : 'The issues a planner gives you land in Ready to test.'}
+              </p>
+            )}
           </section>
-          <p className="muted bench-note">
-            A fix is placed in the first nightly, and the first stable release, published after its PR merged.
-          </p>
+          <details className="how-fold">
+            <summary className="fold how-fold-head">How the bench sorts</summary>
+            <dl className="hint">
+              <dt>Ready to test</dt>
+              <dd>{HINTS.ready}</dd>
+              <dt>Not in a build yet</dt>
+              <dd>{HINTS.nobuild}</dd>
+              <dt>Coming your way</dt>
+              <dd>{HINTS.coming}</dd>
+            </dl>
+            <p className="hint">
+              A fix is placed in the first nightly, and the first stable release, published after its PR merged.
+            </p>
+          </details>
         </aside>
       </div>
     </div>
@@ -188,20 +229,29 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
 function BenchSection({
   id,
   title,
-  hint,
   empty,
+  clear = false,
   children,
 }: {
   id: string;
   title: string;
-  hint: string;
   empty: string;
+  /** An empty stage that is good news: a green check before its words (docs/design.md, Good news). */
+  clear?: boolean;
   children: ReactNode[];
 }) {
   if (!children.length)
     return (
       <p className="stage-empty">
-        <b>{title}</b> <span className="muted">{empty}</span>
+        <b>{title}</b>{' '}
+        {clear ? (
+          <span className="stage-clear">
+            <IconCircleCheck size={16} className="clear-check" aria-hidden />
+            {empty}
+          </span>
+        ) : (
+          <span className="muted">{empty}</span>
+        )}
       </p>
     );
   return (
@@ -209,7 +259,6 @@ function BenchSection({
       <header className="stage-head">
         <h2 id={`bench-${id}`}>{title}</h2>
         <span className="muted">{children.length}</span>
-        <span className="muted bench-hint">{hint}</span>
       </header>
       <ul className="rows">{children}</ul>
     </section>
@@ -346,7 +395,7 @@ function StepList({ steps, summary }: { steps: TestStep[]; summary: string }) {
 function DraftLink({ n }: { n: number }) {
   const path = `/qa/test/${n}`;
   return (
-    <a href={path} onClick={follow(path)}>
+    <a className="prose-link" href={path} onClick={follow(path)}>
       have the Hub draft them
     </a>
   );
@@ -361,7 +410,7 @@ function TestLink({ i, always = true }: { i: BenchItem; always?: boolean }) {
   if (viewed || (!always && !i.run)) return null;
   const path = `/qa/test/${i.number}`;
   return (
-    <a className={`button bench-test-link${i.run ? '' : ' primary'}`} href={path} onClick={follow(path)}>
+    <a className="button bench-test-link" href={path} onClick={follow(path)}>
       {i.run ? `Continue test${i.run.total ? ` · ${i.run.done} of ${i.run.total}` : ''}` : 'Start test'}
     </a>
   );

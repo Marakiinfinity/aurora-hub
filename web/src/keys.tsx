@@ -61,15 +61,16 @@ export const typing = (t: EventTarget | null) =>
     t.tagName === 'SELECT' ||
     (t instanceof HTMLInputElement && TEXT_INPUTS.has(t.getAttribute('type')?.toLowerCase() ?? '')));
 
-/** A list's rows on the page: the work rows, the PR lists' and Today's own PRs, visible ones only. */
-const ROWS = 'main .row, main li.pr, main li.my-pr';
+/** A list's rows on the page: Today's next action first, the work rows, the PR lists' and Today's own PRs, visible ones only. */
+const ROWS = 'main .next-action, main .row, main li.pr, main li.my-pr';
 const rows = () =>
   [...document.querySelectorAll<HTMLElement>(ROWS)].filter(
     (r) => r.getClientRects().length && getComputedStyle(r).visibility !== 'hidden',
   );
 
 /** A row's own link: its title; null for a row with none. */
-const titleOf = (row: HTMLElement) => row.querySelector<HTMLAnchorElement>('a.row-title, a.pr-title, a.my-pr-title');
+const titleOf = (row: HTMLElement) =>
+  row.querySelector<HTMLAnchorElement>('a.row-title, a.pr-title, a.my-pr-title, .next-action > a.button');
 
 /** The row the focus is in, if any. */
 const current = () => (document.activeElement?.closest(ROWS) as HTMLElement | null) ?? null;
@@ -161,7 +162,7 @@ export function Shortcuts() {
   const [on, setOn] = useState(lettersOn);
   return (
     <section className="setting" aria-labelledby="keys-label" id="keyboard">
-      <h3 id="keys-label">Keyboard</h3>
+      <h4 id="keys-label">Keyboard</h4>
       <label className="keys-switch">
         <input
           type="checkbox"

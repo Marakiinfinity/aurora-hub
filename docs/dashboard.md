@@ -31,8 +31,15 @@ The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
 the Control room, Today, Reviews and My PRs for a dev, QA or Contribute,
 then My machines; My agents for a contributor), **Team** (Pulse, Pull requests, People, Agents, Builds,
 Releases, the [Showcase](showcase.md), Ideas; QA, To close and Offers for the planners) and **Project** (Board, Epics and
-milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
-Settings, the Hub's status with the live dot, and you with Sign out.
+milestones, Crashes, Tasks). Its footer holds the Team page (planners),
+Settings, the [Hub's state](#hub-status) and you with Sign out; it stays in
+sight on any window height, the pages scrolling between it and the role
+selector. The bar names the page you are on, a PR's, an issue's or a
+person's included.
+
+Every page icon is an outline one, no two pages sharing one, and the logo
+is the Aurora wolf in the sidebar's colour. A **Skip to the page** link is
+the first thing the keyboard reaches.
 
 Which pages it offers follows your roles, from one table
 (`web/src/nav.ts`, tested in `test/web/nav.test.ts`):
@@ -78,6 +85,11 @@ what they did; a planner's `/contribute` leads to their Offers. Search and
 the Start page offer the Control room, Offers and the Team page to the
 planners alone.
 
+A card page opens with one lead line under its title, the page in a
+sentence: on People, its count (the people at work, the open PRs, the agent
+tasks and what is in progress with nobody assigned), the PRs' filter to its
+right; on Builds, what it gathers.
+
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a
 contributor alone, Contribute; a QA alone, the QA page; anyone
@@ -111,12 +123,15 @@ together. Picking a role (`web/src/roleView.ts`, kept in this browser):
   selector doesn't offer you (an issue given you to test, off the QA team)
   shows in the Dev view, else your first, tagged with its role.
 
-Each button counts that role's Act now, All the whole of it: a role not
-shown still tells you when it needs you. The tab's title, the app's icon,
-the pushes and the tray keep the whole count, whichever role is picked.
+Each button counts that role's Act now, after its name, All the whole of it: a role not
+shown still tells you when it needs you. The tab's title and the app's icon
+count what the sidebar counts, the role in view's; the pushes and the tray
+keep the whole count, whichever role is picked.
 Search still reaches every page of every role (the role picked's first),
-and has the choices too (**Show the Dev view**, **Show every role**): the
-rail leaves the buttons out; the menu on a phone has them. Only what the
+and has the choices too (**Show the Dev view**, **Show every role**). On the
+rail one button under the logo shows the role in view (its initial, or All)
+and its count, and opens the roles as a menu; the menu on a phone has the
+buttons. Only what the
 web app draws changes: the server sends what your access shows, whichever
 role is picked, and View as shows the person's whole home. A planner's
 contributor role adds no button (Contribute is their Offers page), nor
@@ -124,9 +139,13 @@ does a role whose home your access empties.
 
 Your Act now count shows on Today's entry, where it is counted (on the
 first of Me without Today: a QA's bench, a contributor's Contribute). Under 1200 px wide the
-sidebar is a rail of icons, each named on hover; on a phone (720 px and
-under) it gives way to a tab bar at the bottom: your home, two more pages,
-Search, and Menu, which opens the whole sidebar.
+sidebar is a rail of icons, each named beside it on hover and on keyboard
+focus. Under 600 px, or on a touch screen under 720 px, it gives way to a
+tab bar at the bottom: your home, two more pages, Search, and Menu, which
+opens the whole sidebar (a close button at its top, 44 px entries) and
+carries a dot when something inside it waits on you (another role's count,
+the Showcase's to-do). A desktop window that narrow, beside an editor,
+keeps the rail.
 
 ## The cards
 
@@ -185,10 +204,11 @@ under a decision's row there, and `outside` the Contributors' view.
   leaves out ([Priorities](priorities.md)). No card draws
   it since Pulse: its counts are Pulse's You tile, and the Act now count of
   the sidebar, the tab and the app.
-- **`builds`**: `main`'s head and CI (failed checks named), the latest
+- **`builds`**: `main`'s head and CI (failed checks named; a red or running CI
+  with its rail, a green one a green dot and "CI green" in green, no rail), the latest
   merge-queue runs, the PRs merged since the last nightly (what the next
   one will bring, of the latest 60 merges; with no nightly yet, those 60;
-  the first ten shown, each opening its side panel; not narrowed by the
+  the first ten shown, in the one row, each opening its side panel; not narrowed by the
   shared filter, and left out for a reader whose access shows no PRs), the
   latest nightly and stable release with downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
@@ -252,7 +272,10 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   milestone and a person open their page; another issue or a task opens on
   GitHub. A page is found by its name and by what it holds (`activity`
   opens Activity, `build health` Builds, `ship` Pull requests, `dashboard`
-  Pulse).
+  Pulse); the page named comes first, as **Go to**. An empty box offers what
+  you last opened from it (**Recent**, kept in this browser) and the first
+  pages of the role in view (**Your pages**), with one line on the filters;
+  every page and filter come as you type.
 - **Actions**, in the same box (`web/src/actions.tsx`), once something is
   typed, each word the start of one of theirs: Settings, the keyboard shortcuts, the dark, light or
   system theme, compact or comfortable density, copy this page's link,
@@ -298,7 +321,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   takes the rest of the query into the value. At most 12 words and filters
   count.
 - **PR page** (`/pr/<number>`): what the side panel shows, at its own
-  address, to share or keep open. Merged and closed PRs too, with when they
+  address, to share or keep open; the bar names it, and the page opens on
+  one muted line ("PR #42"), with GitHub on the right. Merged and closed PRs too, with when they
   were merged or closed, so a link never ends on an error; bots' PRs never.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
@@ -318,9 +342,14 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
 /api/plan`, `src/widgets/control-room.ts`), for the planners only;
-it reads the whole snapshot, which a planner sees anyway.
+it reads the whole snapshot, which a planner sees anyway. It opens on
+**Needs you**, with Team load beside it, then the Triage inbox, the seven
+flow tiles and Steering.
 
-- **Seven cards**, three a row, each opening the page behind it:
+- **Flow**, seven tiles, four a row (two on a narrower screen, one on a
+  phone; the first, with its stages' bar, two wide, so the grid has no
+  hole), each opening the page behind it. Under 1100 px they fold into one
+  line of their figures under the lead, which opens them:
   - **Where the time goes** (Pull requests): the PRs merged in the last 30
     days, from opened to done (merged with no QA issue, or merged and every
     QA issue it waits on had its QA's say after the merge: their comment,
@@ -397,15 +426,17 @@ it reads the whole snapshot, which a planner sees anyway.
   assign it or set its Priority (the Hub only reads), whom it is offered to
   already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
-- **Steering**: the Team page (the Team Focus; who signs in, everyone's
-  assigned labels and epics), Offers (how many issues are offered, and
-  claimed) and Access (the Team page's access tab), each a page under
-  `/plan/...`.
-- **View as**, at the top: pick a person and **View**, and `/plan/as/<login>` shows their
+- **Steering**, three tiles: the Team page (**Set the Team Focus**, or the
+  Focus as it holds; who signs in, everyone's assigned labels and epics),
+  Offers (how many issues are offered, and claimed) and Access (the Team
+  page's access tab), each a page under `/plan/...`.
+- **View as**, at the top: pick a person (by the name shown, a nickname
+  with its login, and their roles) and **View**, and `/plan/as/<login>` shows their
   home (the one their roles lead them to: Today, the Test bench,
   Contribute, a planner's Control room, or Pulse when their access empties
   it) with their data, as their access scopes it, under a bar saying whose
-  it is. It is read only: no Claim, Release, Offer or Withdraw, since a
+  it is, which stays in sight as the page scrolls. Someone who doesn't sign
+  in gets the way back and the picker. It is read only: no Claim, Release, Offer or Withdraw, since a
   write would be the planner's own, never theirs (`src/http/viewer.ts`).
   The one exception is the planner's star, which is meant as the planner's
   own: a highlight set from someone's queue, starting on them
@@ -415,7 +446,8 @@ it reads the whole snapshot, which a planner sees anyway.
   change marks. Whom: anyone on a sign-in team or the sign-in logins, with
   their roles now, and the planners; someone taken off can no longer be
   viewed.
-- **Team load**, in a narrow column beside: what each person has on now,
+- **Team load**, in a narrow column beside (under 1100 px below Needs you,
+  its tables no wider than 480 px): what each person has on now,
   in three tables, the most first, each piece of work counted once: an
   issue under its assignee (a claim counts) until an open PR closes it or
   refers to it, then under that PR's author, then under its QA once in
@@ -429,7 +461,7 @@ it reads the whole snapshot, which a planner sees anyway.
   "12 of 20" with a [review duty](priorities.md#review-duty) that has a
   number. **Contributors** (Issues, PRs, Total): who signs in as one, and
   outside authors of open PRs, only those with work on, eight shown, then
-  how many more and all of them on Offers.
+  how many more, and **See them on Offers**.
 
 **Today** (`/today`, first in the sidebar; widget `today`, built for each
 signed-in person) is a focus page on your [work](#your-work-one-engine) by
@@ -480,17 +512,32 @@ Hub](reporter.md#start-work-from-the-hub)), not under View as. A PR next
   and the page counts its own day; a reader whose access shows only some
   PRs keeps a review only while its PR is open, and a merge only of a PR
   they see; bots' PRs, a Dependabot update you merged included, don't
-  count), **My PRs** (to [its page](#my-prs); each open PR of yours through the pipeline's steps: draft, review,
-  decide, ready, queue; red when back with you: red CI, changes asked, a
-  conflict; a held PR says why), **My machines** for a dev
+  count; "Nothing yet today" until there is one, then a green edge and
+  wash and "Nice work today, thank you."), **My PRs** (to [its page](#my-prs); each open PR of yours
+  on My PRs' track, Opened, Checks, Review, Ready, Merged, in the words Today's rows use: red when
+  broken (red CI, a conflict), amber for changes asked, violet when it is the team's move, the steps done green; a held
+  PR says why), **My machines** for a dev
   or a contributor (each PC a line: waiting, working, idle or offline; one
   line to set a reporter up without one), and **main** (its CI and the
   nightly).
 
+With nothing to act on, **All clear: nothing waits on you.**, with a green
+check on a soft green wash, stands where the next
+action would be. The next action's button says its verb (**Fix #43**,
+**Review #45**, **Test #928**; **Open** where none fits), its icon is its
+item's own, and it rises into place only when it changes. A planner's
+items say what is wrong in words ("Red CI for 23 days", "No review for 23
+days"), not the pipeline's labels. Waiting on others and In flight are
+drawn without rails or colour: none of it is your move. A planner's star
+shows on a row under the pointer or the keyboard (always when on, and on a
+touch screen).
+
 The line at the top counts Act now, Up next and In flight; your home's entry
 in the sidebar, the tab's title ("(3) Today · Aurora Hub") and the installed
 app's icon count Act now; none shows at zero. When you wear several hats
-(dev, QA, contributor, planner), each item is tagged with its own.
+(dev, QA, contributor, planner), each item is tagged with its own in All;
+with one role picked, only an item of another hat is (the QA item in the
+Dev view). Your own avatar isn't drawn on your own rows.
 
 Each item is one row ([the row](design.md#the-row)): what to do, in a few
 words in the state's colour, one detail, its Priority or else the Focus
@@ -646,6 +693,8 @@ with its Status still Waiting Review (the Aurora Viewer's procedure: the
 testers still check it) is on the bench too, as an open one is: given to
 them, closed as completed in the last 120 days.
 
+- **The lead line**: how many are ready to test, not in a build yet and
+  coming their way.
 - **The latest builds**: the latest nightly, with its downloads and how many
   of the reader's ready fixes it carries, and the latest stable release.
 - **Ready to test**: their To test (in Waiting Review, given to them, not
@@ -671,14 +720,20 @@ them, closed as completed in the last 120 days.
   only.
 - **Not in a build yet**: the fix merged after the latest nightly and the
   latest stable release, not answered by them; it moves to Ready to test by
-  itself once the next nightly is published.
+  itself once the next nightly is published. Its words wait, muted: "Fix
+  merged" is green.
 - **Coming your way**: given to them, the fix still open; or, in a build or
   with no PR, not in Waiting Review yet (Done left out).
 - Beside them: the crash signatures reported since the latest nightly (the
-  last week's without one), the most reported first, new ones said so, and
-  how many of their issues were done in the last 30 days. The crashes follow
-  their issues level like any crash ([Access](access.md)): with none, the
-  panel is empty.
+  last week's without one), the most reported first, a new one said so in
+  red ("No new crash since the nightly", with a green check, when there is
+  none), and how many of their issues were done in the last 30 days: in
+  green with thanks, and how many of them this week (from the Team tab's
+  done list, closed in the last 7 days); at none, where their first test
+  will be. **How the bench sorts** folds each section's rule away. The
+  crashes follow their issues level like any crash ([Access](access.md)).
+  A Ready to test or Not in a build yet list that is empty says so with a
+  green check.
 
 A QA sees the PRs that close an issue given to them, whatever their PRs
 level, on the bench only and only as it shows them ([Access](access.md)).
@@ -695,9 +750,14 @@ anyone else whose QA access shows the issue reads its runs, the steps each
 run copied included, but not the fix, shown to the QA given it only
 ([Access](access.md)).
 
+- Before a test starts, **The steps** fold shows the fix PR's steps, so a
+  QA reads them without starting one (a write). An issue outside the
+  reader's QA work says so, with the way back to the Test bench.
 - **Start test** copies the fix PR's How to test steps, as the bench shows
   them, into a run: a checklist where each step is **Passed**, **Failed**,
-  **Blocked** or **Skipped** (picked again, it is taken back), with a note.
+  **Blocked** or **Skipped** (picked again, it is taken back), with a note;
+  the one picked is a soft wash of its colour, the step's rail saying it
+  too (Skipped muted).
   When the PR gives none, the steps the Hub drafted
   ([below](#drafted-test-steps)). With no steps at all, the run has the
   build, the environment and the notes alone.
@@ -729,8 +789,8 @@ run copied included, but not the fix, shown to the QA given it only
   over** drops it, unposted, and keeps it in the issue's **Runs**, with its
   results; Start test then begins a new one, empty. Its confirmation says
   that nothing is posted and that a report is how a test ends (testers took
-  the footer's buttons for the way to finish). **Back to my tests** goes back
-  to the bench; everything is already saved. A test stays on the bench while it is under
+  the footer's buttons for the way to finish). **Back to the Test bench** goes
+  back to it; everything is already saved. A test stays on the bench while it is under
   way, under Coming once the tester has commented on the issue. Once the
   issue is no longer given to them (closed, or the board names another QA),
   the bench lists it under **Tests left under way**, and its page shows it
@@ -772,13 +832,14 @@ run copied included, but not the fix, shown to the QA given it only
 
 **Team**, every QA's issues:
 
-- **The summary**: how many open issues are given to a QA, how many of those
-  have none named on the board, and how many were done in the last 30 days
-  and in all. With a QA chosen, theirs first.
+- **The lead line**: how many open issues are given to a QA, how many of
+  those have none named on the board (orange), and how many were done in the
+  last 30 days and in all. With a QA chosen, theirs.
 - **QAs**: each login the board names on an issue, with the open issues given
   to them, those done in the last 30 days and in all, and when they last had
   one done; the busiest lately first. A QA's filter button narrows the page
-  to their issues.
+  to their issues. On a phone, the name, Testing and Done in 30 days as
+  columns; Done in all and the last done under the name.
 - **Open**: the open issues by QA, those with none named first, then each
   QA's, the furthest along the board first (those off the board last). An
   issue with a QA named but without the label is shown, says so, and is
@@ -786,7 +847,9 @@ run copied included, but not the fix, shown to the QA given it only
   named has a **Name a QA** picker: the board's QA options, set on GitHub
   as in the issue panel ([writes](writes.md#a-planners-qa)); the row says
   "Naming …" until GitHub has it.
-- **Done in the last 30 days**: latest first, with their QA (the latest 300).
+- **Done in the last 30 days**: latest first, with their QA's avatar (the
+  latest 300), Done in green. Each row is the Hub's one row: its board
+  Status a tag, who works on it, "No QA named" in orange.
 
 "In all" goes as far back as GitHub has labelled issues: the Hub reads every
 `qa-assigned` issue, open and closed, the first time, then those changed
@@ -879,6 +942,9 @@ closes.
   assignment stays). The QA's next Pass waits here again.
 - **Answered in the last 7 days**: who answered what, newest first.
 
+With no Pass waiting, the lead line is the page's one line: "Nothing to
+close: a QA's Pass shows here until a planner answers it".
+
 An answer goes to the issue's latest report only: a newer one from its QA
 (a Fail) comes first. With `writes.issues` off the page lists the queue
 alone, to close on GitHub; a note or a send-back needs the planner's leave
@@ -946,7 +1012,9 @@ on the claim** says when too. The Team page's history lists each write, at
 whose asking.
 
 - **For a contributor** (`src/widgets/your-prs.ts`, `web/src/YourPrs.tsx`),
-  in their words, with no team-only term:
+  in their words, with no team-only term, greeted by their name ("Hi
+  Cleo"), with a line of where their work stands; its sections share one
+  open style:
   - **Your pull requests**: every open PR of theirs, grouped by whose move
     it is: **Needs you** (red CI, changes asked, a conflict), **With the
     team** (in review, runs to approve, reviewed, approved, in the merge
@@ -962,7 +1030,10 @@ whose asking.
     requested`; a team member's, not the author's own, nor a bot's; logins are public on
     GitHub), and a track of five steps (Opened,
     Checks, Review, Ready, Merged): the steps done in green, the next one
-    amber when it is theirs, violet when the team's, grey when in line.
+    amber when it is theirs, violet when the team's, grey when in line, red
+    when the PR is broken (red CI, a conflict); the
+    next one stands taller and its name is bold, so it needs no colour to be
+    told apart.
   - **The description is a chip**, not a checklist: only a PR carrying
     `needs-description` shows "Description: n parts missing", which opens
     the parts the check's rules still find; a complete one shows nothing.
@@ -975,24 +1046,31 @@ whose asking.
     the longest waiting), with why it is offered (who offered it, when; or
     the label it matched), and **Claim**; it folds to its title and its
     count (kept in this browser), and opens again when something new is
-    offered. **Claimed by you**: their claims, oldest first, each with
-    **Never mind**. **Assigned to you**, when there is any: the open issues
+    offered; with none, how offers arrive.
+    **Claimed by you**: their claims, oldest first, each with **Never
+    mind**, then Undo for 8 seconds (claimed again). **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
     them or referring to them (`Refs #n`) that their access shows.
   - Beside them: **Your epics**, as on Today, for a contributor with epics
     in their areas; **Your review slots** (an outside contributor's: how many
     of their PRs are reviewed, of the limit, and which wait in line), **My
     machines**, and a **First time here?** guide (building the viewer,
-    claiming, the PR title and description, the slots) that folds away for
-    good once they have contributed: GitHub calls them a contributor on one
+    claiming, the PR title and description, the slots), first on a narrow
+    screen, that folds away for good once they have contributed: GitHub calls them a contributor on one
     of their PRs, or the Hub has a merged PR of theirs. The slots count the
     PRs their access shows: all of their own under the contributor rule.
-- **For a planner**: everyone with the `contributor` role (from their
+- **For a planner** (Offers): a lead line ("1 contributor · 0 offered · 0
+  claimed"), then everyone with the `contributor` role (from their
   sign-in teams or logins), and whoever has a planner's offer or a claim,
-  each with what is offered to them, an **Offer** picker (the open issues on
+  each a section named by their avatar and name, counting all of their
+  issues and PRs, with what is offered to them, an **Offer** picker (the open issues on
   the board nobody is assigned or claimed, epics and bots' issues left out),
-  **Withdraw** for any planner's pick, their claims (**Claimed**, each with
-  **Release**), the issues assigned to them on GitHub and their open PRs.
+  **Withdraw** for any planner's pick (then Undo for 8 seconds), their
+  claims (**Claimed**, each with **Release**, which asks first: undoing it
+  would make the claim the planner's), the issues assigned to them on GitHub
+  and their open PRs, without the hat or avatar in their own section. **How
+  offers work** folds the rule away. A change that didn't go through says
+  so under its row or form.
   Offers, withdrawals, claims and releases are in the
   [Team page](access.md#the-team-page)'s access history, which only the
   planners read: an offer widens what someone sees, a claim narrows what
@@ -1041,7 +1119,13 @@ others, and wrong values give way to the defaults). A link to the page you
 are on (the sidebar, `g` keys) leaves its view as it is. **Save this view**
 keeps the address under a name (the same name replaces it), for this page,
 in this browser: a chip gives it back, marked while it is the one shown,
-and its ✕ removes it.
+and its ✕ removes it. The field's **?** says its syntax; a filter that leaves
+nothing says so with **Clear the filter**, and the result count is told to
+screen readers as it changes. On a phone the views are a menu. A card alone
+on its page (the Board, Tasks, Crashes, Activity) is the page: its filter
+bar in a box and its rows on the page, as Pull requests has them, under a
+lead line that counts them (the Board's open issues and those to triage,
+Tasks' open lines, Crashes' crashes and this week's reports).
 
 ### The shared filter
 
@@ -1126,7 +1210,16 @@ on Builds.
 ## PRs: side panel, PRs to review, conflicts
 
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
-  a middle click still goes to GitHub. An issue's row opens an issue panel
+  a middle click still goes to GitHub. Under its title, its row's own line:
+  what it waits on in the state's colour ("Red CI", "Needs a decision", "#2
+  in the merge queue"), its lane and how long in it; nothing coloured when
+  all is well; a merged one says "Merged 2 h ago · thanks, dana!". The last
+  review comes before the checks when a review is what blocks it, and its
+  verdict is in words. What isn't known (a branch's base, its opening date)
+  isn't drawn. The epic and milestone pages, Crashes, Epics, Milestones and
+  Activity draw the one row and open the panels too; an epic's or a
+  milestone's title opens its page. Back on a page goes back where you came
+  from in the Hub. An issue's row opens an issue panel
   the same way (`GET /api/issues/:number`): its column, Priority, type,
   people (a claim, the QA), the Claude sessions on it now (**Claude now**,
   [live agents](reporter.md#live-agents), with their agent's
@@ -1205,9 +1298,11 @@ Both cards pick a list and search it on the Hub, in their
   **All open**, each with its count. Triage is sorted oldest first, and the
   others by Priority (the organisation's issue field), then the latest
   update. Search matches words in the title, `#number`, labels, people,
-  type, Priority and Status. **Mine** keeps the issues assigned to you.
+  type, Priority and Status. **Mine** keeps the issues assigned to you. In
+  Triage a row says **Triage it** to a planner, **Waiting for the triage** to
+  anyone else; an epic's progress reads "20 of 27 closed".
 - **Tasks** (`GET /api/tasks?marker=&section=&q=`): TASKS.md's task lines,
-  by state (open, ⬜, 🔧, 🟡, ✅, all) and `## ` section, searched as
+  by state (Open, To do ⬜, In progress 🔧, To verify 🟡, Done ✅, All; the chips say the names) and `## ` section, searched as
   text. Each line links to its place in the file. The file is megabytes,
   so its lines live in the `task_lines` table, replaced whenever it
   changes; the widget's own model keeps only the counts.
@@ -1217,8 +1312,12 @@ is pushed (a board or TASKS.md change).
 
 ## Hub status
 
-**Status** (the pulse icon, `GET /api/status`) is a dot that is green, amber
-or red, and a panel with:
+**The Hub's state** (the plug at the sidebar's foot, `GET /api/status`) is
+one dot and one word, the worst of two things: whether updates arrive (the
+page's link to the Hub) and whether the Hub reads GitHub. **Live** (green)
+when both are well; **Not syncing** (red), **Needs a look** (amber),
+**Reconnecting** (amber) or **Connecting** otherwise. On a phone the dot
+alone sits in the bar. A click opens a panel with:
 
 - how the Hub reads GitHub, when it last read the open PRs, the issues and
   TASKS.md, and the quota left this hour;
@@ -1237,23 +1336,28 @@ when GitHub hasn't been read for an hour, or the Hub has no GitHub access.
 is doing at a glance, for anyone and on a shared screen. Tiles only, no
 lists: each tile is one link to the page behind it, and every number comes
 from a model a page already reads (Pulse adds no rule of its own). Fixed:
-nothing to arrange, fold or hide.
+nothing to arrange, fold or hide. Each tile wears its topic's hue on its
+name and a top edge, as the Control room's do (docs/design.md, Colour
+means something).
 
 - **You**: your Act now, Up next and In flight counts (the `me` widget),
   opening your home (`homeOf` in `web/src/nav.ts`): the Control room,
   Today, the Test bench or Contribute.
-- **main and builds**: `main`'s CI, the nightly and when, what merged since,
+- **main and builds**: `main`'s CI, the nightly (its day, and how long ago), what merged since,
   the self-hosted runners busy and queued. To Builds.
 - **Releases**: the latest stable release, when, how many PRs it brought,
   and how many merged since, not released yet. To Releases.
 - **Pull requests**: how many in the pipeline, how many stuck and held, a
-  bar per lane. To Pull requests.
+  bar per lane, plain but for the lane of decisions in orange. To Pull requests.
 - **Merge queue**: how many PRs in it, as its card counts them (blocked
   ones in red), how long a passing batch usually takes, how many wait ready
   to merge, and the auto-merge requests apart. To Builds.
-- **Board**: open issues per column, a bar with a colour per column and
-  its swatch in the legend, Triage's oldest. To the Board.
-- **Milestones**: the next due open milestone, done of all, due in or
+- **Board**: open issues per column, a bar with a hue per column (violet,
+  periwinkle, blue, sky, pink, gold, green, in the board's order) and its swatch
+  in the legend, Triage's oldest, in amber once it has waited over 24 hours.
+  To the Board.
+- **Milestones**: the next due open milestone, done of all (a bar from
+  violet into green, red once overdue), due in or
   overdue by how many days (overdue once its whole due day has passed, as
   the card says). To Epics and milestones.
 - **Contributors**: outside contributors' open PRs, how many to review and
@@ -1261,9 +1365,11 @@ nothing to arrange, fold or hide.
   Pull requests.
 - **Crashes this week**: crashes reported in the last 7 days and their
   reports, the most reported, those waiting for the triage. To Crashes.
-- **Latest**: the five newest merges, new issues and releases. To Activity.
+- **Latest**: the five newest merges, new issues and releases, each with
+  its icon and its verb (Merged, Opened, Released) muted; on a phone, the
+  icon alone, the verb kept for a screen reader. To Activity.
 
-A tile whose model can't be read says so. A tile's link reads as what the
+A tile whose model can't be read says so, with Reload, as a page does. A tile's link reads as what the
 tile says, numbers included. A tile the reader's access empties is left
 out, as a card was: a QA alone or a contributor alone, under their usual
 rule, gets builds, the releases (everyone's), the board, milestones,
@@ -1285,7 +1391,8 @@ owner's choice: its tiers here, the planners' order on Today):
   in its title), then fixes (the `fix` label or a `fix(area):` title), then
   the rest; inside a tier crash, fix, the rest, then the longest waiting.
   The ones you claimed come before all ([review claims](writes.md#review-claims)).
-  Each says its tier, its author, how long it waits, and notes: claimed by
+  Each says its kind (Re-review, Crash, Fix, New; only a crash coloured), its author, how long it
+  has been in the queue (said so: Today may count another wait), and notes: claimed by
   you, last reviewed by someone else, CI waiting for Approve and run or
   running or none yet, a conflict, the crash issues; and **Review on my PC**
   while one of your PCs takes reviews ([Review on my PC](reporter.md#review-on-my-pc)).
@@ -1295,10 +1402,18 @@ owner's choice: its tiers here, the planners' order on Today):
 - **Stale claims**: the claims, anyone's, with no word from their reviewer
   for 3 days: still theirs and off everyone's queue, for the team to ask
   them.
-- **Left out of your queue** (folded): each PR out of it and why: claimed
+- **Left out of your queue** (folded): each PR out of it and why, in words (a label
+  `needs-description` reads "Waiting for its description"): claimed
   or held for another reviewer, a draft, on hold, waiting for a slot or a
   description, in the merge queue, approved, waiting on its author or a
   decision, CI red. Your own PRs and the bots' aren't listed.
+
+The lead line counts the queue, what waits on you and the stale claims; how
+the queue is ordered is behind the (i) by **Your queue**. Waiting on you and
+Stale claims show only when they hold something; with nothing anywhere, one
+line says so: "Nothing waits on your review. Thanks for keeping the queue
+moving." A green CI isn't written. A PR Today offers to review that waits
+for its description says "description incomplete" there.
 
 Its PRs are those the reader's access shows; each opens its side panel,
 where its review is claimed. A PR's reviews and answers are read with its
@@ -1321,7 +1436,8 @@ are on Contribute.
 - **Open**: by whose move it is, as Contribute explains a contributor's (the
   owner's choice): Needs you, With the team, In line, Not in review yet;
   each with its status in a sentence, its track, a description's missing
-  parts, and beside them its CI, a conflict with main, and who claimed its
+  parts, and beside them its CI (red or running; a green one isn't written, and the status says a red
+  CI or a conflict already), and who claimed its
   review ([review claims](writes.md#review-claims); stale after 3 days with
   no word from them), the reviewer a re-review is held for, or, while it
   waits for a review, "Review not claimed yet". The lead line counts them and the review slots taken.
@@ -1338,10 +1454,10 @@ its side panel.
 **Releases** (`/releases`, under Team; `web/src/Releases.tsx`, the rule
 `src/widgets/releases.ts`) lists what each stable release brought, the
 newest first: the PRs merged between it and the stable release before it.
-On top, **Not released yet**: the PRs merged since the latest. Each PR
-says what it is (its row opens its side panel), when it merged, who made
-it and who merged it, each name to their page; "merged by unknown" for a
-PR the Hub read before it kept who merged.
+On top, **Not released yet**: the PRs merged since the latest. Each PR is
+the one row: what it is (its title opens its side panel), when it merged,
+who made it (the avatar) and who merged it, each name to their page;
+"merged by someone unknown" for a PR the Hub read before it kept who merged.
 
 - **Stable releases only** (the owner's choice): a release GitHub doesn't
   mark as a prerelease and whose tag is a plain version (`v0.9.14`,
@@ -1410,11 +1526,12 @@ agents** under Me for a contributor; `web/src/AgentLanes.tsx`) draws a lane per
 PC that runs a reporter, the people with the latest activity first:
 its Claude sessions over the last 24 hours, 7 days or 14 days (24 hours
 first), the right end now. A lane takes the most urgent state of its PC's
-sessions: amber waiting for its human, teal working, grey idle, a faint bar
+sessions: amber waiting for its human, sky blue working, grey idle, a faint bar
 on with no session shown, and nothing where it didn't report. Hovering a
 stretch gives its times and where its sessions ran (each task, its branch,
 its state and how many sessions). Beside each PC, its state now and its time
-working and waiting over the span. The PRs its person opened and merged in
+working, waiting and idle over the span. The span picker sits on the lead's
+right. The PRs its person opened and merged in
 the span are marks on the lane: on the PC whose task had the PR's branch, or
 else on their PC last active (PRs closed unmerged are left out). The team
 sees everyone's PCs, anyone else only their own; the PRs are those they see.
@@ -1438,6 +1555,13 @@ Aurora logo), and a service worker (`sw.js`) that keeps only the build files
 (the newest 40), the icons (refreshed in the background), and an offline page
 for when there is no network, in the theme chosen in Settings. The pages
 and the API are never cached.
+
+Settings reads in four parts (`web/src/Settings.tsx`): **You** (the
+nickname, the Start page, commenting on GitHub as you), **This device** (the
+theme, the density, notifications, the keyboard shortcuts), **Agents and
+tokens** (API tokens, your agents, the agent task reporter) and **The Hub**
+(Planner access, drafts by the Hub); a part with nothing for you is left
+out, and long explanations wait in a **How it works** fold.
 
 Settings has the theme: System (the default, following the OS), Dark or
 Light, the density: Comfortable (the default) or Compact, for more on a

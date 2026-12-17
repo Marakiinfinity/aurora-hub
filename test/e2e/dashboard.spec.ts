@@ -17,7 +17,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
   await expect(page).toHaveURL(/\/signin$/);
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
 
-  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   await expect(page.locator('.side-user .avatar-login')).toHaveText('tester');
   // Home: the Control room, the tester being a planner. Then Pulse: your counts, a tile per page.
   await expect(page).toHaveURL(/\/plan$/);
