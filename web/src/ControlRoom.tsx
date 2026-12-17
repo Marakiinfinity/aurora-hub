@@ -92,7 +92,7 @@ export function ControlRoomPage() {
     ...done,
   });
   const busy = offer.isPending || withdraw.isPending || release.isPending;
-  // Under the side-by-side width, the seven figures fold into one line: Needs you comes first.
+  // The page opens on the seven figures; under the side-by-side width they fold into one line.
   const narrow = useMatch('(max-width: 1100px)');
   useEffect(() => {
     setPageTitle('Control room');
@@ -161,7 +161,12 @@ export function ControlRoomPage() {
           </summary>
           <Cards cards={data.cards} />
         </details>
-      ) : null}
+      ) : (
+        <section className="plan-section" aria-labelledby="plan-flow">
+          <h2 id="plan-flow">Flow</h2>
+          <Cards cards={data.cards} />
+        </section>
+      )}
 
       <div className="plan-grid">
         <div className="plan-main">
@@ -227,13 +232,6 @@ export function ControlRoomPage() {
 
         <TeamLoadPanel team={data.team} />
       </div>
-
-      {narrow ? null : (
-        <section className="plan-section" aria-labelledby="plan-flow">
-          <h2 id="plan-flow">Flow</h2>
-          <Cards cards={data.cards} />
-        </section>
-      )}
 
       <section className="plan-section" aria-labelledby="plan-steer">
         <h2 id="plan-steer">Steering</h2>
