@@ -79,10 +79,11 @@ together.
    Docker build; all three must pass.
 4. Open the pull request with a title and a description that follow the
    rules below, and the template filled in, with the
-   [screenshots](#screenshots) of a UI change. With write access, add or
-   update the task's line in [TASKS.md](TASKS.md) in the same pull request
-   (AGENTS.md, "TASKS.md"); from a fork, a maintainer adds it in their next
-   `TASKS.md` change.
+   [screenshots](#screenshots) of a UI change. What the change leaves
+   undone (a follow-up, a known limit, a check once deployed) goes under
+   the description's `## Limits and follow-up`; a maintainer files it in
+   the project's plan when the pull request is merged (AGENTS.md,
+   "The Plan").
 5. CodeRabbit, an automated reviewer, comments on it first, one thread per
    finding; every thread is answered and resolved before the merge
    ([docs/reviewing.md](docs/reviewing.md#coderabbit)). A maintainer
