@@ -252,4 +252,6 @@ its account must be able to see the teams.
 
 `scripts/record-github.sh <dir>` records the backfill queries with your own
 `gh` login (a few points of your quota, once), and
-`npm run backfill -- --replay <dir>` fills a database from them.
+`npm run backfill -- --replay <dir>` fills a database from them. Each query
+is the one the Hub sends, with the fragments it spreads
+(`scripts/graphql-doc.sh`, which `scripts/review-pr.sh` uses too).
