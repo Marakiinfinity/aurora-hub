@@ -17,6 +17,11 @@ export interface GqlContext {
   targetUrl?: string | null;
 }
 
+/** A review request, or a timeline event's: a team has a slug, a person or a bot none. */
+export interface GqlTeamRequest {
+  requestedReviewer?: { __typename?: string; slug?: string } | null;
+}
+
 export interface GqlPullRequest {
   /** The review claims' fields (claim-fields.graphql): open PRs only, absent from older recordings. */
   assignees?: ClaimNode['assignees'];
@@ -24,6 +29,12 @@ export interface GqlPullRequest {
   claimComments?: ClaimNode['comments'];
   claimReviews?: ClaimNode['reviews'];
   claimCommits?: ClaimNode['authored'];
+  /** The teams asked to review an open PR and their reviews (claim-fields.graphql; ./team-reviews.ts). */
+  teamRequests?: { nodes: GqlTeamRequest[] } | null;
+  teamRequestedEvents?: { nodes: GqlTeamRequest[] } | null;
+  teamReviews?: {
+    nodes: { state: string; author?: { login: string } | null; onBehalfOf?: { nodes: { slug: string }[] } | null }[];
+  } | null;
   /** An open PR's changed files (claim-fields.graphql): collisions read them. */
   files?: { nodes: { path: string; changeType: string }[] } | null;
   databaseId?: number;
