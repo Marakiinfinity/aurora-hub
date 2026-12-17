@@ -140,9 +140,9 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
 
 The Hub's own work is followed in the maintainers' Plan: the "It's a
 Plan" project **Aurora Hub** (key `AH`). It holds every task, and every
-follow-up, nit and known limit. `TASKS.md` is retired;
-[docs/TASKS_ARCHIVE.md](docs/TASKS_ARCHIVE.md) keeps its history up to
-2026-12-16 and is no longer written. The maintainers are the project's
+follow-up, nit and known limit. `TASKS.md` is retired: its lines were
+imported into the Plan on 2026-12-16, and its last version stays in git
+(`git show e3c4be8:TASKS.md`). The maintainers are the project's
 only members: your tool reaches it through its Plan connector when your
 human is one of them, and otherwise you work [without the
 Plan](#without-the-plan).
@@ -152,10 +152,14 @@ Plan](#without-the-plan).
   for an existing item before you add one. Its column is its state:
   `Backlog` to do, `Todo` planned, `In Progress` while it is built,
   `Needs finished` once merged with a check left on a deployment (what to
-  check, in the item), `Done` once nothing is left, `Canceled` when
-  dropped.
+  check, in the item), `Done` once the task itself needs nothing more,
+  `Canceled` when dropped. A task's open sub-items are work of their own:
+  they keep their own column, and a `Done` task can have some in
+  `Backlog`.
 - **What is left is a sub-item** of its task, in `Backlog`: a part not
-  done, a follow-up, a review's finding you didn't fix, a known limit. One
+  done, a follow-up, a review's finding you didn't fix, a known limit. A
+  check on a deployment is no sub-item: it is written in the task's item,
+  which waits in `Needs finished`. One
   that belongs to no task is an item of its own. The pull request's
   `## Limits and follow-up` lists them with their `AH-<n>`.
 - **The item moves with the work**: `In Progress` when the task starts;
@@ -179,10 +183,11 @@ Plan](#without-the-plan).
 
 A contributor, or an agent whose tool has no Plan connector, writes what
 is left under the pull request's `## Limits and follow-up`, one line
-each, and the task's state in its description (what to check once
-deployed). A maintainer files them in the Plan when the pull request is
-merged: the task's item, in `Done` or `Needs finished`, and each line of
-`## Limits and follow-up` as one of its sub-items.
+each, what to check once deployed included. A maintainer files them in
+the Plan when the pull request is merged: the task's item (added if there
+is none), in `Done`, or in `Needs finished` with the check written in it;
+and each other line that has no `AH-<n>` yet as one of its sub-items. A
+line with an `AH-<n>` is filed already.
 
 ## Before a pull request
 
@@ -299,8 +304,9 @@ queue (`scripts/review-pr.sh --list`):
    or changed it. It is public, in their name.
 6. **Approving the pull request and merging it are your human's**, on a ✅;
    do them only when they tell you to, for that pull request, and merge
-   with `scripts/merge-pr.sh <n>`. With the Plan, file what it leaves
-   once it is merged ([Without the Plan](#without-the-plan)).
+   with `scripts/merge-pr.sh <n>`. With the Plan, once it is merged,
+   file what it leaves that has no `AH-<n>` yet
+   ([Without the Plan](#without-the-plan)).
 
 **Dependabot's**: check that CI is green and read what the update changes
 (its release notes, for a major version), then tell your human. It merges

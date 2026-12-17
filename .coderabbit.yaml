@@ -89,7 +89,6 @@ reviews:
 
   # Generated or archived files.
   path_filters:
-    - "!docs/TASKS_ARCHIVE.md"
     - "!drizzle/meta/**"
     - "!package-lock.json"
     - "!desktop/Cargo.lock"
