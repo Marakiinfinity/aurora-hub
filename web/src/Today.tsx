@@ -977,7 +977,7 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   if (i.issue)
     return (
       [
-        // A QA's item: its reason says where it stands, the board's Status would say it again.
+        // A QA's or a reporter's wait: its reason says where it stands, the board's Status would say it again.
         i.issue.status && i.issue.status !== reasonText && !STATUS_SAID.has(i.reason) ? i.issue.status : null,
         i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
       ]

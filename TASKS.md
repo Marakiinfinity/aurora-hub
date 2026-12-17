@@ -347,6 +347,8 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: a Fail posted after an Accept is queued, before the close is sent, doesn't stop the close (the writes go in order); and `loadClosing` reads every open and merged PR's issue lists at each snapshot: cheap at today's size.
 - 🟡 A claim waiting for its reporter is not to start (No issue, [PR #215](https://github.com/Marakiinfinity/aurora-hub/pull/215); task `claim-waiting-reporter`): a claimed issue whose `Refs #n` PR merged stays open, assigned and claimed (a claim ends only when the issue closes or its assignment goes), moves to Waiting for user response, and still showed in Up next as **Start it**. Now an issue of yours in Waiting for user response, claimed or not, waits in **Waiting on others** as **With the reporter** (the owner chose to keep the claim: back in Todo, it is yours to start again), and a claim never goes quiet there, so the Hub no longer releases it, unassigns its claimer and comments 14 days after the merge. No migration.
   - To check once deployed: an issue you claimed, in Waiting for user response, shows under Waiting on others as _With the reporter_, not in Up next; moved back to Todo, it is in Up next as _Start it_; Contribute shows no quiet countdown on it.
+  - ⬜ Later: the row's wait counts from when the issue was opened, as **With the QA** does, not from when it moved to Waiting for user response.
+  - ⬜ Later: once the reporter answers, the planners see **Move it on**; the developer's row stays **With the reporter** until a planner moves the issue.
 
 ## Ideas
 
