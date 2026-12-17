@@ -134,11 +134,12 @@ export class WidgetService {
       await dropSpentOffers(this.o.db, this.repoId);
       await dropSpentHighlights(this.o.db, this.repoId);
     }
+    // Unread (no GitHub access, or it failed): nobody gets the founders' moves; the lane still shows.
+    const founders = ((await this.o.founders?.().catch(() => [])) ?? []).map((f) => f.toLowerCase());
     const snap: Snapshot = {
-      ...(await loadSnapshot(this.o.db, this.repoId, this.o.config)),
+      ...(await loadSnapshot(this.o.db, this.repoId, this.o.config, undefined, founders)),
       releaseDays: this.o.releaseDays ?? null,
-      // Unread (no GitHub access, or it failed): nobody gets the founders' moves; the lane still shows.
-      founders: ((await this.o.founders?.().catch(() => [])) ?? []).map((f) => f.toLowerCase()),
+      founders,
     };
     if (await this.loadRules()) this.accessPending = true;
     this.snapshot = snap;

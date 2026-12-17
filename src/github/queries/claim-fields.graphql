@@ -8,6 +8,7 @@
 fragment ClaimFields on PullRequest {
   teamRequests: reviewRequests(first: 10) {
     nodes {
+      asCodeOwner
       requestedReviewer {
         __typename
         ... on Team {
@@ -17,10 +18,20 @@ fragment ClaimFields on PullRequest {
     }
   }
   # GitHub drops a team's pending request once any member reviews, even
-  # without approving: the request stays known from the timeline.
-  teamRequestedEvents: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 10) {
+  # without approving: the request stays known from the timeline, until
+  # someone removes it.
+  teamRequestedEvents: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT], last: 30) {
     nodes {
+      __typename
       ... on ReviewRequestedEvent {
+        requestedReviewer {
+          __typename
+          ... on Team {
+            slug
+          }
+        }
+      }
+      ... on ReviewRequestRemovedEvent {
         requestedReviewer {
           __typename
           ... on Team {

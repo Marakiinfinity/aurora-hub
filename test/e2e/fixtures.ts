@@ -57,10 +57,12 @@ const WARN = '## Review\n**Verdict: ⚠️ needs a decision**: pick one.\n### Fi
 const OK = '## Review\n**Verdict: ✅ ready to merge**';
 /** The team some PRs need the review of (the Viewer's code owners): `someone` is in it (serve.ts). */
 export const FOUNDERS = ['someone'];
-/** The founders asked to review a PR, and nobody has approved it yet. */
+/** The founders asked as code owners to review a PR, and nobody has approved it yet. */
 const foundersAsked = {
-  teamRequests: { nodes: [{ requestedReviewer: { __typename: 'Team', slug: 'founders' } }] },
-  teamRequestedEvents: { nodes: [{ requestedReviewer: { __typename: 'Team', slug: 'founders' } }] },
+  teamRequests: { nodes: [{ asCodeOwner: true, requestedReviewer: { __typename: 'Team', slug: 'founders' } }] },
+  teamRequestedEvents: {
+    nodes: [{ __typename: 'ReviewRequestedEvent', requestedReviewer: { __typename: 'Team', slug: 'founders' } }],
+  },
   teamReviews: { nodes: [] },
 };
 

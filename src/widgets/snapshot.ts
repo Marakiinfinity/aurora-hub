@@ -86,6 +86,8 @@ export async function loadSnapshot(
   repoId: number | null,
   config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions' | 'founders'>>,
   now = new Date(),
+  /** The founders team's logins: an approval by one of them counts as the team's (../domain/team-reviews.ts). */
+  founders: readonly string[] = [],
 ): Promise<Snapshot> {
   const computedAt = now.toISOString();
   if (repoId == null) {
@@ -132,7 +134,7 @@ export async function loadSnapshot(
     createdAt: pr.createdAt ? iso(pr.createdAt) : null,
     reviewClaim: pr.reviewClaim ?? null,
     reviewEvents: pr.reviewEvents ?? null,
-    founderReview: founderReviewOf(pr.teamReviews, config.founders?.team ?? 'founders'),
+    founderReview: founderReviewOf(pr.teamReviews, config.founders?.team ?? 'founders', founders),
   }));
 
   // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the

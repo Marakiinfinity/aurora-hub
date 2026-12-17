@@ -19,6 +19,10 @@ export interface GqlContext {
 
 /** A review request, or a timeline event's: a team has a slug, a person or a bot none. */
 export interface GqlTeamRequest {
+  /** A timeline event's kind: ReviewRequestedEvent or ReviewRequestRemovedEvent. */
+  __typename?: string;
+  /** A pending request's: asked as code owners. */
+  asCodeOwner?: boolean | null;
   requestedReviewer?: { __typename?: string; slug?: string } | null;
 }
 

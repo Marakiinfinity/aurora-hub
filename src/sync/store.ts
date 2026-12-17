@@ -9,7 +9,7 @@ import { refsIssues } from '../domain/issue-refs.js';
 import { type GqlPullRequest, teamBody } from '../domain/pr-input.js';
 import { type ClaimItem, claimItemOf } from '../domain/review-claims.js';
 import { queueEventsOf } from '../domain/review-queue.js';
-import { teamReviewsOf } from '../domain/team-reviews.js';
+import { type TeamReview, teamReviewsOf } from '../domain/team-reviews.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
 import { storeGraphqlRollup } from './repo-store.js';
 import { logReviews } from './review-log.js';
@@ -33,12 +33,30 @@ export async function upsertRepoInfo(db: Db | Tx, r: RepoInfo) {
     });
 }
 
+/**
+ * Whether a team was asked as code owners is known only while its request is
+ * pending (../domain/team-reviews.ts): once GitHub drops it after a
+ * member's review, the last known stands.
+ */
+async function keptCodeOwners(tx: Tx, repoId: number, number: number, reviews: TeamReview[] | undefined) {
+  if (!reviews?.some((r) => r.codeOwner === undefined)) return reviews;
+  const [stored] = await tx
+    .select({ teamReviews: pullRequests.teamReviews })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number)));
+  return reviews.map((r) => {
+    if (r.codeOwner !== undefined) return r;
+    const known = stored?.teamReviews?.find((s) => s.team === r.team)?.codeOwner;
+    return known !== undefined ? { ...r, codeOwner: known } : r;
+  });
+}
+
 const lower = (s: string | undefined) => (s ?? 'OPEN').toLowerCase() as 'open' | 'closed' | 'merged';
 
 /** Stores one PR node. `fetchedAt` marks the refresh as done up to that time. */
 export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fetchedAt: string) {
   const head = p.commits.nodes[0]?.commit;
-  const teamReviews = teamReviewsOf(p);
+  const teamReviews = await keptCodeOwners(tx, repoId, p.number, teamReviewsOf(p));
   const row = {
     repoId,
     number: p.number,

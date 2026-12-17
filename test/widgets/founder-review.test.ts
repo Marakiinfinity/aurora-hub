@@ -26,15 +26,23 @@ beforeEach(async () => {
 });
 afterEach(async () => close());
 
-/** An open PR read with its team fields: the founders asked, approved or not. */
-function asked(number: number, approved: boolean): GqlPullRequest {
+const FOUNDERS = { __typename: 'Team', slug: 'founders' };
+
+/** An open PR read with its team fields: the founders asked as code owners (pending), approved or not. */
+function asked(number: number, approved: boolean, onBehalf = true): GqlPullRequest {
   return {
     ...pr(number, { rollup: 'SUCCESS' }),
-    teamRequests: { nodes: [] },
-    teamRequestedEvents: { nodes: [{ requestedReviewer: { __typename: 'Team', slug: 'founders' } }] },
+    teamRequests: { nodes: approved ? [] : [{ asCodeOwner: true, requestedReviewer: FOUNDERS }] },
+    teamRequestedEvents: { nodes: [{ __typename: 'ReviewRequestedEvent', requestedReviewer: FOUNDERS }] },
     teamReviews: {
       nodes: approved
-        ? [{ state: 'APPROVED', author: { login: 'bob' }, onBehalfOf: { nodes: [{ slug: 'founders' }] } }]
+        ? [
+            {
+              state: 'APPROVED',
+              author: { login: 'bob' },
+              onBehalfOf: { nodes: onBehalf ? [{ slug: 'founders' }] : [] },
+            },
+          ]
         : [],
     },
   };
@@ -53,20 +61,34 @@ const column = async (number: number) =>
 describe("a PR's team reviews", () => {
   it('are stored from an open PR read with them', async () => {
     await store(asked(1, false));
-    expect(await column(1)).toEqual([{ team: 'founders', approved: false }]);
+    expect(await column(1)).toEqual([{ team: 'founders', codeOwner: true, approved: false, approvedBy: [] }]);
   });
 
   it('are left as stored by a read without them', async () => {
-    await store(asked(1, true));
+    await store(asked(1, false));
     await store(pr(1, { rollup: 'SUCCESS' }));
-    expect(await column(1)).toEqual([{ team: 'founders', approved: true }]);
+    expect(await column(1)).toEqual([{ team: 'founders', codeOwner: true, approved: false, approvedBy: [] }]);
+  });
+
+  it('keep how a team was asked once GitHub drops its pending request', async () => {
+    await store(asked(1, false));
+    await store(asked(1, true));
+    expect(await column(1)).toEqual([{ team: 'founders', codeOwner: true, approved: true, approvedBy: ['bob'] }]);
   });
 
   it("give the snapshot each PR's founders' review", async () => {
-    await store(asked(1, false), asked(2, true), pr(3, { rollup: 'SUCCESS' }));
+    await store(asked(1, false), asked(2, false), pr(3, { rollup: 'SUCCESS' }));
+    await store(asked(2, true));
     const s = await loadSnapshot(db, REPO.id, { bots: [] });
     const of = (n: number) => s.prs.find((p) => p.number === n)?.founderReview;
     expect([of(1), of(2), of(3)]).toEqual(['waiting', 'approved', null]);
+  });
+
+  it("count a founder's approval GitHub didn't mark the team's", async () => {
+    await store(asked(1, false));
+    await store(asked(1, true, false));
+    expect((await loadSnapshot(db, REPO.id, { bots: [] })).prs[0]?.founderReview).toBe('waiting');
+    expect((await loadSnapshot(db, REPO.id, { bots: [] }, undefined, ['Bob'])).prs[0]?.founderReview).toBe('approved');
   });
 
   it('read the team hub.config.yaml names', async () => {
@@ -94,6 +116,12 @@ describe("the founders team's logins", () => {
 
   it('are in the snapshot, lower-cased', async () => {
     expect((await snapshotWith(async () => ['Alice', 'bob']))?.founders).toEqual(['alice', 'bob']);
+  });
+
+  it("let a founder's approval count in the snapshot", async () => {
+    await store(asked(1, false));
+    await store(asked(1, true, false));
+    expect((await snapshotWith(async () => ['Bob']))?.prs[0]?.founderReview).toBe('approved');
   });
 
   it('are none when they cannot be read', async () => {
