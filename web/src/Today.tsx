@@ -529,6 +529,7 @@ const VERB: Partial<Record<WorkItem['reason'], string>> = {
   'to-test': 'Test',
   decision: 'Decide',
   'to-merge': 'Merge',
+  'founder-review': 'Approve',
   triage: 'Triage',
   urgent: 'Start',
   claimed: 'Start',
@@ -682,6 +683,7 @@ function trackOf(r: PullsModel<PrView>['rows'][number]): {
   if (pr.waiting === 'CHANGES ASKED')
     return { done: 2, now: 'you', broken: false, words: { text: 'Make the changes', tone: 'warn' } };
   if (r.lane === 'decision') return { done: 2, now: 'team', broken: false, words: { text: 'Waiting for a decision' } };
+  if (r.lane === 'founder') return { done: 3, now: 'team', broken: false, words: { text: 'Waiting on a founder' } };
   if (r.lane === 'ready') return { done: 4, now: 'team', broken: false, words: { text: 'Ready to merge' } };
   if (r.lane === 'queue') return { done: 4, now: 'team', broken: false, words: { text: 'In the merge queue' } };
   return { done: pr.ci.state === 'Run' ? 1 : 2, now: 'team', broken: false, words: { text: 'Waiting for a review' } };
@@ -891,6 +893,8 @@ const SAYS_IT: Partial<Record<WorkItem['reason'], string>> = {
   conflict: 'Conflicts with main',
   'awaits-decision': 'Needs a decision',
   decision: 'Needs a decision',
+  'awaits-founder': 'Waiting on a founder',
+  'founder-review': 'Waiting on a founder',
   ready: 'Ready to merge',
   'to-merge': 'Ready to merge',
 };

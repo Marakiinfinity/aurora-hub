@@ -53,12 +53,15 @@ import { findRepoId, loadSnapshot } from './snapshot.js';
 export interface WidgetServiceOptions {
   db: Db;
   bus: Bus;
-  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions'>>;
+  config: Pick<FileConfig, 'repo' | 'bots'> &
+    Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions' | 'founders'>>;
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;
   /** Days after which the Hub releases a quiet claim (`writes.claims` on, with the App); null when it doesn't. */
   releaseDays?: number | null;
+  /** The founders team's logins (hub.config.yaml `founders.team`), cached: a PR waiting on them is their move. */
+  founders?: () => Promise<string[]>;
 }
 
 /** Who a model is built for: their login and the roles of their sign-in teams. */
@@ -131,9 +134,12 @@ export class WidgetService {
       await dropSpentOffers(this.o.db, this.repoId);
       await dropSpentHighlights(this.o.db, this.repoId);
     }
+    // Unread (no GitHub access, or it failed): nobody gets the founders' moves; the lane still shows.
+    const founders = ((await this.o.founders?.().catch(() => [])) ?? []).map((f) => f.toLowerCase());
     const snap: Snapshot = {
-      ...(await loadSnapshot(this.o.db, this.repoId, this.o.config)),
+      ...(await loadSnapshot(this.o.db, this.repoId, this.o.config, undefined, founders)),
       releaseDays: this.o.releaseDays ?? null,
+      founders,
     };
     if (await this.loadRules()) this.accessPending = true;
     this.snapshot = snap;
@@ -172,6 +178,8 @@ export class WidgetService {
       snap.releases.map((r) => [r.tag, r.publishedAt]),
       snap.staleDays,
       snap.openPrDays,
+      // Who gets a founder's moves (./my-work.ts).
+      snap.founders,
       Math.floor(Date.parse(snap.computedAt) / 600_000),
     ];
     const inputs: Record<PerUserWidgetId, unknown> = { me: work, board: snap.board, today: work };
@@ -183,7 +191,9 @@ export class WidgetService {
     }
     // After the models: a page sent its widgets again gets the new ones.
     const scopeKey = JSON.stringify([
-      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.refsIssues, p.reviewing]),
+      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.refsIssues, p.reviewing, p.founderReview]),
+      // A founder sees the PRs waiting on the founders (../access/access.ts).
+      snap.founders,
       snap.issues,
       snap.board,
       snap.reviewsPosted,

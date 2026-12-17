@@ -29,6 +29,7 @@ import { type PostedReview, weekCounts, weekStart } from '../domain/priorities.j
 import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import type { TasksSummary } from '../domain/tasks.js';
+import { founderReviewOf } from '../domain/team-reviews.js';
 import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
 import { loadClosing, retestTimes, testSince } from '../qa/closing.js';
@@ -83,8 +84,10 @@ const SLOT_REVIEW = net(String.raw`^\s*## (Review|Relecture|Maintainer review|Ch
 export async function loadSnapshot(
   db: Db,
   repoId: number | null,
-  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions'>>,
+  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions' | 'founders'>>,
   now = new Date(),
+  /** The founders team's logins: an approval by one of them counts as the team's (../domain/team-reviews.ts). */
+  founders: readonly string[] = [],
 ): Promise<Snapshot> {
   const computedAt = now.toISOString();
   if (repoId == null) {
@@ -131,6 +134,7 @@ export async function loadSnapshot(
     createdAt: pr.createdAt ? iso(pr.createdAt) : null,
     reviewClaim: pr.reviewClaim ?? null,
     reviewEvents: pr.reviewEvents ?? null,
+    founderReview: founderReviewOf(pr.teamReviews, config.founders?.team ?? 'founders', founders),
   }));
 
   // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the

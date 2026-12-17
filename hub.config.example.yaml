@@ -27,6 +27,11 @@ staleDays: 7
 # Days after its last commit before a reporter's task with commits and no PR
 # says "Open a PR?" (a person's work: docs/dashboard.md).
 openPrDays: 3
+# The team some PRs need the review of (the Viewer's code owners): once
+# reviewed, a PR GitHub asked it for waits in "Waiting on a founder" until one
+# of its members approves, and is a move in their Today (docs/dashboard.md).
+founders:
+  team: founders
 # Collisions (docs/reporter.md): files nearly every task edits, which
 # collide with nothing. A name alone is that file anywhere; a path, that file.
 collisions:

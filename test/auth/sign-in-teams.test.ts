@@ -10,7 +10,14 @@ import {
   setHubTeam,
   signInTeamsOf,
 } from '../../src/auth/sign-in-teams.js';
-import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from '../../src/auth/team.js';
+import {
+  cachedTeamMembers,
+  orgTeams,
+  teamLogins,
+  teamMembers,
+  teamMembership,
+  withoutWaiting,
+} from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
 import { signInTeams } from '../../src/db/schema.js';
 import { testDb } from '../helpers/db.js';
@@ -132,6 +139,80 @@ describe("the organisation's teams", () => {
         { team: 'qa', role: 'qa' },
       ]),
     ).toEqual([{ login: 'ann', roles: ['qa'], teams: ['qa'] }]);
+  });
+});
+
+describe("one team's members", () => {
+  it('are its logins, and none once GitHub has no such team', async () => {
+    const gh = {
+      get: async <T>(_route: string, params?: Record<string, unknown>) => {
+        if (params?.team_slug === 'gone') throw Object.assign(new Error('Not Found'), { status: 404 });
+        return [{ login: 'ann' }, { login: 'Ben' }] as T;
+      },
+    };
+    expect(await teamLogins(gh, 'Aurora-Viewer', 'founders')).toEqual(['ann', 'Ben']);
+    expect(await teamLogins(gh, 'Aurora-Viewer', 'gone')).toEqual([]);
+  });
+
+  it('read the slug lower-cased, as GitHub has it', async () => {
+    const asked: unknown[] = [];
+    const gh = {
+      get: async <T>(_route: string, params?: Record<string, unknown>) => {
+        asked.push(params?.team_slug);
+        return [] as T;
+      },
+    };
+    await teamLogins(gh, 'Aurora-Viewer', 'Founders');
+    expect(asked).toEqual(['founders']);
+  });
+});
+
+describe('a list read without waiting', () => {
+  it('is empty until the first read lands, then says so once and answers the list', async () => {
+    let land: (v: string[]) => void = () => {};
+    let reads = 0;
+    let ready = 0;
+    const list = withoutWaiting(
+      () => {
+        reads++;
+        return reads === 1 ? new Promise<string[]>((r) => (land = r)) : Promise.resolve(['ann']);
+      },
+      () => ready++,
+    );
+    expect(await list()).toEqual([]);
+    expect(await list()).toEqual([]);
+    expect([reads, ready]).toEqual([1, 0]);
+    land(['ann']);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ready).toBe(1);
+    expect(await list()).toEqual(['ann']);
+    expect(ready).toBe(1);
+  });
+});
+
+describe("the teams' members, refreshed in the background", () => {
+  it('say when a refresh brings another list, and only then', async () => {
+    let t = 0;
+    let list = ['ann'];
+    const changed: string[][] = [];
+    const cached = cachedTeamMembers(
+      async () => list,
+      1000,
+      () => t,
+      undefined,
+      (m) => changed.push(m),
+    );
+    expect(await cached()).toEqual(['ann']);
+    expect(changed).toEqual([]);
+    t = 2000;
+    await cached();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(changed).toEqual([]);
+    list = ['ann', 'ben'];
+    t = 4000;
+    expect(await cached()).toEqual(['ann']);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(changed).toEqual([['ann', 'ben']]);
   });
 });
 

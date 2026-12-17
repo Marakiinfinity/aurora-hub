@@ -13,7 +13,7 @@ import type { PrView, SessionUser } from './types';
 /** `lane:review`, `-lane:held`: Pull requests' own terms, by the pipeline's lanes (src/domain/pipeline.ts). */
 const LANE_TERM = /(^|\s)(-?)lane:"?([a-z]*)"?(?=\s|$)/gi;
 /** The lanes `lane:` knows (src/domain/pipeline.ts, and Pull requests' held). */
-export const LANES = ['waiting', 'review', 'decision', 'ready', 'queue', 'held'];
+export const LANES = ['waiting', 'review', 'decision', 'founder', 'ready', 'queue', 'held'];
 
 export function useLens() {
   const text = useLensText();

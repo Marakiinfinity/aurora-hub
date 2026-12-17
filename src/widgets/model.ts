@@ -40,6 +40,7 @@ import {
 } from '../domain/priorities.js';
 import { type ClaimItem, claimedBy, claimRefusal } from '../domain/review-claims.js';
 import type { QueueEvent } from '../domain/review-queue.js';
+import type { FounderReview } from '../domain/team-reviews.js';
 import type { Collision, CollisionSeen } from './collisions.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
@@ -125,6 +126,8 @@ export interface SnapshotPr {
   agents?: LiveAgent[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable?: string | null;
+  /** Its founders' review (src/domain/team-reviews.ts): asked and waiting, approved, or never asked. */
+  founderReview?: FounderReview;
   createdAt?: string | null;
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
@@ -214,6 +217,8 @@ export interface Snapshot extends Phase2Snapshot {
   computedAt: string;
   /** The reporters and their tasks (Work in progress). */
   agents: SnapshotAgentRow[];
+  /** The founders team's logins (hub.config.yaml `founders.team`): whose move a PR waiting on them is; none when unread. */
+  founders?: string[];
   staleDays: number;
   /** hub.config.yaml `openPrDays`: when a task with commits and no PR asks "Open a PR?" (./my-work.ts); 3 when absent. */
   openPrDays?: number;
@@ -293,6 +298,8 @@ export interface PrView {
   reviewing: string[];
   /** Its author's Claude sessions working or waiting on it now, per PC. */
   agents: LiveAgent[];
+  /** Its founders' review (src/domain/team-reviews.ts): waiting, approved, or never asked. */
+  founderReview?: FounderReview;
   /** Its branch conflicts with the base: it needs a rebase. */
   conflicting: boolean;
 }
@@ -408,6 +415,7 @@ export function prView(p: SnapshotPr): PrView {
     reviewing: p.reviewing ?? [],
     agents: p.agents ?? [],
     conflicting: p.mergeable === 'CONFLICTING',
+    founderReview: p.founderReview ?? null,
   };
 }
 
@@ -514,8 +522,12 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
     case 'mergequeue':
       return { id, ...base, ...buildMergeQueue(prs, snap.queueRuns, prView) };
     case 'queue':
-      // The queued PRs have their own card (mergequeue): the ready ones only.
-      return { id, ...base, items: prs.filter((p) => isQueue(p) && !p.state.queue.state).map(prView) };
+      // The queued PRs have their own card (mergequeue): the ready ones only, not those a founder holds.
+      return {
+        id,
+        ...base,
+        items: prs.filter((p) => isQueue(p) && !p.state.queue.state && p.founderReview !== 'waiting').map(prView),
+      };
     case 'waiting':
       return { id, ...base, items: prs.filter(isWaiting).map(prView) };
     case 'review':

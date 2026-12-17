@@ -23,6 +23,7 @@ import type { Focus } from '../domain/priorities.js';
 import type { StepOutcome } from '../domain/qa-runs.js';
 import type { ClaimItem } from '../domain/review-claims.js';
 import type { QueueEvent } from '../domain/review-queue.js';
+import type { TeamReview } from '../domain/team-reviews.js';
 import type { ReleasePlan } from '../widgets/showcase.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
@@ -108,6 +109,12 @@ export const pullRequests = pgTable(
      * (src/widgets/collisions.ts). Null until read; a closed PR keeps its last.
      */
     files: jsonb('files').$type<string[]>(),
+    /**
+     * The teams asked to review it and whether each approved
+     * (src/domain/team-reviews.ts): the founders' review the pipeline reads.
+     * Read with its claims; null until read.
+     */
+    teamReviews: jsonb('team_reviews').$type<TeamReview[]>(),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at').notNull(),
     closedAt: ts('closed_at'),

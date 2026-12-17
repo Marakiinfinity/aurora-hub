@@ -16,7 +16,7 @@ import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
 import { testDb } from '../helpers/db.js';
-import { CONTRIBUTOR, HIDDEN, PLANNERS, QAS, REPO, seedFixtures, VISITOR } from './fixtures.js';
+import { CONTRIBUTOR, FOUNDERS, HIDDEN, PLANNERS, QAS, REPO, seedFixtures, VISITOR } from './fixtures.js';
 
 export const E2E_SECRET = 'e2e-webhook-secret';
 const port = Number(process.env.PORT ?? 18087);
@@ -61,7 +61,7 @@ const userOf = (code: string): GitHubUser =>
 const grants = new UserGrants(db, grantOAuth, randomBytes(32));
 
 const bus = localBus();
-const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] }, founders: async () => FOUNDERS });
 const worker = new QueueWorker(db, async (p) => {
   if (p.repoId && p.prs.length) await recomputePrStates(db, p.repoId, HIDDEN, p.prs);
   widgets.schedule();

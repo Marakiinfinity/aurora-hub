@@ -81,6 +81,12 @@ const FileConfigShape = z.object({
   planners: z.array(z.string()).optional(),
   project: z.object({ name: z.string() }).default({ name: 'Aurora Team Planning' }),
   staleDays: z.number().int().positive().default(7),
+  /**
+   * The team whose review some PRs need (the Viewer's code owners): a PR it
+   * was asked for waits on it once reviewed, in the pipeline's Waiting on a
+   * founder lane, and is a move of its members' (src/domain/team-reviews.ts).
+   */
+  founders: z.object({ team: z.string().min(1) }).default({ team: 'founders' }),
   /** Days after its last commit before a task with commits and no PR asks "Open a PR?" (a person's work). */
   openPrDays: z.number().int().positive().default(3),
   /**

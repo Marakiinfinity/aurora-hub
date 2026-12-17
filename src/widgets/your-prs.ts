@@ -78,6 +78,7 @@ const GROUP: Partial<Record<ReasonCode, PrGroup>> = {
   'in-review': 'team',
   'runs-pending': 'team',
   'awaits-decision': 'team',
+  'awaits-founder': 'team',
   ready: 'team',
   'merge-queue': 'team',
   slot: 'line',
@@ -151,6 +152,12 @@ export function buildYourWork(login: string, snap: Snapshot): YourWork {
           p.reviewedAt ?? review?.at ?? null,
           ': a maintainer looks at the remarks next',
         );
+      case 'awaits-founder':
+        return s(
+          `Approved${review ? ` by ${review.author}` : ''}`,
+          p.reviewedAt ?? review?.at ?? null,
+          ': a founder approves it on GitHub next',
+        );
       case 'ready':
         return s(
           `Approved${review ? ` by ${review.author}` : ''}`,
@@ -190,6 +197,9 @@ export function buildYourWork(login: string, snap: Snapshot): YourWork {
         return p.state.ci.state === 'Run' ? { done: 1, now: 'team' } : { done: 2, now: 'team' };
       case 'awaits-decision':
         return { done: 2, now: 'team' };
+      // Reviewed: a founder's approval is left before the merge.
+      case 'awaits-founder':
+        return { done: 3, now: 'team' };
       case 'slot':
         return { done: checked, now: 'line' };
       // Approved: what is left is the merge.

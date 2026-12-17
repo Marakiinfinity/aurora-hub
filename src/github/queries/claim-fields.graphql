@@ -2,8 +2,58 @@
 # port of review-claim.ps1), with its query's limits: its assignees and when
 # each was assigned, the last 40 comments, 20 reviews and 30 commits. Apart
 # from PrFields, whose limits are prs.ps1's; open PRs only. And its changed
-# files, the first 100, for collisions (src/widgets/collisions.ts).
+# files, the first 100, for collisions (src/widgets/collisions.ts). And the
+# teams asked to review it (code owners: the Viewer's founders) and their
+# approvals (src/domain/team-reviews.ts).
 fragment ClaimFields on PullRequest {
+  teamRequests: reviewRequests(first: 10) {
+    nodes {
+      asCodeOwner
+      requestedReviewer {
+        __typename
+        ... on Team {
+          slug
+        }
+      }
+    }
+  }
+  # GitHub drops a team's pending request once any member reviews, even
+  # without approving: the request stays known from the timeline, until
+  # someone removes it.
+  teamRequestedEvents: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT], last: 30) {
+    nodes {
+      __typename
+      ... on ReviewRequestedEvent {
+        requestedReviewer {
+          __typename
+          ... on Team {
+            slug
+          }
+        }
+      }
+      ... on ReviewRequestRemovedEvent {
+        requestedReviewer {
+          __typename
+          ... on Team {
+            slug
+          }
+        }
+      }
+    }
+  }
+  teamReviews: latestOpinionatedReviews(first: 20) {
+    nodes {
+      state
+      author {
+        login
+      }
+      onBehalfOf(first: 5) {
+        nodes {
+          slug
+        }
+      }
+    }
+  }
   files(first: 100) {
     nodes {
       path

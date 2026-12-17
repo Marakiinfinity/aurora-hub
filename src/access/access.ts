@@ -267,6 +267,11 @@ export interface VisibilityContext {
   /** The open issue numbered `n`, as the snapshot has it. */
   issueOf?: (n: number) => KnownIssue | undefined;
   reviewed?: (n: number) => boolean;
+  /**
+   * For a founder (hub.config.yaml `founders.team`): the open PR numbered `n`
+   * waits on the founders' approval (src/domain/team-reviews.ts), theirs to see.
+   */
+  foundersWait?: (n: number) => boolean;
   offered?: (n: number) => boolean;
   /** Their Areas' labels, read by the `areas` and `focus` levels. */
   areas?: readonly string[];
@@ -342,7 +347,11 @@ export class Visibility {
     const login = this.access.login;
     if (
       level !== 'none' &&
-      (same(p.author, login) || (p.reviewing ?? []).some((r) => same(r, login)) || !!this.ctx.reviewed?.(p.number))
+      (same(p.author, login) ||
+        (p.reviewing ?? []).some((r) => same(r, login)) ||
+        !!this.ctx.reviewed?.(p.number) ||
+        // GitHub asks the founders for it, and won't merge it before one approves: like a review asked of them.
+        !!this.ctx.foundersWait?.(p.number))
     )
       return true;
     const linked = linkedIssues(p);
@@ -527,7 +536,9 @@ export function visibilityFor(
     | 'linkedIssues'
     | 'milestones'
     | 'computedAt'
-  >,
+    | 'founders'
+  > &
+    Partial<Pick<Snapshot, 'prs'>>,
 ): Visibility {
   const labels = new Map<number, string[]>();
   for (const i of snap.issues) labels.set(i.number, i.labels);
@@ -540,10 +551,13 @@ export function visibilityFor(
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
   const offered = offeredIn(access.login, access.roles, snap);
   const claimed = claimedIn(access.login, snap);
+  const waiting = new Set((snap.prs ?? []).filter((p) => p.founderReview === 'waiting').map((p) => p.number));
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
     issueOf: (n) => known.get(n),
     reviewed: (n) => reviewed.has(n),
+    // From the snapshot, not the PR's facts: a PR's panel, search and the Showcase check a database row.
+    foundersWait: (snap.founders ?? []).some((f) => same(f, access.login)) ? (n) => waiting.has(n) : undefined,
     offered: (n) => offered.has(n) || claimed.has(n),
     areas: areasOf(priorities, access.login),
     areaEpics: areaEpicsOf(priorities, access.login),

@@ -95,6 +95,37 @@ async function oneTeamMembers(gh: Pick<GitHubApi, 'get'>, org: string, team: str
 }
 
 /**
+ * One team's logins: the founders, whose moves a PR waiting on them is
+ * (src/widgets/my-work.ts). Its slug lower-cased, as GitHub has it: a
+ * hub.config.yaml `Founders` would answer 404, read as no members.
+ */
+export function teamLogins(gh: Pick<GitHubApi, 'get'>, org: string, team: string): Promise<string[]> {
+  return oneTeamMembers(gh, org, team.toLowerCase());
+}
+
+/**
+ * A list its first callers don't wait for: empty until the first read lands,
+ * then `ready()` once (the widgets recompute with it) and the list. The
+ * snapshot is computed at start-up without waiting on GitHub.
+ */
+export function withoutWaiting<T>(read: () => Promise<T[]>, ready: () => void): () => Promise<T[]> {
+  let state: 'idle' | 'reading' | 'read' = 'idle';
+  return async () => {
+    if (state === 'read') return read();
+    if (state === 'idle') {
+      state = 'reading';
+      void read()
+        .catch(() => [])
+        .then(() => {
+          state = 'read';
+          ready();
+        });
+    }
+    return [];
+  };
+}
+
+/**
  * The sign-in teams' members, each once with the roles of their teams: the
  * people the planners give areas or an access rule to.
  */
@@ -144,13 +175,16 @@ export async function orgTeams(gh: Pick<GitHubApi, 'get'>, org: string): Promise
  * then lists only the sign-in logins and the owners) and is tried again a
  * minute later.
  * `clear()`, once the teams change, makes the next read wait for a new list
- * (the last one still standing in if GitHub fails).
+ * (the last one still standing in if GitHub fails). `onChange` hears of a
+ * read that brings a list other than the last one: a background refresh
+ * answers nobody, so whoever uses the list reads it again.
  */
 export function cachedTeamMembers<T>(
   read: () => Promise<T[]>,
   ttlMs = 10 * 60_000,
   now: () => number = Date.now,
   onError?: (err: unknown) => void,
+  onChange?: (members: T[]) => void,
 ): (() => Promise<T[]>) & { clear: () => void } {
   let cache: { at: number; members: T[] } | null = null;
   /** The list before a clear(): what a failed read falls back to then. */
@@ -167,7 +201,11 @@ export function cachedTeamMembers<T>(
       return c.members;
     };
     const p: Promise<T[]> = read()
-      .then((members) => kept({ at: now(), members }))
+      .then((members) => {
+        const last = cache?.members;
+        if (last && JSON.stringify(last) !== JSON.stringify(members)) onChange?.(members);
+        return kept({ at: now(), members });
+      })
       .catch((err) => {
         onError?.(err);
         return kept({ at: now() - ttlMs + 60_000, members: cache?.members ?? previous });

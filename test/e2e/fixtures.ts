@@ -54,6 +54,17 @@ export const FIXTURE_USERS: { login: string; roles: string[] }[] = [
   { login: VISITOR, roles: ['contributor'] },
 ];
 const WARN = '## Review\n**Verdict: ⚠️ needs a decision**: pick one.\n### Findings\n- For the human to decide: A or B';
+const OK = '## Review\n**Verdict: ✅ ready to merge**';
+/** The team some PRs need the review of (the Viewer's code owners): `someone` is in it (serve.ts). */
+export const FOUNDERS = ['someone'];
+/** The founders asked as code owners to review a PR, and nobody has approved it yet. */
+const foundersAsked = {
+  teamRequests: { nodes: [{ asCodeOwner: true, requestedReviewer: { __typename: 'Team', slug: 'founders' } }] },
+  teamRequestedEvents: {
+    nodes: [{ __typename: 'ReviewRequestedEvent', requestedReviewer: { __typename: 'Team', slug: 'founders' } }],
+  },
+  teamReviews: { nodes: [] },
+};
 
 /** Stores the fixture PRs, issues, crashes, milestone and TASKS.md lines. */
 export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
@@ -93,6 +104,8 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       ...pr(45, { rollup: 'SUCCESS', updatedAt: at }),
       title: 'feat(audio): a PR nobody reviews yet',
       author: { login: 'someone' },
+      // It touches what the founders own: their review follows the team's (pulls.spec).
+      ...foundersAsked,
       // For the side panels to lead from one to the other.
       closingIssuesReferences: { nodes: [{ number: 940 }] },
       // A part of #904 too, which GitHub links to nothing: the Hub does.
@@ -127,6 +140,12 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       title: 'feat(chat): an outside PR waiting for a review slot',
       author: { login: VISITOR },
       authorAssociation: 'FIRST_TIME_CONTRIBUTOR',
+    },
+    {
+      ...pr(49, { rollup: 'SUCCESS', comments: [[at, OK]], updatedAt: at }),
+      title: 'chore(tooling): a reviewed PR waiting on a founder',
+      author: { login: 'tester' },
+      ...foundersAsked,
     },
   ];
   await db.transaction(async (tx) => {

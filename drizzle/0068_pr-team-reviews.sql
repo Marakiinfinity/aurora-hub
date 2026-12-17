@@ -1,0 +1,1 @@
+ALTER TABLE "pull_requests" ADD COLUMN "team_reviews" jsonb;
