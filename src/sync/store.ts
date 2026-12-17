@@ -7,6 +7,7 @@ import type { Db } from '../db/client.js';
 import { mergeQueueEntries, prComments, prCommits, pullRequests, repos, reviewLog } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
 import { type GqlPullRequest, teamBody } from '../domain/pr-input.js';
+import { teamReviewsOf } from '../domain/team-reviews.js';
 import { type ClaimItem, claimItemOf } from '../domain/review-claims.js';
 import { queueEventsOf } from '../domain/review-queue.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
@@ -37,6 +38,7 @@ const lower = (s: string | undefined) => (s ?? 'OPEN').toLowerCase() as 'open' |
 /** Stores one PR node. `fetchedAt` marks the refresh as done up to that time. */
 export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fetchedAt: string) {
   const head = p.commits.nodes[0]?.commit;
+  const teamReviews = teamReviewsOf(p);
   const row = {
     repoId,
     number: p.number,
@@ -80,6 +82,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
             .map((f) => f.path),
         }
       : {}),
+    // The teams asked to review it (code owners); absent from a read without claims: left as stored.
+    ...(teamReviews !== undefined ? { teamReviews } : {}),
     // Its review claims, from an open PR's read (claim-fields.graphql); absent otherwise: left as stored.
     ...(p.assignees !== undefined ? reviewOf(p) : {}),
     createdAt: p.createdAt ?? null,

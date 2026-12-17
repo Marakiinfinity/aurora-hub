@@ -40,6 +40,7 @@ import {
 } from '../domain/priorities.js';
 import { type ClaimItem, claimedBy, claimRefusal } from '../domain/review-claims.js';
 import type { QueueEvent } from '../domain/review-queue.js';
+import type { FounderReview } from '../domain/team-reviews.js';
 import type { Collision, CollisionSeen } from './collisions.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
@@ -125,6 +126,8 @@ export interface SnapshotPr {
   agents?: LiveAgent[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable?: string | null;
+  /** Its founders' review (src/domain/team-reviews.ts): asked and waiting, approved, or never asked. */
+  founderReview?: FounderReview;
   createdAt?: string | null;
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
