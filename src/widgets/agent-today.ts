@@ -63,6 +63,7 @@ export const NEXT_STEP: Record<ReasonCode, string> = {
   'runs-pending': 'Nothing to do: its runs wait for approval',
   slot: 'Nothing to do: it waits for a review slot',
   'with-qa': 'Nothing to do: the QA tests it',
+  'with-reporter': 'Nothing to do: its reporter is asked whether it is fixed',
   'with-author': 'Nothing to do: the author has your review',
   draft: 'Finish the draft',
   'on-hold': 'Nothing to do while it is on hold',

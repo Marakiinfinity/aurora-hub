@@ -1,7 +1,9 @@
 // Claims gone quiet (docs/dashboard.md, docs/writes.md): nothing has moved
 // on the issue since the claim (its last update, the claim itself, a merged
 // PR naming it, or the claimer's own task on it moving on their reporter:
-// ./live-agents.ts), no open PR names it, and it isn't an epic, waiting for its test or Done.
+// ./live-agents.ts), no open PR names it, and it isn't an epic, waiting for
+// its test or its reporter (a `Refs #n` PR merged: the claimer's turn is
+// over until they answer), or Done.
 // Planners are told once one is quiet for staleDays (my-work's
 // claim-quiet); with `writes.claims` on, the Hub releases it once quiet for
 // QUIET_RELEASE_DAYS, and the claimer sees when on Contribute.
@@ -9,6 +11,7 @@
 import type { IssueClaim } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { TO_TEST } from '../domain/qa-runs.js';
+import { FOR_REPORTER } from '../domain/reporter.js';
 import { isEpic } from './epics.js';
 import { heldIssues, taskActivityByIssue } from './live-agents.js';
 import type { Snapshot } from './model.js';
@@ -41,7 +44,12 @@ export function claimActivity(snap: Snapshot): ClaimActivity[] {
   for (const c of snap.claims ?? []) {
     const b = boardOf.get(c.number);
     const i = issueOf.get(c.number);
-    if (!i || isEpic(i) || closing.has(c.number) || (b && (b.boardStatus === TO_TEST || b.boardStatus === 'Done')))
+    if (
+      !i ||
+      isEpic(i) ||
+      closing.has(c.number) ||
+      (b && (b.boardStatus === TO_TEST || b.boardStatus === FOR_REPORTER || b.boardStatus === 'Done'))
+    )
       continue;
     const worked = tasks.get(c.number)?.get(c.login.toLowerCase());
     const since = [b?.updatedAt ?? i.updatedAt, mergedAt.get(c.number), worked].reduce<string>(

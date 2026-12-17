@@ -346,6 +346,9 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: no Today item for a planner when a Pass waits: the card and the sidebar's To close are the way in.
   - ⬜ Later: a Retest reaches a To test only while the issue is in Waiting Review and given to its QA (an issue off the board, or one closed more than 120 days ago, leaves the queue for no one's To test); the QA queue card's tested count and Where the time goes don't count a retested issue as untested again.
   - ⬜ Later: a Fail posted after an Accept is queued, before the close is sent, doesn't stop the close (the writes go in order); and `loadClosing` reads every open and merged PR's issue lists at each snapshot: cheap at today's size.
+- 🟡 A claim waiting for its reporter is not to start (No issue, [PR #215](https://github.com/Marakiinfinity/aurora-hub/pull/215); task `claim-waiting-reporter`): a claimed issue whose `Refs #n` PR merged stays open, assigned and claimed (a claim ends only when the issue closes or its assignment goes), moves to Waiting for user response, and still showed in Up next as **Start it**. Now an issue of yours in Waiting for user response, claimed or not, waits in **Waiting on others** as **With the reporter**, since it moved there, with no **Start on my PC** (nor on **With the QA** rows) (the owner chose to keep the claim: back in Todo, it is yours to start again), and a claim never goes quiet there, so the Hub no longer releases it, unassigns its claimer and comments 14 days after the merge. No migration.
+  - To check once deployed: an issue you claimed, in Waiting for user response, shows under Waiting on others as _With the reporter_, not in Up next; moved back to Todo, it is in Up next as _Start it_; Contribute shows no quiet countdown on it.
+  - ⬜ Later: once the reporter answers, the planners see **Move it on**; the developer's row stays **With the reporter** until a planner moves the issue.
 
 ## Ideas
 

@@ -285,6 +285,10 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     qaIssue(936, 'Chat tabs after a relog', 'Waiting Review', 'qa-cy'),
     // river's fix that failed qa-cy's test: back in Todo, a Failed QA on river's Today (qa-verdict.spec).
     boardIssue(937, 'Group chat scroll jumps', 'Todo', { assignees: { nodes: [{ login: 'river' }] } }),
+    // The tester's fix merged with `Refs #938`: its reporter is asked, nothing for the tester to start (today.spec).
+    boardIssue(938, 'Packet loss on a busy region', 'Waiting for user response', {
+      assignees: { nodes: [{ login: 'tester' }] },
+    }),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   // The fixes of qa-ann's issues, around the latest nightly: #920's in it, #931's after it. Both
