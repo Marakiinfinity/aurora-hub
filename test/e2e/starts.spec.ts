@@ -5,6 +5,11 @@
 
 import { type APIRequestContext, expect, test } from '@playwright/test';
 
+// A route still reading the server when the test ends would fail the next test ("route.fetch: Test ended").
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 const PC = 'e2e-start';
 
 async function tokenOf(page: import('@playwright/test').Page) {
