@@ -131,8 +131,9 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
    ([Reviews](#reviews)).
 8. **After the merge**: end the task (`scripts/end-task.sh`); with the
    Plan, move its item to `Done`, or to `Needs finished` when a check on a
-   deployment is left, and take its assignee off. An issue the pull request said `Closes` is closed by
-   GitHub: check that its Status is `Done`. One it said `Refs` stays open
+   deployment is left, and take its assignee off. An issue the pull
+   request said `Closes` is closed by GitHub: check that its Status is
+   `Done`. One it said `Refs` stays open
    until what is left is done ([Issues](#issues)). Then tell your human
    what changed, the state of the issue, and what they still have to check
    on their deployment.
@@ -172,12 +173,11 @@ Plan](#without-the-plan).
   the pull request is merged, or while they check it on a deployment;
   no one in the other columns. The **`GitHub owner`** field is the
   author of the task's pull request, set once it is open, on the task's
-  item only (a
-  sub-item has none until someone takes it as a task of its own); a
-  contributor who is not one of its choices yet gets one added. Its
-  **delegate** is an agent of the Plan the item is handed to, such as the
-  deployment checker; handing it over starts the agent, so hand items over
-  one at a time.
+  item only (a sub-item has none until someone takes it as a task of its
+  own); a contributor who is not one of its choices yet gets one added.
+  Its **delegate** is an agent of the Plan the item is handed to, such as
+  the deployment checker; an agent may start a run for each item handed
+  to it, so hand items over one at a time.
 - **Your task's items only**: add and move your own task's item and its
   sub-items. Two exceptions: a `Needs finished` item your human says
   passed its check, which you move to `Done`; and the lines a merged pull
