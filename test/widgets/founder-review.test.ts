@@ -30,7 +30,9 @@ function asked(number: number, approved: boolean): GqlPullRequest {
     teamRequests: { nodes: [] },
     teamRequestedEvents: { nodes: [{ requestedReviewer: { __typename: 'Team', slug: 'founders' } }] },
     teamReviews: {
-      nodes: approved ? [{ state: 'APPROVED', author: { login: 'bob' }, onBehalfOf: { nodes: [{ slug: 'founders' }] } }] : [],
+      nodes: approved
+        ? [{ state: 'APPROVED', author: { login: 'bob' }, onBehalfOf: { nodes: [{ slug: 'founders' }] } }]
+        : [],
     },
   };
 }

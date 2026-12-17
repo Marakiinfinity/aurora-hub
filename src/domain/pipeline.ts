@@ -6,14 +6,16 @@
 // the tests.
 
 import type { PrState } from './pr-state.js';
+import type { FounderReview } from './team-reviews.js';
 
-export type LaneId = 'waiting' | 'review' | 'decision' | 'ready' | 'queue';
+export type LaneId = 'waiting' | 'review' | 'decision' | 'founder' | 'ready' | 'queue';
 
 /** Hours in a lane before a PR is slow, and stuck. */
 export const LANE_LIMITS: Record<LaneId, { slow: number; stuck: number }> = {
   waiting: { slow: 3 * 24, stuck: 7 * 24 },
   review: { slow: 3 * 24, stuck: 7 * 24 },
   decision: { slow: 2 * 24, stuck: 5 * 24 },
+  founder: { slow: 2 * 24, stuck: 5 * 24 },
   ready: { slow: 1 * 24, stuck: 3 * 24 },
   // A green merge group takes under an hour.
   queue: { slow: 2, stuck: 6 },
@@ -25,6 +27,7 @@ export const LANES: { id: LaneId; label: string; hint: string }[] = [
   { id: 'waiting', label: 'Waiting on the author', hint: 'the author: a draft, red CI or changes asked' },
   { id: 'review', label: 'To review', hint: 'a reviewer' },
   { id: 'decision', label: 'Needs a decision', hint: 'a human, after the review' },
+  { id: 'founder', label: 'Waiting on a founder', hint: 'a founder, on GitHub' },
   { id: 'ready', label: 'Ready to merge', hint: 'a maintainer' },
   { id: 'queue', label: 'Merge queue', hint: 'GitHub' },
 ];
@@ -42,17 +45,21 @@ export interface PipelinePr {
   awaitingApproval: readonly unknown[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable?: string | null;
+  /** Its founders' review (./team-reviews.ts): a reviewed PR they were asked for waits on them. */
+  founderReview?: FounderReview;
 }
 
 /**
  * The one lane a PR is in: where its next move is. A verdict with red CI or
- * changes asked waits on the author first, as the cards have it.
+ * changes asked waits on the author first, as the cards have it. A ✅ PR
+ * the founders were asked for waits on one of them: GitHub won't merge it
+ * before (the Viewer's code owners).
  */
-export function laneOf(s: PrState): LaneId {
+export function laneOf(s: PrState, founder?: FounderReview): LaneId {
   if (s.queue.state) return 'queue';
   if (s.waiting) return 'waiting';
   if (s.review.state === 'Warn' || s.review.state === 'Fail') return 'decision';
-  if (s.review.state === 'Ok') return 'ready';
+  if (s.review.state === 'Ok') return founder === 'waiting' ? 'founder' : 'ready';
   return 'review';
 }
 
@@ -68,7 +75,7 @@ export function sinceOf(p: PipelinePr, lane: LaneId): string | null {
   // Auto-merge waits on what GitHub requires (a review, say), not on a queue.
   if (lane === 'queue') return p.state.queue.since ?? p.reviewedAt ?? committed;
   if (lane === 'waiting' && p.state.waiting === 'CHANGES ASKED') return p.askedAt ?? committed;
-  if (lane === 'decision' || lane === 'ready') return p.reviewedAt ?? committed;
+  if (lane === 'decision' || lane === 'founder' || lane === 'ready') return p.reviewedAt ?? committed;
   return committed;
 }
 
@@ -89,7 +96,7 @@ export function ageOf(
 
 /** Where a PR stands in the pipeline: its lane, since when, how long that is, and why. */
 export function placeOf(p: PipelinePr, now: Date): { lane: LaneId; since: string | null; age: Age; why: string } {
-  const lane = laneOf(p.state);
+  const lane = laneOf(p.state, p.founderReview);
   const since = sinceOf(p, lane);
   return { lane, since, age: ageOf(lane, since, now, limitsOf(p, lane)), why: whyOf(p, lane) };
 }
@@ -101,6 +108,7 @@ function whyOf(p: PipelinePr, lane: LaneId): string {
   // A maintainer must let its CI run first (outside contributors' PRs).
   if (lane === 'review' && p.awaitingApproval.length) return 'runs to approve';
   if (lane === 'review') return s.ci.state === 'Run' ? 'CI running' : s.review.label;
+  if (lane === 'founder') return 'founder review';
   return s.review.label;
 }
 

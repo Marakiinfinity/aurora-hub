@@ -17,7 +17,9 @@ export interface TeamReview {
 export type FounderReview = 'waiting' | 'approved' | null;
 
 const slugOf = (r: GqlTeamRequest) =>
-  r.requestedReviewer?.__typename === 'Team' && r.requestedReviewer.slug ? r.requestedReviewer.slug.toLowerCase() : null;
+  r.requestedReviewer?.__typename === 'Team' && r.requestedReviewer.slug
+    ? r.requestedReviewer.slug.toLowerCase()
+    : null;
 
 /**
  * The teams asked, pending now or in the timeline (GitHub drops a pending
@@ -37,9 +39,7 @@ export function teamReviewsOf(p: GqlPullRequest): TeamReview[] | undefined {
   const author = p.author?.login.toLowerCase();
   const reviews = p.teamReviews?.nodes ?? [];
   const onBehalf = (team: string, state: string) =>
-    reviews.filter(
-      (r) => r.state === state && (r.onBehalfOf?.nodes ?? []).some((t) => t.slug.toLowerCase() === team),
-    );
+    reviews.filter((r) => r.state === state && (r.onBehalfOf?.nodes ?? []).some((t) => t.slug.toLowerCase() === team));
   return teams.map((team) => ({
     team,
     approved:

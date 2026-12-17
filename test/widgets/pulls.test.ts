@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
-import { ageOf, laneOf } from '../../src/domain/pipeline.js';
+import { ageOf, LANES, laneOf, maintainerWhy, placeOf } from '../../src/domain/pipeline.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -83,7 +83,7 @@ describe('the pull requests, placed in the pipeline', () => {
       'queue',
       'held',
     ]);
-    expect(m.lanes.map((l) => l.id)).toEqual(['waiting', 'review', 'decision', 'ready', 'queue', 'held']);
+    expect(m.lanes.map((l) => l.id)).toEqual(['waiting', 'review', 'decision', 'founder', 'ready', 'queue', 'held']);
     expect(m.rows.filter((r) => r.lane === 'waiting').map((r) => r.why)).toEqual(['CI FAIL', 'CI FAIL', 'DRAFT']);
     expect(row(m, 8)?.why).toBe('On hold');
   });
@@ -156,6 +156,73 @@ describe('the pull requests, placed in the pipeline', () => {
 
   it('reads the lane from the state alone', () => {
     expect(laneOf(prs[6]?.state as SnapshotPr['state'])).toBe('waiting');
+  });
+});
+
+describe('waiting on a founder', () => {
+  const ASKED = '## Changes requested\nplease';
+  const founder = (p: SnapshotPr, f: SnapshotPr['founderReview']): SnapshotPr => ({
+    ...p,
+    founderReview: f,
+    reviewedAt: PUSHED,
+  });
+  const reviewed = snap(pr(20, { rollup: 'SUCCESS', comments: [[PUSHED, OK]] }));
+
+  it('is a lane between a decision and the merge', () => {
+    expect(LANES.map((l) => l.id)).toEqual(['waiting', 'review', 'decision', 'founder', 'ready', 'queue']);
+    expect(LANES.find((l) => l.id === 'founder')?.label).toBe('Waiting on a founder');
+  });
+
+  it('holds a reviewed PR a founder has not approved yet, since its review', () => {
+    const place = placeOf(founder(reviewed, 'waiting'), later(1));
+    expect(place).toEqual({ lane: 'founder', since: PUSHED, age: 'fresh', why: 'founder review' });
+  });
+
+  it('lets an approved PR, or one no founder was asked for, be ready to merge', () => {
+    expect(placeOf(founder(reviewed, 'approved'), later(1)).lane).toBe('ready');
+    expect(placeOf(founder(reviewed, null), later(1)).lane).toBe('ready');
+  });
+
+  it('leaves an unreviewed PR in review and a warned one to a decision', () => {
+    expect(placeOf(founder(snap(pr(21, { rollup: 'SUCCESS' })), 'waiting'), later(1)).lane).toBe('review');
+    const warned = snap(pr(22, { rollup: 'SUCCESS', comments: [[PUSHED, WARN]] }));
+    expect(placeOf(founder(warned, 'waiting'), later(1)).lane).toBe('decision');
+  });
+
+  it('comes after red CI, a draft, changes asked and the merge queue', () => {
+    const red = snap(pr(23, { rollup: 'FAILURE', comments: [[PUSHED, OK]] }));
+    const draft = snap(pr(24, { draft: true, rollup: 'SUCCESS', comments: [[PUSHED, OK]] }));
+    const asked = snap(pr(25, { rollup: 'SUCCESS', comments: [['2026-11-20T11:00:00Z', ASKED]] }));
+    const queued = snap(
+      pr(26, {
+        rollup: 'SUCCESS',
+        comments: [[PUSHED, OK]],
+        queue: { position: 1, state: 'MERGEABLE', enqueuedAt: PUSHED },
+      }),
+    );
+    expect([red, draft, asked, queued].map((p) => placeOf(founder(p, 'waiting'), later(1)).lane)).toEqual([
+      'waiting',
+      'waiting',
+      'waiting',
+      'queue',
+    ]);
+  });
+
+  it('is slow after 2 days and stuck after 5', () => {
+    const p = founder(reviewed, 'waiting');
+    expect(placeOf(p, later(47)).age).toBe('fresh');
+    expect(placeOf(p, later(48)).age).toBe('slow');
+    expect(placeOf(p, later(120)).age).toBe('stuck');
+  });
+
+  it('is not for a maintainer to merge while a founder is awaited', () => {
+    expect(maintainerWhy(founder(reviewed, 'waiting'), later(1))).toBeNull();
+    expect(maintainerWhy(founder(reviewed, 'approved'), later(1))?.move).toBe('to-merge');
+  });
+
+  it('reads the lane from the state and the founders review', () => {
+    expect(laneOf(reviewed.state, 'waiting')).toBe('founder');
+    expect(laneOf(reviewed.state)).toBe('ready');
   });
 });
 
