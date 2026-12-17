@@ -155,6 +155,7 @@ export const REASON_CODES = [
   'runs-pending',
   'slot',
   'with-qa',
+  'with-reporter',
   'with-author',
   // parked
   'draft',
@@ -720,6 +721,10 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         }),
       );
     else if (status === TO_TEST) others.push(item({ reason: 'with-qa', why: 'with the QA' }));
+    // A `Refs #n` PR merged and the reporter is asked whether it is fixed:
+    // their move, not the developer's, claim or not. A claim stays (a
+    // planner moves it back to Todo if it isn't fixed: theirs to start again).
+    else if (status === FOR_REPORTER) others.push(item({ reason: 'with-reporter', why: 'waiting for its reporter' }));
     else if (status === 'Done') continue;
     else if (claim) issues.push(item({ reason: 'claimed', why: 'you claimed it' }));
     else if (status === 'Todo' || urgent) {

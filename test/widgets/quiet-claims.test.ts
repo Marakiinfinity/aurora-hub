@@ -63,12 +63,14 @@ describe('a quiet claim', () => {
     ]);
   });
 
-  it('never while an open PR names its issue, nor once it waits for its test or is Done, nor an epic', () => {
-    const s = snap({ updated: [30, 30, 30, 30, 30] });
+  it('never while an open PR names its issue, nor once it waits for its test, its reporter or is Done, nor an epic', () => {
+    const s = snap({ updated: [30, 30, 30, 30, 30, 30] });
     s.prs = [{ number: 9, isBot: false, closesIssues: [1], refsIssues: [] } as unknown as Snapshot['prs'][number]];
     (s.board[1] as { boardStatus: string }).boardStatus = 'Waiting Review';
     (s.board[2] as { boardStatus: string }).boardStatus = 'Done';
     (s.issues[3] as { issueType: string }).issueType = 'Epic';
+    // A `Refs #n` PR merged and the reporter is asked: the claimer's turn is over until they answer.
+    (s.board[5] as { boardStatus: string }).boardStatus = 'Waiting for user response';
     expect(claimsToRelease(s, NOW).map((c) => c.number)).toEqual([5]);
     // A bot's PR doesn't count.
     s.prs = [{ number: 9, isBot: true, closesIssues: [5], refsIssues: [] } as unknown as Snapshot['prs'][number]];
