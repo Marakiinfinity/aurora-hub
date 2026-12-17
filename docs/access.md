@@ -179,7 +179,9 @@ changes what they see at the next update of the pages.
 
 "Reviewing now" is what their reporter or Claude Code hook says
 ([Work in progress](dashboard.md)); "lately" is the last 14 days of review
-comments. An issue to test that their QA level shows is shown as an issue
+comments. A founder (hub.config.yaml `founders.team`) also sees the PRs that
+wait on the founders' approval, at any PR level but none: GitHub asks them
+for it, as a review asked of them, and it is a move of theirs in Today. An issue to test that their QA level shows is shown as an issue
 too, and so is an issue offered to them to take, or one they claimed
 ([Contribute](dashboard.md#contribute)), whatever their issues level. A
 claim keeps showing them its issue until it ends (a planner's **Release**

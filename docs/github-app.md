@@ -58,7 +58,7 @@ Organisation:
 | Permission | Access         | Why                                                                                                                                                                                                                                                                           |
 | ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Projects   | Read and write | the **Aurora Team Planning** board: its Status and QA fields; write: its Status, Todo ⇄ In progress for a claim, Done on a close from the issue panel and back to Todo on a reopen, never out of Triage; and the QA field a planner names ([writes](writes.md#a-planners-qa)) |
-| Members    | Read           | the sign-in teams' membership at sign-in and hourly after, the People lists, and the organisation's teams for the planners to add one                                                                                                                                         |
+| Members    | Read           | the sign-in teams' membership at sign-in and hourly after, the People lists, the organisation's teams for the planners to add one, and the founders team's members and review requests (hourly)                                                                               |
 
 ### Events
 

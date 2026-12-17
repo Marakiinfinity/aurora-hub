@@ -622,6 +622,13 @@ it got to Triage. A project
 item never takes the place of the planner's own part in the same PR or
 issue: a stuck PR that is next for them to review stays a review of theirs.
 
+A founder's move (**Approve on GitHub**, `founder-review`) is a PR waiting
+on the founders ([Pull requests](#pull-requests)), for each member of the
+team (read from GitHub hourly), whatever their role, never their own PR, and
+not limited by Focus only: GitHub won't merge it before one of them
+approves. Its author sees it In flight, **Waiting for a founder**. A
+maintainer isn't asked to merge it until then.
+
 Within a stage, the queue's order ([priorities](priorities.md)); sessions
 come first in Act now, the next reviews keep the queue's order, and quiet
 issues come first in In flight. A PR waits since it entered its place
@@ -1165,11 +1172,25 @@ address leads here, and the dashboard's five PR cards.
 | Waiting on the author | a draft, red CI, or changes were asked  | 3 days, 7 days    |
 | To review             | none of the others: no verdict yet      | 3 days, 7 days    |
 | Needs a decision      | its review's verdict is ⚠️ or ❌        | 2 days, 5 days    |
+| Waiting on a founder  | ✅, and a founder's approval is missing | 2 days, 5 days    |
 | Ready to merge        | its review's verdict is ✅              | 1 day, 3 days     |
 | Merge queue           | in the merge queue, or auto-merge is on | 2 hours, 6 hours  |
 
+**Waiting on a founder**: in the Viewer, a PR that touches a path of
+`.github/CODEOWNERS` gets the founders team asked for its review, and the
+ruleset of `main` blocks its merge until a founder other than its author
+approves it on GitHub (the automated check asks them too, on a doubt).
+GitHub's own review decision doesn't say it, so the Hub reads the teams
+asked (pending, or in the PR's timeline: GitHub drops the request once a
+member comments) and the reviews made on behalf of each
+(`src/domain/team-reviews.ts`). A ✅ PR the founders were asked for waits
+here until one of them approves; changes asked on the team's behalf undo an
+approval. Before its review, its row carries a **founder review** tag. The
+team is hub.config.yaml `founders.team` (`founders`). The lane shows only
+when a PR is in it, like every lane.
+
 A PR's time in its lane runs from when it joined the merge queue, from when
-its last review was posted (Needs a decision, Ready to merge, and an
+its last review was posted (Needs a decision, Waiting on a founder, Ready to merge, and an
 auto-merge request), from when changes were asked for, and otherwise from
 its author's last commit (merges of `main` left out). The Hub doesn't know
 when CI turned red: red CI counts from the commit. An auto-merge request
@@ -1181,11 +1202,11 @@ By lane, each under its heading with how many are slow and stuck, the
 longest in a lane first (the merge queue by position); PRs on hold or
 waiting for a review slot are out of the pipeline and come last, **On
 hold**. A row says what the PR waits on when it needs someone (red CI, a
-conflict, changes asked, a decision, runs to approve), and nothing more
+conflict, changes asked, a decision, a founder, runs to approve), and nothing more
 when all is well; its age is its time in the lane, amber when slow and red
 when stuck. Ages are worked out whenever the Hub recomputes, at least every
 10 minutes while it reads GitHub. Its tags: the best board Priority of the
-issues it closes, and who reviews it now or Contributor. A decision's row
+issues it closes, a founder review to come, and who reviews it now or Contributor. A decision's row
 keeps its review's reason and "For the human to decide" bullets, with a
 link to the review. A PR whose runs wait for a maintainer's approval says
 so first: nothing else moves until they do. A held PR's age is its last
