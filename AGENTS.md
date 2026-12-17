@@ -104,8 +104,9 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
 
 1. **Start**: `scripts/new-task.sh`, then look for an issue that covers the
    task ([Issues](#issues)), even when your human asked for it directly.
-   With the Plan, find the task's item (add it if there is none) and move
-   it to `In Progress` ([The Plan](#the-plan)).
+   With the Plan, find the task's item (add it if there is none), move
+   it to `In Progress` and assign it to your human
+   ([The Plan](#the-plan)).
 2. **Develop** in small commits, with tests for the rules
    (CONTRIBUTING.md, "Pull requests").
 3. **Check**: the commands of [Before a pull request](#before-a-pull-request)
@@ -130,8 +131,9 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
    ([Reviews](#reviews)).
 8. **After the merge**: end the task (`scripts/end-task.sh`); with the
    Plan, move its item to `Done`, or to `Needs finished` when a check on a
-   deployment is left. An issue the pull request said `Closes` is closed by
-   GitHub: check that its Status is `Done`. One it said `Refs` stays open
+   deployment is left, and take its assignee off. An issue the pull
+   request said `Closes` is closed by GitHub: check that its Status is
+   `Done`. One it said `Refs` stays open
    until what is left is done ([Issues](#issues)). Then tell your human
    what changed, the state of the issue, and what they still have to check
    on their deployment.
@@ -166,14 +168,24 @@ Plan](#without-the-plan).
   once the pull request is merged, `Done`, or `Needs finished` when your
   human has to check it on a deployment. A `Needs finished` item becomes
   `Done` only once your human says the check passed.
+- **Who holds an item** is said three ways. Its **assignee** is who is
+  on it now: the maintainer whose task it is, from `In Progress` until
+  the pull request is merged, or while they check it on a deployment;
+  no one in the other columns. The **`GitHub owner`** field is the
+  author of the task's pull request, set once it is open, on the task's
+  item only (a sub-item has none until someone takes it as a task of its
+  own); a contributor who is not one of its choices yet gets one added.
+  Its **delegate** is an agent of the Plan the item is handed to, such as
+  the deployment checker; an agent may start a run for each item handed
+  to it, so hand items over one at a time.
 - **Your task's items only**: add and move your own task's item and its
   sub-items. Two exceptions: a `Needs finished` item your human says
   passed its check, which you move to `Done`; and the lines a merged pull
   request of someone else's lists, which you file when your human merges
   it ([Without the Plan](#without-the-plan)). Any other item you find
   wrong is reported to your human.
-  Never change an item's priority, cycle or assignee unless your human
-  asks.
+  Never change an item's priority or cycle, nor another task's assignee,
+  `GitHub owner` or delegate, unless your human asks.
 - Every task has its item, except Dependabot's pull requests and a change
   with nothing to remember (a typo).
 - An item's text follows rule 2 like the repository: no secret and no
@@ -185,7 +197,8 @@ A contributor, or an agent whose tool has no Plan connector, writes what
 is left under the pull request's `## Limits and follow-up`, one line
 each, what to check once deployed included. A maintainer files them in
 the Plan when the pull request is merged: the task's item (added if there
-is none), in `Done`, or in `Needs finished` with the check written in it;
+is none), in `Done`, or in `Needs finished` with the check written in it,
+its `GitHub owner` set to the pull request's author and no assignee;
 and each other line that has no `AH-<n>` yet as one of its sub-items. A
 line with an `AH-<n>` is filed already.
 
