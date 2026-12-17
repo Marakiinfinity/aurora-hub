@@ -40,7 +40,9 @@ test('every open PR once, by lane, the stuck flagged and the held last', async (
 test('a reviewed PR waits on a founder; one not reviewed yet says it will', async ({ page }) => {
   await page.goto('/auth/login?next=%2Fpulls');
   const founder = lane(page, 'Waiting on a founder');
-  await expect(founder.locator('.row', { hasText: '#49' })).toBeVisible();
+  // Reviewed, but GitHub won't merge it yet: never "Ready to merge".
+  await expect(founder.locator('.row', { hasText: '#49' })).toContainText('Waiting for a founder');
+  await expect(founder.locator('.row', { hasText: '#49' })).not.toContainText('Ready to merge');
   // #45 is not reviewed yet: still to review, tagged for what comes after.
   await expect(lane(page, 'To review').locator('.row', { hasText: '#45' })).toContainText('founder review');
   // A PR the founders were never asked for carries no tag.
@@ -60,6 +62,7 @@ test("a PR waiting on a founder is in each founder's Act now", async ({ page, co
   await page.goto('/auth/login?next=%2Ftoday');
   const row = page.getByRole('region', { name: 'Act now' }).locator('.row', { hasText: '#49' });
   await expect(row).toContainText('Approve on GitHub');
+  await expect(row).not.toContainText('Ready to merge');
 });
 
 test('views narrow it, and the sort reorders it', async ({ page }) => {

@@ -317,6 +317,9 @@ export function prReason(pr: PrView): RowProps['reason'] {
   if (pr.conflicting) return { text: 'Conflicts with main', tone: 'danger' };
   if (pr.waiting === 'CHANGES ASKED') return { text: 'Changes asked', tone: 'warn' };
   if (pr.review.state === 'Warn' || pr.review.state === 'Fail') return { text: 'Needs a decision', tone: 'warn' };
+  // Reviewed, but GitHub won't merge it before a founder approves (the Viewer's code owners).
+  if (pr.review.state === 'Ok' && pr.founderReview === 'waiting')
+    return { text: 'Waiting for a founder', tone: 'warn' };
   if (pr.review.state === 'Ok') return { text: 'Ready to merge' };
   if (pr.ci.state === 'Run') return { text: 'CI running' };
   return null;
