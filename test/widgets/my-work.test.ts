@@ -253,6 +253,12 @@ describe('a person’s work', () => {
     expect(item(buildMyWork('dan', s, DEV), 'pr-40')).toBeUndefined();
     expect(item(buildMyWork('alice', { ...s, founders: [] }, DEV), 'pr-40')).toBeUndefined();
     expect(item(buildMyWork('Carol', s, DEV), 'pr-41')?.reason).toBe('founder-review');
+    // Reviewing it already (their reporter says so): approving on GitHub is how that review ends.
+    const reviewing = snap({ ...s, prs: [{ ...waiting(40, 'bob'), reviewing: ['alice'] }] });
+    expect(item(buildMyWork('alice', reviewing, MAINTAINER), 'pr-40')).toMatchObject({
+      reason: 'founder-review',
+      role: 'maintainer',
+    });
   });
 
   it('keeps a PR once, where it presses most: runs to approve before its review', () => {

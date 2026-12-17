@@ -643,6 +643,9 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   if (snap.founders?.some((f) => f.toLowerCase() === l)) {
     for (const p of open) {
       if (same(p.author, login) || placeOf(p, now).lane !== 'founder') continue;
+      // Reviewing it already: approving on GitHub is how that review ends, so this move takes its place.
+      const reviewing = act.findIndex((d) => d.key === `pr-${p.number}` && d.reason === 'reviewing');
+      if (reviewing >= 0) act.splice(reviewing, 1);
       act.push(
         prItem(p, {
           relation: 'reviewer',

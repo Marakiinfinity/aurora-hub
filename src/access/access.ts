@@ -557,9 +557,7 @@ export function visibilityFor(
     issueOf: (n) => known.get(n),
     reviewed: (n) => reviewed.has(n),
     // From the snapshot, not the PR's facts: a PR's panel, search and the Showcase check a database row.
-    foundersWait: (snap.founders ?? []).some((f) => same(f, access.login))
-      ? (n) => waiting.has(n)
-      : undefined,
+    foundersWait: (snap.founders ?? []).some((f) => same(f, access.login)) ? (n) => waiting.has(n) : undefined,
     offered: (n) => offered.has(n) || claimed.has(n),
     areas: areasOf(priorities, access.login),
     areaEpics: areaEpicsOf(priorities, access.login),

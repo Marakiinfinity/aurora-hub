@@ -136,7 +136,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: after the first reconcile, of the open Viewer PRs requested from `founders` as code owners (Aurora-Viewer#6624, #6623, #6619, #6618, #6585 and #6584 on 2026-12-16), those reviewed ✅ show in Waiting on a founder and the others carry the tag, Aurora-Viewer#6625 and #6599 (asked by hand) don't, and a founder signed in to the Hub sees the waiting ones in Act now; once a founder approves on GitHub, the PR moves to Ready to merge.
   - ⬜ Later: no notification choice for a founder's move yet (Settings' choices are unchanged).
   - ⬜ Later: a founder who can't sign in to the Hub (on no sign-in team) gets no move; the lane still shows to everyone else.
-  - ⬜ Later: PRs stored before the deployment have no "asked as code owners" until their next read (the first reconcile reads every open PR again).
+  - ⬜ Later: whether the founders were asked as code owners is known only while their request is pending: a PR whose request GitHub dropped (a founder reviewed without approving) before the Hub first read it stays out of the lane. The timeline's request event doesn't say it; reading `.github/CODEOWNERS` against the PR's files would.
+  - ⬜ Later: the read takes the first 10 pending requests, the last 30 request events and the latest 20 reviews (one per reviewer), without paging: a PR past those has its founders' review read wrong.
 
 ## Access
 
