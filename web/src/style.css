@@ -4486,7 +4486,7 @@ a.person-link:hover {
 }
 /* The seven figures: four a row, two on a narrower screen, the first (with its stages' bar)
    two wide, so the grid has no hole; one a row on a phone. Under 1100 px they fold into one
-   line (ControlRoom.tsx), as Needs you comes first. */
+   line (ControlRoom.tsx), so Needs you shows right under them. */
 .plan-cards {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

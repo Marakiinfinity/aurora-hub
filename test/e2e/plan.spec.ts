@@ -86,6 +86,16 @@ test("the Team page is the planners', not a dev's", async ({ page, context }) =>
   }
 });
 
+test('on a wide screen the Control room opens on its seven Flow tiles, above Needs you', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/auth/login?next=/plan');
+  const flow = page.getByRole('region', { name: 'Flow' });
+  await expect(flow.locator('.tile')).toHaveCount(7);
+  const needsYou = page.getByRole('heading', { name: 'Needs you' });
+  const [flowBox, needsBox] = [await flow.boundingBox(), await needsYou.boundingBox()];
+  expect(flowBox && needsBox && flowBox.y < needsBox.y).toBe(true);
+});
+
 test('under 1100 px the Control room opens on Needs you, its seven figures folded into one line', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/auth/login?next=/plan');

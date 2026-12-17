@@ -105,6 +105,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: Undo of Never mind on Contribute claims the issue again (the owner's choice over a confirm): once its GitHub assignment had gone out, that is a second assignment and Status move, and, for someone GitHub can't assign without it, a second "I'm taking this one."
   - ⬜ Later: the Test bench's crash panel says "No new crash" to a QA whose access hides the crashes: the bench model doesn't say whether crashes were readable (a server change).
   - ⬜ Later: minor points from the review: a closed PR on an idea shows the open-PR icon (with a "closed" tag); Offers' rows no longer show their labels; Builds skips a heading level; focus goes to the page after a row is removed.
+- ✅ The Control room opens on its Flow again, at the owner's word: the polish sweep had moved the seven tiles under Needs you, Triage and Team load on a wide screen. Under 1100 px they stay folded into one line at the top (No issue; task `control-room-flow-top`).
 
 ## Priorities
 

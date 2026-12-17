@@ -343,8 +343,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
 /api/plan`, `src/widgets/control-room.ts`), for the planners only;
 it reads the whole snapshot, which a planner sees anyway. It opens on
-**Needs you**, with Team load beside it, then the Triage inbox, the seven
-flow tiles and Steering.
+the seven flow tiles, then **Needs you**, with Team load beside it, the
+Triage inbox and Steering.
 
 - **Flow**, seven tiles, four a row (two on a narrower screen, one on a
   phone; the first, with its stages' bar, two wide, so the grid has no
