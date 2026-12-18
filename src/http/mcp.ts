@@ -184,7 +184,7 @@ export const TOOLS: Tool[] = [
     name: 'search',
     title: 'Search',
     description:
-      'Pull requests, issues, milestones and TASKS.md lines holding the words, with filters such as ' +
+      "Pull requests, issues, milestones and the Viewer's tasks (It's a Plan) holding the words, with filters such as " +
       '`author:`, `label:`, `is:open`, `pr:` or `issue:`.',
     inputSchema: {
       type: 'object',

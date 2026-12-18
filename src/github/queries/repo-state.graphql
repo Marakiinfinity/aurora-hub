@@ -1,6 +1,6 @@
 # Everything about the repository that is not a PR or an issue, in one
-# request: the default branch's head and CI, the TASKS.md blob id (re-read
-# only when it changes), milestones and the latest releases.
+# request: the default branch's head and CI, milestones and the latest
+# releases.
 query RepoState($owner: String!, $name: String!) {
   rateLimit {
     cost
@@ -12,11 +12,6 @@ query RepoState($owner: String!, $name: String!) {
       name
       target {
         ...HeadFields
-      }
-    }
-    tasks: object(expression: "HEAD:TASKS.md") {
-      ... on Blob {
-        oid
       }
     }
     milestones(first: 100, states: [OPEN, CLOSED], orderBy: { field: NUMBER, direction: DESC }) {

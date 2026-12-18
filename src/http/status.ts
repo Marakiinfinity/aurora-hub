@@ -133,7 +133,8 @@ export async function registerStatus(app: FastifyInstance, o: StatusOptions) {
         backfillAt: at('backfill'),
         reconcileAt: at('reconcile'),
         issuesAt: at('issues'),
-        tasksAt: at('tasks', 'fetchedAt'),
+        // A read of It's a Plan's (it counts its tasks), not the TASKS.md read a Hub kept before.
+        tasksAt: typeof meta('tasks')?.count === 'number' ? at('tasks', 'fetchedAt') : null,
         quota: quota ? { remaining: Number(quota.remaining), at: String(quota.at) } : null,
       },
       webhooks: {

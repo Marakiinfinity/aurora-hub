@@ -24,11 +24,11 @@ import {
 import { liveClaims, withClaims } from '../domain/contribute.js';
 import { net } from '../domain/dotnet-regex.js';
 import { linkedIssues } from '../domain/issue-refs.js';
+import type { TasksSummary } from '../domain/plan-tasks.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import { type PostedReview, weekCounts, weekStart } from '../domain/priorities.js';
 import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
-import type { TasksSummary } from '../domain/tasks.js';
 import { founderReviewOf } from '../domain/team-reviews.js';
 import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
@@ -752,7 +752,11 @@ async function loadPhase2(
       startedAt: j.startedAt ? iso(j.startedAt) : null,
       completedAt: j.completedAt ? iso(j.completedAt) : null,
     })),
-    tasks: (tasks?.value as (TasksSummary & { fetchedAt?: string }) | null) ?? null,
+    // Only a read of It's a Plan's (it counts its tasks): not the TASKS.md summary a Hub kept before.
+    tasks:
+      typeof (tasks?.value as { count?: unknown } | null)?.count === 'number'
+        ? (tasks?.value as TasksSummary & { fetchedAt?: string; count: number })
+        : null,
     activity: {
       merged: human(merged.filter((p) => p.mergedAt)).map((p) => ({
         number: p.number,

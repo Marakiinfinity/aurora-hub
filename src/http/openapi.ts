@@ -212,7 +212,7 @@ export function openApi() {
       '/api/prs/{number}': brief('One PR: its branch, checks, last review; merged and closed ones too', 'one-pr', {
         parameters: [number('PR')],
       }),
-      '/api/search': brief('PRs, issues, milestones and TASKS.md lines for words and filters', 'search', {
+      '/api/search': brief("PRs, issues, milestones and the Viewer's tasks for words and filters", 'search', {
         parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }],
       }),
     },
