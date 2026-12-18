@@ -5,6 +5,7 @@ import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
+import { repos } from '../../src/db/schema.js';
 import { numberOf } from '../../src/http/search.js';
 import { buildServer } from '../../src/http/server.js';
 import { setNickname } from '../../src/people/profiles.js';
@@ -153,6 +154,13 @@ const search = async (q: string) =>
   ).json();
 
 describe('search', () => {
+  it("finds the tasks before GitHub's first read has stored the repository", async () => {
+    await db.delete(repos);
+    const r = await search('rain');
+    expect([r.prs, r.issues, r.milestones]).toEqual([[], [], []]);
+    expect(r.tasks.map((t: { title: string }) => t.title)).toEqual(['Rain sound', 'Snow drifts', 'Rain shader']);
+  });
+
   it('finds PRs, issues, milestones and tasks, open first, bots left out', async () => {
     const r = await search('rain');
     expect(r.prs.map((p: { number: number }) => p.number)).toEqual([4732, 4733]);
@@ -169,6 +177,9 @@ describe('search', () => {
     });
     // By its identifier, or the number alone.
     expect((await search('AV-3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
+    expect((await search('3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
+    // Another project's prefix is not this task.
+    expect((await search('AH-3')).tasks).toEqual([]);
     expect((await search('is:task priority:high')).tasks.map((t: { title: string }) => t.title)).toEqual([
       'Snow drifts',
     ]);

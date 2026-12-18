@@ -343,7 +343,9 @@ export function Tasks() {
           loading
         )
       ) : !data.source ? (
-        <p className="empty">The Hub reads no It's a Plan project: hub.config.yaml has no plan.</p>
+        <p className="empty">
+          The Hub reads no It's a Plan project: it needs the plan block of hub.config.yaml and its key (PLAN_API_KEY).
+        </p>
       ) : data.sections.length === 0 ? (
         <p className="empty">The tasks aren't read yet.</p>
       ) : (

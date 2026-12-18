@@ -232,12 +232,14 @@ if (config.plan && config.planApiKey) {
     {
       db,
       plan: createPlanClient({ apiUrl: config.plan.apiUrl, project: config.plan.project, key: config.planApiKey }),
+      project: config.plan.project,
       rules: { areas: config.ideas.areas, gridCheckColumn: config.plan.gridCheckColumn },
       onChanged: () => widgets.schedule(),
       log: (msg, extra) => log.warn({ err: extra }, msg),
     },
     config.plan.everyMinutes * 60_000,
   );
+  await planJobs.prepare();
   planJobs.start();
 } else if (config.plan) log.warn('plan is set but PLAN_API_KEY is not: no Tasks list');
 

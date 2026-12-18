@@ -3,10 +3,13 @@
 // the issue changed last; when it is another one, or an hour went by (an
 // issue deleted changes nothing else), the project's setup and its whole
 // board are read again and replace the stored tasks (plan_tasks), with
-// their summary in sync_meta `tasks` for the Tasks widget.
+// their summary in sync_meta `tasks` for the Tasks widget. The stored tasks
+// name their project: another one configured, they are dropped at start,
+// never shown with the new project's links.
 
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { planTasks } from '../db/schema.js';
+import { planTasks, syncMeta } from '../db/schema.js';
 import { type PlanTask, summarize, type TaskRules, toTasks } from '../domain/plan-tasks.js';
 import { getMeta, setMeta } from '../sync/sync.js';
 import type { PlanApi, PlanNewest } from './client.js';
@@ -17,6 +20,8 @@ export const FULL_READ_MS = 60 * 60_000;
 export interface PlanSyncContext {
   db: Db;
   plan: PlanApi;
+  /** The project's ref (hub.config.yaml `plan.project`): what the stored tasks belong to. */
+  project: string;
   rules: TaskRules;
   /** After the stored tasks changed: the widgets recompute. */
   onChanged?: () => Promise<void> | void;
@@ -25,6 +30,8 @@ export interface PlanSyncContext {
 
 /** What sync_meta `tasks` holds. */
 export interface StoredTasksMeta {
+  /** The project read. */
+  project: string;
   fetchedAt: string;
   newest: PlanNewest | null;
   count: number;
@@ -50,6 +57,7 @@ export async function syncPlanTasks(ctx: PlanSyncContext, force = false, at = ne
   const stored = (await getMeta(ctx.db, 'tasks')) as Partial<StoredTasksMeta> | null;
   const newest = await ctx.plan.newest();
   const fresh =
+    stored?.project === ctx.project &&
     !!stored?.fetchedAt &&
     at.getTime() - new Date(stored.fetchedAt).getTime() < FULL_READ_MS &&
     stored.newest?.id === newest?.id &&
@@ -59,6 +67,7 @@ export async function syncPlanTasks(ctx: PlanSyncContext, force = false, at = ne
   const tasks = toTasks(issues, setup, ctx.rules);
   await storePlanTasks(ctx.db, tasks);
   const meta: StoredTasksMeta & ReturnType<typeof summarize> = {
+    project: ctx.project,
     fetchedAt: at.toISOString(),
     newest,
     count: tasks.length,
@@ -66,6 +75,21 @@ export async function syncPlanTasks(ctx: PlanSyncContext, force = false, at = ne
   };
   await setMeta(ctx.db, 'tasks', meta);
   await ctx.onChanged?.();
+  return true;
+}
+
+/**
+ * Drops the stored tasks and their summary when they are another project's
+ * (the configured one changed) or TASKS.md's, kept by a Hub from before.
+ * True when it dropped them.
+ */
+export async function forgetOtherProject(db: Db, project: string): Promise<boolean> {
+  const stored = (await getMeta(db, 'tasks')) as Partial<StoredTasksMeta> | null;
+  if (!stored || stored.project === project) return false;
+  await db.transaction(async (tx) => {
+    await tx.delete(planTasks);
+    await tx.delete(syncMeta).where(eq(syncMeta.key, 'tasks'));
+  });
   return true;
 }
 
@@ -78,6 +102,11 @@ export class PlanTaskJobs {
     private ctx: PlanSyncContext,
     private everyMs: number,
   ) {}
+
+  /** Before the routes answer: the stored tasks are the configured project's, or none. */
+  async prepare() {
+    await forgetOtherProject(this.ctx.db, this.ctx.project);
+  }
 
   start() {
     void this.tick(true);

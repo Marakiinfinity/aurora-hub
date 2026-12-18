@@ -318,10 +318,11 @@ export async function search(
             and(
               ...taskFilters,
               ...words.map((w) => {
-                const n = numberOf(w.replace(/^[a-z]+-/i, ''));
                 const text = or(sql`${t.title} ilike ${like(w)}`, sql`${t.text} ilike ${like(w)}`) as SQL;
-                // AV-123, or its number alone.
-                return /^([a-z]+-)?\d+$/i.test(w) && n != null ? (or(eq(t.number, n), text) as SQL) : text;
+                // AV-123 is that task (its project's prefix too); 123 alone, the task of that number.
+                if (/^[a-z]+-\d+$/i.test(w)) return or(sql`lower(${t.identifier}) = ${w.toLowerCase()}`, text) as SQL;
+                const n = /^\d+$/.test(w) ? numberOf(w) : null;
+                return n != null ? (or(eq(t.number, n), text) as SQL) : text;
               }),
             ),
           )
@@ -524,9 +525,10 @@ export async function registerSearch(app: FastifyInstance, o: SearchOptions) {
     const q = (req.query as { q?: unknown }).q;
     const me = (req.user as { login: string } | null)?.login ?? null;
     const id = await repo();
-    if (id == null) return empty(parseSearch(q, me));
     const { v } = await o.widgets.view(viewerOf(req));
-    return search(o.db, id, q, { repo: o.repo, bots: o.bots, plan: o.plan, me, v });
+    // Before GitHub's first read the repository has no row: no PR, issue or
+    // milestone matches an id no row has, while the tasks (It's a Plan's) still do.
+    return search(o.db, id ?? -1, q, { repo: o.repo, bots: o.bots, plan: o.plan, me, v });
   });
   app.get('/api/search/values', guarded, async (req, reply) => {
     const { key, q } = req.query as { key?: string; q?: string };

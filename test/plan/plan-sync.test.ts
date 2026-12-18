@@ -4,7 +4,7 @@ import { FileConfig, secret } from '../../src/config/config.js';
 import type { Db } from '../../src/db/client.js';
 import { planTasks, syncMeta } from '../../src/db/schema.js';
 import { createPlanClient, type PlanApi } from '../../src/plan/client.js';
-import { FULL_READ_MS, syncPlanTasks } from '../../src/plan/sync.js';
+import { FULL_READ_MS, forgetOtherProject, syncPlanTasks } from '../../src/plan/sync.js';
 import { setMeta } from '../../src/sync/sync.js';
 import { testDb } from '../helpers/db.js';
 import { AREAS, planProject } from '../helpers/plan.js';
@@ -83,7 +83,13 @@ describe('the tasks sync', () => {
       { title: 'Rain', section: 'Rendering', areas: ['render'], state: 'gridCheck' },
     ]);
     let changed = 0;
-    const ctx = { db, plan, rules: { areas: AREAS, gridCheckColumn: 'Grid check' }, onChanged: () => void changed++ };
+    const ctx = {
+      db,
+      plan,
+      project: 'team.AV',
+      rules: { areas: AREAS, gridCheckColumn: 'Grid check' },
+      onChanged: () => void changed++,
+    };
     const t0 = new Date('2026-12-18T10:00:00Z');
 
     expect(await syncPlanTasks(ctx, false, t0)).toBe(true);
@@ -93,6 +99,7 @@ describe('the tasks sync', () => {
     ]);
     const [meta] = await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks'));
     expect(meta?.value).toMatchObject({
+      project: 'team.AV',
       fetchedAt: t0.toISOString(),
       count: 2,
       sections: [
@@ -122,8 +129,26 @@ describe('the tasks sync', () => {
   it('reads the board over the TASKS.md summary a Hub kept before', async () => {
     await setMeta(db, 'tasks', { oid: 'blob-1', fetchedAt: new Date().toISOString(), sections: [], priority: [] });
     const { plan, state } = fakePlan([{ title: 'Fog' }]);
-    expect(await syncPlanTasks({ db, plan, rules: { areas: AREAS, gridCheckColumn: 'Grid check' } })).toBe(true);
+    const ctx = { db, plan, project: 'team.AV', rules: { areas: AREAS, gridCheckColumn: 'Grid check' } };
+    expect(await syncPlanTasks(ctx)).toBe(true);
     expect(state.boards).toBe(1);
+  });
+
+  it("drops another project's tasks at start, and reads the configured one even with nothing changed", async () => {
+    const { plan, state } = fakePlan([{ title: 'Fog' }]);
+    const rules = { areas: AREAS, gridCheckColumn: 'Grid check' };
+    await syncPlanTasks({ db, plan, project: 'team.AV', rules });
+    expect(await forgetOtherProject(db, 'team.AV')).toBe(false);
+    expect(await db.select().from(planTasks)).toHaveLength(1);
+
+    // The configuration names another project: its links must never meet AV's numbers.
+    expect(await forgetOtherProject(db, 'team.XY')).toBe(true);
+    expect(await db.select().from(planTasks)).toEqual([]);
+    expect(await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks'))).toEqual([]);
+    // A stored read of another project is never fresh.
+    await syncPlanTasks({ db, plan, project: 'team.AV', rules });
+    expect(await syncPlanTasks({ db, plan, project: 'team.XY', rules })).toBe(true);
+    expect(state.boards).toBe(3);
   });
 });
 
