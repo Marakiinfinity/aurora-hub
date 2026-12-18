@@ -1,11 +1,13 @@
 // Forget this PC (POST /api/work/machines/forget, src/work/report.ts): an
 // offline PC leaves the Hub at once with its tasks and its Agents lane,
-// instead of after two weeks of silence. On My machines for one's own PCs, on
-// the Agents page for a maintainer's or a planner's view of anyone's. Asked
-// first, in place: nothing brings it back but its reporter running again.
+// instead of after two weeks of silence. On My machines and the Agents page
+// for one's own PCs, and on the Agents page for anyone's to a maintainer or a
+// planner. Asked first, in place: nothing brings it back but its reporter
+// running again.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState } from 'react';
+import { announce } from './announce';
 import { ConfirmLine } from './ConfirmLine';
 import { api } from './Priorities';
 
@@ -51,6 +53,8 @@ export function useForgetPc({
         setBusy(true);
         api<null>('/api/work/machines/forget', { method: 'POST', body: JSON.stringify({ machine, login }) })
           .then(() => {
+            // Its row goes, and the focus with it: said aloud instead.
+            announce(`${whose} forgotten`);
             // My machines and Today follow the widgets the server pushes; the lanes and versions are read again.
             void queries.invalidateQueries({ queryKey: ['lanes'] });
             void queries.invalidateQueries({ queryKey: ['status'] });

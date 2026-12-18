@@ -159,6 +159,20 @@ describe('POST /api/work/machines/forget', () => {
     expect(lanes.forgetsAll).toBe(true);
   });
 
+  it('forgets a PC that has only its lane left, or its row but no lane; your own login in any case', async () => {
+    await report(ALICE, 'old');
+    await report(ALICE, 'gone');
+    await silent(ALICE, 'old', 60);
+    await silent(ALICE, 'gone', 60);
+    await db.delete(agentReporters).where(and(eq(agentReporters.userId, ALICE.id), eq(agentReporters.machine, 'old')));
+    await db.delete(agentSpans).where(and(eq(agentSpans.userId, ALICE.id), eq(agentSpans.machine, 'gone')));
+
+    expect((await forget(ALICE, ['dev'], { machine: 'old', login: 'ALICE' })).statusCode).toBe(204);
+    expect(await held(ALICE, 'old')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
+    expect((await forget(ALICE, ['dev'], { machine: 'gone' })).statusCode).toBe(204);
+    expect(await held(ALICE, 'gone')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
+  });
+
   it('refuses a page elsewhere, no session and a body with no PC', async () => {
     await report(ALICE, 'desk');
     await silent(ALICE, 'desk', 60);

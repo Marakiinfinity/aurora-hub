@@ -281,18 +281,19 @@ export async function forgetMachine(
   machine: string,
   now: Date,
 ): Promise<'forgotten' | 'online' | 'unknown'> {
+  // Offline in the delete itself: a report that lands between a check and the delete can't be lost.
+  const offlineBefore = new Date(now.getTime() - OFFLINE_MS).toISOString();
+  const pc = and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine));
   return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ reportedAt: agentReporters.reportedAt })
-      .from(agentReporters)
-      .where(and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine)))
-      .for('update');
-    if (row && now.getTime() - Date.parse(row.reportedAt) < OFFLINE_MS) return 'online';
     // Its tasks go with it (agent_tasks' foreign key).
     const reporters = await tx
       .delete(agentReporters)
-      .where(and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine)))
+      .where(and(pc, lt(agentReporters.reportedAt, offlineBefore)))
       .returning({ machine: agentReporters.machine });
+    if (!reporters.length) {
+      const [still] = await tx.select({ machine: agentReporters.machine }).from(agentReporters).where(pc);
+      if (still) return 'online';
+    }
     const spans = await tx
       .delete(agentSpans)
       .where(and(eq(agentSpans.userId, userId), eq(agentSpans.machine, machine)))

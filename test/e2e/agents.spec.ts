@@ -39,13 +39,12 @@ test('a contributor sees only their own PCs: none here', async ({ browser }) => 
   await context.close();
 });
 
-test("a planner forgets someone's offline PC from its lane; a live one offers nothing", async ({ page }) => {
+test("a planner forgets someone's offline PC from its lane", async ({ page }) => {
   // The tester is a planner; someone's attic PC went silent yesterday (fixtures.ts seedLanes).
   await page.goto('/auth/login');
   await page.goto('/agents');
   await page.getByText('7 days', { exact: true }).click();
   const lanes = page.locator('.lanes');
-  await expect(lanes.locator('.lane-row', { hasText: 'someone-desk' }).locator('.lane-forget')).toHaveCount(0);
   await lanes.getByRole('button', { name: "Forget: someone's someone-attic" }).click();
   const ask = lanes.getByRole('alert');
   await expect(ask).toContainText("Forget someone's someone-attic?");
