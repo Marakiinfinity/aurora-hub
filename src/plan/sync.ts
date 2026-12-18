@@ -37,8 +37,12 @@ export interface StoredTasksMeta {
   count: number;
 }
 
-/** Replaces the stored tasks with these. */
-export async function storePlanTasks(db: Db, tasks: PlanTask[]) {
+/**
+ * Replaces the stored tasks with these, and their summary with `meta` in the
+ * same transaction: stored tasks never outlive or miss the summary that names
+ * their project.
+ */
+export async function storePlanTasks(db: Db, tasks: PlanTask[], meta?: StoredTasksMeta) {
   await db.transaction(async (tx) => {
     await tx.delete(planTasks);
     // In chunks: thousands of tasks, well under Postgres's parameter limit each.
@@ -46,6 +50,7 @@ export async function storePlanTasks(db: Db, tasks: PlanTask[]) {
       const chunk = tasks.slice(i, i + 500);
       if (chunk.length) await tx.insert(planTasks).values(chunk);
     }
+    if (meta) await setMeta(tx, 'tasks', meta);
   });
 }
 
@@ -65,7 +70,6 @@ export async function syncPlanTasks(ctx: PlanSyncContext, force = false, at = ne
   if (fresh && !force) return false;
   const [setup, issues] = await Promise.all([ctx.plan.setup(), ctx.plan.board()]);
   const tasks = toTasks(issues, setup, ctx.rules);
-  await storePlanTasks(ctx.db, tasks);
   const meta: StoredTasksMeta & ReturnType<typeof summarize> = {
     project: ctx.project,
     fetchedAt: at.toISOString(),
@@ -73,19 +77,20 @@ export async function syncPlanTasks(ctx: PlanSyncContext, force = false, at = ne
     count: tasks.length,
     ...summarize(tasks),
   };
-  await setMeta(ctx.db, 'tasks', meta);
+  await storePlanTasks(ctx.db, tasks, meta);
   await ctx.onChanged?.();
   return true;
 }
 
 /**
- * Drops the stored tasks and their summary when they are another project's
- * (the configured one changed) or TASKS.md's, kept by a Hub from before.
- * True when it dropped them.
+ * Drops the stored tasks and their summary unless the summary names the
+ * configured project: another project's (the configuration changed), TASKS.md's
+ * kept by a Hub from before, or tasks with no summary at all. True when it
+ * dropped them.
  */
 export async function forgetOtherProject(db: Db, project: string): Promise<boolean> {
   const stored = (await getMeta(db, 'tasks')) as Partial<StoredTasksMeta> | null;
-  if (!stored || stored.project === project) return false;
+  if (stored?.project === project) return false;
   await db.transaction(async (tx) => {
     await tx.delete(planTasks);
     await tx.delete(syncMeta).where(eq(syncMeta.key, 'tasks'));
