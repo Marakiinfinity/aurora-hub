@@ -10,6 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
+import { useForgetPc } from './forgetPc';
 import { linkHint, reporterKind, setupNotes } from './format';
 import { Reporter } from './Settings';
 import { OpenSession, useSessionLinks } from './sessionLinks';
@@ -150,6 +151,8 @@ function Machine({
 }) {
   const { machine, reportedAt } = m;
   const id = useId();
+  // An offline PC alone: one still reporting would come back at its next report.
+  const forget = useForgetPc({ machine, offline });
   const tasks = person.tasks.filter((t) => t.machine === machine);
   const main = person.mainSessions.find((s) => s.machine === machine)?.sessions ?? [];
   // An offline PC's sessions are their last known state, not waiting now: Today leaves them out too.
@@ -179,7 +182,9 @@ function Machine({
             {waiting} session{waiting === 1 ? '' : 's'} wait{waiting === 1 ? 's' : ''} for you
           </span>
         ) : null}
+        {forget.button}
       </header>
+      {forget.line}
       <Setup m={m} version={version} />
       {tasks.length || main.length ? (
         <ul className="rows">

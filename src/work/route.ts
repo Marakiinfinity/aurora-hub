@@ -17,14 +17,17 @@
 //   GET /api/work/asks    → {asks}: what the reader's own sessions wait on, which
 //                           they may answer from here (./asks.ts);
 //   POST /api/work/asks/:id/answer {behavior, message?, answers?} answers one.
+//   POST /api/work/machines/forget {machine, login?} → 204: forgets an offline PC
+//                           with its tasks and lane (./report.ts): one's own, or,
+//                           for a maintainer or a planner, anyone's.
 // And for the desktop app's tray, with a `report` token:
 //   PUT /api/work/asks {machine, asks} → {answers}: the PC's asks, and the
 //                           answers given to them here.
 
-import { and, eq, notInArray } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { onTeam } from '../access/access.js';
+import { GITHUB_LOGIN, isPlanner, MAINTAINER_ROLE, onTeam } from '../access/access.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import { collisionsSeen, users } from '../db/schema.js';
@@ -32,12 +35,13 @@ import { reasonsOf } from '../push/reasons.js';
 import { collisionKey, sharedOf } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
+import { OFFLINE_MS } from '../widgets/work.js';
 import { actAnswer } from './act.js';
 import { AskStore, answerBody, asksBody, readAsks } from './asks.js';
 import { buildBriefing } from './briefing.js';
 import { buildLanes, LANE_DAYS, type LanePrInput, loadSpans } from './lanes.js';
 import { loadLinks } from './links.js';
-import { machineName, reportSchema, storeReport } from './report.js';
+import { forgetMachine, machineName, reportSchema, storeReport } from './report.js';
 
 export interface WorkRouteOptions {
   db: Db;
@@ -198,6 +202,35 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     if (!r.ok) return reply.code(r.code).send({ error: r.error });
     return reply.code(204).send();
   });
+  // Forgetting a PC before its two weeks of silence (./report.ts): from the page, never with a token.
+  const forgetBody = z.object({ machine: machineName, login: z.string().regex(GITHUB_LOGIN).optional() });
+  app.post('/api/work/machines/forget', { preHandler: [fromHere, app.requireSession] }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const body = forgetBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'machine: the PC name; login: whose PC' });
+    const user = req.user as SessionUser;
+    const login = body.data.login ?? user.login;
+    let owner = user.id;
+    if (login.toLowerCase() !== user.login.toLowerCase()) {
+      if (!isPlanner(user.roles) && !user.roles.includes(MAINTAINER_ROLE))
+        return reply.code(403).send({ error: "only a maintainer or a planner can forget someone else's PC" });
+      const [row] = await o.db
+        .select({ id: users.githubId })
+        .from(users)
+        .where(sql`lower(${users.login}) = ${login.toLowerCase()}`);
+      if (!row) return reply.code(404).send({ error: `no PC of ${login} here` });
+      owner = row.id;
+    }
+    const r = await forgetMachine(o.db, owner, body.data.machine, now());
+    if (r === 'online')
+      return reply.code(409).send({
+        error: 'it is still reporting: stop its reporter first, then forget it once it shows offline (20 minutes)',
+      });
+    if (r === 'unknown') return reply.code(404).send({ error: `no PC named ${body.data.machine} here` });
+    req.log.info({ login: user.login, owner: login, machine: body.data.machine }, 'PC forgotten');
+    o.onReport?.();
+    return reply.code(204).send();
+  });
   app.get('/api/agents/lanes', { preHandler: app.requireSession }, async (req, reply) => {
     reply.header('cache-control', 'no-store');
     const q = lanesQuery.safeParse(req.query);
@@ -230,7 +263,8 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
         mergedAt: p.mergedAt,
       })),
     ];
-    return buildLanes(rows, prs, { since, now: at, days: q.data.days, team });
+    const forgetsAll = isPlanner(user.roles) || user.roles.includes(MAINTAINER_ROLE);
+    return { ...buildLanes(rows, prs, { since, now: at, days: q.data.days, team }), forgetsAll, offlineMs: OFFLINE_MS };
   });
   app.get('/api/work/briefing', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
     if (!o.workOf || !o.snapshotOf) return reply.code(404).send({ error: 'no work here' });

@@ -30,3 +30,12 @@ export function announceArrival(title: string) {
     regionOf().textContent = said;
   }, GATHER_MS);
 }
+
+/** Says `text` once, politely: what a change did where the thing it changed has gone (a PC forgotten). */
+export function announce(text: string) {
+  // As above: the region in the page before its words.
+  regionOf();
+  setTimeout(() => {
+    regionOf().textContent = text;
+  }, GATHER_MS);
+}

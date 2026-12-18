@@ -92,6 +92,8 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
   const pc = page.locator('section.machine', { has: page.getByRole('heading', { name: 'e2e-laptop' }) });
   await expect(pc).toContainText('Desktop app 0.4.0', { timeout: 5000 });
   await expect(pc).toContainText('1 session waits for you');
+  // Still reporting: nothing to forget (it would come back at its next report).
+  await expect(pc.getByRole('button', { name: /^Forget this PC/ })).toHaveCount(0);
   // The waiting one first, saying what it waits for; the other has no PR yet.
   await expect(pc.locator('.row').first()).toContainText('asks-task');
   await expect(pc.locator('.row').first()).toContainText('Answer Claude: a question');
@@ -126,4 +128,21 @@ test('with no reporter, the page says how to set one up', async ({ page, context
   await page.goto('/auth/login?next=/machines');
   await expect(page.getByRole('heading', { name: 'No reporter on any of your PCs' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create a report token' })).toBeVisible();
+});
+
+test('an offline PC is forgotten from My machines, asked first', async ({ page, context }) => {
+  // someone's PC silent since yesterday (fixtures.ts seedLanes).
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login?next=/machines');
+  const pc = page.locator('section.machine', { has: page.getByRole('heading', { name: 'someone-old-pc' }) });
+  await expect(pc).toContainText('offline');
+  await pc.getByRole('button', { name: 'Forget this PC: someone-old-pc' }).click();
+  const ask = pc.getByRole('alert');
+  await expect(ask).toContainText('Forget someone-old-pc? It leaves the Hub now');
+  // Cancel keeps it; Forget takes it away.
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(pc.getByRole('alert')).toHaveCount(0);
+  await pc.getByRole('button', { name: 'Forget this PC: someone-old-pc' }).click();
+  await pc.getByRole('alert').getByRole('button', { name: 'Forget', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'someone-old-pc' })).toHaveCount(0);
 });
