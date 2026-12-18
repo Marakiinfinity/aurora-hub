@@ -158,7 +158,7 @@ function LaneRow({
   /** Its person, when it isn't the reader. */
   whose?: string;
 }) {
-  const forget = useForgetPc({ machine: lane.machine, login: whose, label: 'Forget' });
+  const forget = useForgetPc({ machine: lane.machine, login: whose, label: 'Forget', offline: forgettable });
   return (
     <>
       <div className={`lane-row${first ? ' lane-first' : ''}`}>
@@ -172,12 +172,12 @@ function LaneRow({
           <span className="lane-machine">
             {lane.machine} <span className="muted">· {nowText(lane)}</span>
           </span>
-          {forgettable ? <span className="lane-forget">{forget.button}</span> : null}
+          {forget.button ? <span className="lane-forget">{forget.button}</span> : null}
         </div>
         <Track lane={lane} since={since} now={now} days={days} />
         <span className="muted lane-total">{summary(lane)}</span>
       </div>
-      {forgettable ? forget.line : null}
+      {forget.line}
     </>
   );
 }

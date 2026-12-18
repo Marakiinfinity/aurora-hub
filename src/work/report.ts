@@ -294,9 +294,11 @@ export async function forgetMachine(
       const [still] = await tx.select({ machine: agentReporters.machine }).from(agentReporters).where(pc);
       if (still) return 'online';
     }
+    // Spans ended before it went offline alone: a report landing now keeps its new sample (all of a
+    // forgotten PC's end by its last report).
     const spans = await tx
       .delete(agentSpans)
-      .where(and(eq(agentSpans.userId, userId), eq(agentSpans.machine, machine)))
+      .where(and(eq(agentSpans.userId, userId), eq(agentSpans.machine, machine), lt(agentSpans.untilAt, offlineBefore)))
       .returning({ id: agentSpans.id });
     return reporters.length || spans.length ? 'forgotten' : 'unknown';
   });

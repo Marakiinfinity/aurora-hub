@@ -152,7 +152,7 @@ function Machine({
   const { machine, reportedAt } = m;
   const id = useId();
   // An offline PC alone: one still reporting would come back at its next report.
-  const forget = useForgetPc({ machine });
+  const forget = useForgetPc({ machine, offline });
   const tasks = person.tasks.filter((t) => t.machine === machine);
   const main = person.mainSessions.find((s) => s.machine === machine)?.sessions ?? [];
   // An offline PC's sessions are their last known state, not waiting now: Today leaves them out too.
@@ -182,9 +182,9 @@ function Machine({
             {waiting} session{waiting === 1 ? '' : 's'} wait{waiting === 1 ? 's' : ''} for you
           </span>
         ) : null}
-        {offline ? forget.button : null}
+        {forget.button}
       </header>
-      {offline ? forget.line : null}
+      {forget.line}
       <Setup m={m} version={version} />
       {tasks.length || main.length ? (
         <ul className="rows">

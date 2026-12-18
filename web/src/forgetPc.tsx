@@ -6,7 +6,7 @@
 // running again.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { announce } from './announce';
 import { ConfirmLine } from './ConfirmLine';
 import { api } from './Priorities';
@@ -16,8 +16,11 @@ export function useForgetPc({
   machine,
   login,
   label = 'Forget this PC',
+  offline,
 }: {
   machine: string;
+  /** It may be forgotten now: a PC that reports again drops a question left open. */
+  offline: boolean;
   /** Whose PC, when it isn't the reader's. */
   login?: string;
   label?: string;
@@ -27,6 +30,12 @@ export function useForgetPc({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // Back online, the question goes: once offline again, it is asked afresh, never shown again by itself.
+  useEffect(() => {
+    if (offline) return;
+    setAsking(false);
+    setFailed(null);
+  }, [offline]);
   const whose = login ? `${login}'s ${machine}` : machine;
   const button = (
     <button
@@ -42,7 +51,7 @@ export function useForgetPc({
       {label}
     </button>
   );
-  const line = asking ? (
+  const line = !offline ? null : asking ? (
     <ConfirmLine
       text={`Forget ${whose}? It leaves the Hub now, with its tasks and its Agents lane. If its reporter runs again, it comes back.`}
       yes="Forget"
@@ -71,5 +80,5 @@ export function useForgetPc({
       That didn't go through: {failed}
     </p>
   ) : null;
-  return { button, line };
+  return { button: offline ? button : null, line };
 }

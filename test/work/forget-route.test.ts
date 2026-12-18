@@ -173,6 +173,17 @@ describe('POST /api/work/machines/forget', () => {
     expect(await held(ALICE, 'gone')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
   });
 
+  it("keeps a sample newer than the PC's silence: a report landing during a forget", async () => {
+    await report(ALICE, 'desk');
+    await silent(ALICE, 'desk', 60);
+    // Its row already gone, and a fresh span from a report in flight.
+    await db.delete(agentReporters).where(and(eq(agentReporters.userId, ALICE.id), eq(agentReporters.machine, 'desk')));
+    const at = new Date().toISOString();
+    await db.insert(agentSpans).values({ userId: ALICE.id, machine: 'desk', state: 'none', fromAt: at, untilAt: at });
+    expect((await forget(ALICE, ['dev'], { machine: 'desk' })).statusCode).toBe(204);
+    expect(await held(ALICE, 'desk')).toEqual({ reporters: 0, tasks: 0, spans: 1 });
+  });
+
   it('refuses a page elsewhere, no session and a body with no PC', async () => {
     await report(ALICE, 'desk');
     await silent(ALICE, 'desk', 60);
