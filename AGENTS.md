@@ -119,8 +119,8 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
    only needs a word on what it changes.
 5. **Write it down**: a part not done, a follow-up or a limit found is a
    line of the description's `## Limits and follow-up` and, with the Plan,
-   a sub-item of the task's item ([The Plan](#the-plan); without it,
-   [Without the Plan](#without-the-plan)). Ask your human whether to open
+   an item of its own linked to the task's item ([The Plan](#the-plan);
+   without it, [Without the Plan](#without-the-plan)). Ask your human whether to open
    the pull request now or finish first.
 6. **Open the pull request**: one per finished task, never for an
    intermediate step. Then [your own pull request's review](#reviews),
@@ -131,12 +131,12 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
    ([Reviews](#reviews)).
 8. **After the merge**: end the task (`scripts/end-task.sh`); with the
    Plan, move its item to `Done`, or to `Needs finished` when a check on a
-   deployment is left, and take its assignee off. An issue the pull
-   request said `Closes` is closed by GitHub: check that its Status is
-   `Done`. One it said `Refs` stays open
-   until what is left is done ([Issues](#issues)). Then tell your human
-   what changed, the state of the issue, and what they still have to check
-   on their deployment.
+   deployment is left, and take its assignee off; an item in `Done` that
+   follows up a task gets that task as parent ([The Plan](#the-plan)). An
+   issue the pull request said `Closes` is closed by GitHub: check that its
+   Status is `Done`. One it said `Refs` stays open until what is left is
+   done ([Issues](#issues)). Then tell your human what changed, the state
+   of the issue, and what they still have to check on their deployment.
 
 ## The Plan
 
@@ -155,15 +155,21 @@ Plan](#without-the-plan).
   `Backlog` to do, `Todo` planned, `In Progress` while it is built,
   `Needs finished` once merged with a check left on a deployment (what to
   check, in the item), `Done` once the task itself needs nothing more,
-  `Canceled` when dropped. A task's open sub-items are work of their own:
-  they keep their own column, and a `Done` task can have some in
-  `Backlog`.
-- **What is left is a sub-item** of its task, in `Backlog`: a part not
-  done, a follow-up, a review's finding you didn't fix, a known limit. A
-  check on a deployment is no sub-item: it is written in the task's item,
-  which waits in `Needs finished`. One
-  that belongs to no task is an item of its own. The pull request's
-  `## Limits and follow-up` lists them with their `AH-<n>`.
+  `Canceled` when dropped.
+- **What is left is an item of its own**, in `Backlog`, with a `relates`
+  link to its task's item: a part not done, a follow-up, a review's
+  finding you didn't fix, a known limit. A check on a deployment is no
+  such item: it is written in the task's item, which waits in
+  `Needs finished`. One that belongs to no task has no link. The pull
+  request's `## Limits and follow-up` lists them with their `AH-<n>`.
+- **An item has a parent only once it is in `Done`**: the Plan's list
+  shows a sub-item under its parent only, so an open one is hidden from
+  its column. Until then, a `relates` link ties it to its task, a task's
+  parts while it is built included. When an item moves to `Done`, its
+  task (the older item it relates to) becomes its parent; an item that
+  has a parent in any other column loses it and gets a `relates` link to
+  that parent instead. The Plan's agents do it too when they file or
+  close an item.
 - **The item moves with the work**: `In Progress` when the task starts;
   once the pull request is merged, `Done`, or `Needs finished` when your
   human has to check it on a deployment. A `Needs finished` item becomes
@@ -173,17 +179,17 @@ Plan](#without-the-plan).
   the pull request is merged, or while they check it on a deployment;
   no one in the other columns. The **`GitHub owner`** field is the
   author of the task's pull request, set once it is open, on the task's
-  item only (a sub-item has none until someone takes it as a task of its
-  own); a contributor who is not one of its choices yet gets one added.
+  item only (a follow-up item has none until someone takes it as a
+  task); a contributor who is not one of its choices yet gets one added.
   Its **delegate** is an agent of the Plan the item is handed to, such as
   the deployment checker; an agent may start a run for each item handed
   to it, so hand items over one at a time.
 - **Your task's items only**: add and move your own task's item and its
-  sub-items. Two exceptions: a `Needs finished` item your human says
-  passed its check, which you move to `Done`; and the lines a merged pull
-  request of someone else's lists, which you file when your human merges
-  it ([Without the Plan](#without-the-plan)). Any other item you find
-  wrong is reported to your human.
+  follow-up items. Two exceptions: a `Needs finished`
+  item your human says passed its check, which you move to `Done`; and
+  the lines a merged pull request of someone else's lists, which you file
+  when your human merges it ([Without the Plan](#without-the-plan)). Any
+  other item you find wrong is reported to your human.
   Never change an item's priority or cycle, nor another task's assignee,
   `GitHub owner` or delegate, unless your human asks.
 - Every task has its item, except Dependabot's pull requests and a change
@@ -199,8 +205,9 @@ each, what to check once deployed included. A maintainer files them in
 the Plan when the pull request is merged: the task's item (added if there
 is none), in `Done`, or in `Needs finished` with the check written in it,
 its `GitHub owner` set to the pull request's author and no assignee;
-and each other line that has no `AH-<n>` yet as one of its sub-items. A
-line with an `AH-<n>` is filed already.
+and each other line that has no `AH-<n>` yet as an item of its own in
+`Backlog`, linked to the task's item. A line with an `AH-<n>` is filed
+already.
 
 ## Before a pull request
 
