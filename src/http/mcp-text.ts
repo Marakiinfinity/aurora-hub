@@ -3,6 +3,7 @@
 // and name from GitHub made inert, and the note that they are data written
 // by others first. Pure functions of what the read API answers.
 
+import { TASK_STATE_WORDS } from '../domain/plan-tasks.js';
 import { askedForSteps } from '../domain/pr-description.js';
 import type { Similar } from '../ideas/store.js';
 import { inert, UNTRUSTED_NOTE } from '../widgets/agent-today.js';
@@ -186,9 +187,9 @@ export function searchMarkdown(a: SearchAnswer): string {
       ]),
     ),
     section(
-      'TASKS.md',
+      'Tasks',
       a.tasks,
-      (t) => `[line ${t.line}](${t.url}) ${t.marker} ${inert(t.text)} (${inert(t.section)})`,
+      (t) => `[${t.identifier}](${t.url}) ${TASK_STATE_WORDS[t.state]}: ${inert(t.title)} (${inert(t.section)})`,
     ),
     section('People', a.people, (p) => inert(p)),
   );

@@ -1,5 +1,5 @@
 // Search everything, from anywhere: Ctrl+K (⌘K on a Mac) or `/`. PRs,
-// issues, milestones and TASKS.md lines come from GET /api/search; the Hub's
+// issues, milestones and the Viewer's tasks (It's a Plan) come from GET /api/search; the Hub's
 // pages (web/src/nav.ts) and its actions (web/src/actions.tsx) are matched here. Arrows move, Enter opens, Ctrl+Enter opens in a new tab.
 // Qualifiers (`author:me label:render -is:draft`) narrow the results: the box
 // suggests them and their values as they are typed, and shows each one the
@@ -19,6 +19,7 @@ import {
 } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { TASK_STATE_WORDS } from '../../src/domain/plan-tasks';
 import { ALL_KINDS, FILTER_KEYS, type FilterKey, IS_STATES } from '../../src/domain/search-query';
 import type { Action } from './actions';
 import { SEARCH_KEY, typing } from './keys';
@@ -429,12 +430,12 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
       });
     for (const t of data.tasks)
       out.push({
-        key: `task-${t.line}`,
+        key: `task-${t.identifier}`,
         kind: 'task',
         group: 'Tasks',
         icon: <IconChecklist size={16} />,
-        title: `${t.marker} ${t.text}`,
-        meta: `${t.section} · line ${t.line}`,
+        title: `${t.identifier} ${t.title}`,
+        meta: `${TASK_STATE_WORDS[t.state]} · ${t.section}`,
         href: t.url,
         external: true,
         stale,

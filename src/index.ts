@@ -23,6 +23,8 @@ import { buildServer } from './http/server.js';
 import { queueApproved } from './ideas/store.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
+import { createPlanClient } from './plan/client.js';
+import { PlanTaskJobs } from './plan/sync.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { claudeSteps, githubSource, StepsDrafter } from './qa/steps-drafter.js';
@@ -223,6 +225,22 @@ if (gh) {
   })();
 }
 
+// The Viewer's tasks, from its It's a Plan project: apart from GitHub's quota and jobs.
+let planJobs: PlanTaskJobs | null = null;
+if (config.plan && config.planApiKey) {
+  planJobs = new PlanTaskJobs(
+    {
+      db,
+      plan: createPlanClient({ apiUrl: config.plan.apiUrl, project: config.plan.project, key: config.planApiKey }),
+      rules: { areas: config.ideas.areas, gridCheckColumn: config.plan.gridCheckColumn },
+      onChanged: () => widgets.schedule(),
+      log: (msg, extra) => log.warn({ err: extra }, msg),
+    },
+    config.plan.everyMinutes * 60_000,
+  );
+  planJobs.start();
+} else if (config.plan) log.warn('plan is set but PLAN_API_KEY is not: no Tasks list');
+
 {
   const added = await seedConfigTeams(db, config.signIn.teams);
   if (added.length) {
@@ -327,6 +345,8 @@ const app = await buildServer({
   db,
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
+  // Links to the tasks: only when they are read.
+  plan: config.plan && config.planApiKey ? { webUrl: config.plan.webUrl, project: config.plan.project } : null,
   owners,
   teamMembers: members,
   orgTeams: gh ? () => orgTeams(gh as GitHubApi, config.signIn.org) : undefined,
@@ -426,6 +446,7 @@ await app.listen({ host: '0.0.0.0', port: config.port });
 async function shutdown(signal: string) {
   log.info(`${signal}: shutting down`);
   jobs?.stop();
+  planJobs?.stop();
   await drafter?.stop();
   widgets.stop();
   await notifier?.idle();

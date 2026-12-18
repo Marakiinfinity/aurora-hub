@@ -189,7 +189,7 @@ describe('step 7 acceptance', () => {
 });
 
 describe('new webhooks', () => {
-  it('a push to main moves its head and asks for TASKS.md when it changed', async () => {
+  it('a push to main moves its head', async () => {
     await deliver(
       'push',
       {
@@ -203,7 +203,8 @@ describe('new webhooks', () => {
     );
     const [repo] = await db.select().from(repos);
     expect(repo).toMatchObject({ headSha: 'main-2', headMessage: 'docs: tasks' });
-    expect((await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks-requested')))[0].value).toBe(true);
+    // TASKS.md is read no more: the tasks come from It's a Plan.
+    expect(await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks-requested'))).toEqual([]);
 
     await deliver('push', { ref: 'refs/heads/feature', after: 'x', repository, commits: [] }, 'push-2');
     expect((await db.select().from(repos))[0].headSha).toBe('main-2');

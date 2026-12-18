@@ -240,7 +240,8 @@ What each kind holds:
   the QA's check) is given to its QA as an open one is, its fix included.
   The report is posted only by the QA given the issue, as them.
 
-Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
+Milestones (their counts), releases, CI, the runners, the Viewer's tasks
+(It's a Plan) and the
 reporters' tasks (Work in progress: each person's task, branch and last
 commit) are none of these: everyone signed in sees them. Releases (and its
 Pulse tile) lists every merged PR of each release, whatever the reader's

@@ -690,24 +690,38 @@ export const agentSpans = pgTable(
 );
 
 /**
- * TASKS.md's task lines (⬜ 🔧 🟡 ✅), replaced whenever the file changes,
- * for the Tasks widget's search. The file is megabytes: kept here rather
- * than in the widgets' snapshot.
+ * The Aurora Viewer's tasks, from its It's a Plan project (src/plan/sync.ts):
+ * every issue but the archived ones, replaced at each read that saw a
+ * change. Thousands of them: kept here for the Tasks page and the search,
+ * rather than in the widgets' snapshot.
  */
-export const taskLines = pgTable(
-  'task_lines',
+export const planTasks = pgTable(
+  'plan_tasks',
   {
-    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
-    /** Its line in the file, for a link to it. */
-    line: integer('line').notNull(),
-    section: text('section').notNull(),
-    marker: text('marker', { enum: ['⬜', '🔧', '🟡', '✅'] }).notNull(),
-    /** 0 for a task, 1 and more for its sub-lines. */
-    depth: integer('depth').notNull(),
-    /** Plain text: links to their text, no bold. */
+    /** The issue's id in It's a Plan. */
+    id: integer('id').primaryKey(),
+    /** AV-123. */
+    identifier: text('identifier').notNull(),
+    /** 123: its place in the web app's address. */
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    /** The description, plain: links to their text, no bold. */
     text: text('text').notNull(),
+    state: text('state', { enum: ['todo', 'inProgress', 'gridCheck', 'done', 'canceled'] }).notNull(),
+    /** The column's own name. */
+    column: text('column').notNull(),
+    section: text('section').notNull(),
+    labels: jsonb('labels').$type<string[]>().notNull().default([]),
+    priority: text('priority'),
+    initiative: text('initiative'),
+    parentId: integer('parent_id'),
+    /** 0 for a task, 1 and more for its subtasks. */
+    depth: integer('depth').notNull(),
+    /** The board's order. */
+    rank: integer('rank').notNull(),
+    updatedAt: ts('updated_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.repoId, t.line] })],
+  (t) => [index('plan_tasks_section_idx').on(t.section, t.rank)],
 );
 
 /**

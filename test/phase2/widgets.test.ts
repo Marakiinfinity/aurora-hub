@@ -152,10 +152,10 @@ const s: Phase2Snapshot = {
   tasks: {
     fetchedAt: '2026-11-23T00:00:00Z',
     sections: [
-      { name: 'A', open: 1, inProgress: 2, toVerify: 3, done: 4 },
-      { name: 'B', open: 1, inProgress: 0, toVerify: 0, done: 1 },
+      { name: 'A', todo: 1, inProgress: 2, gridCheck: 3, done: 4 },
+      { name: 'B', todo: 1, inProgress: 0, gridCheck: 0, done: 1 },
     ],
-    priority: [{ marker: '⬜', text: 'p' }],
+    priority: [{ identifier: 'AV-1', state: 'todo', title: 'p' }],
   },
   activity: {
     merged: [{ number: 5, title: 'merged', url: 'p5', author: 'a', at: '2026-11-23T10:30:00Z' }],
@@ -200,7 +200,7 @@ describe('phase 2 widgets', () => {
   });
 
   it('tasks: the sections and their totals', () => {
-    expect(buildTasks(s)?.totals).toEqual({ open: 2, inProgress: 2, toVerify: 3, done: 5 });
+    expect(buildTasks(s)?.totals).toEqual({ todo: 2, inProgress: 2, gridCheck: 3, done: 5 });
     expect(buildTasks({ ...s, tasks: null })).toBeNull();
   });
 

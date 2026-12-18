@@ -114,8 +114,6 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
                 <dd>{when(s.sync.reconcileAt ?? s.sync.backfillAt)} (open PRs, every 10 minutes)</dd>
                 <dt>Issues</dt>
                 <dd>{when(s.sync.issuesAt)}</dd>
-                <dt>TASKS.md</dt>
-                <dd>{when(s.sync.tasksAt)}</dd>
                 <dt>Quota left</dt>
                 <dd>
                   {s.sync.quota ? (
@@ -126,6 +124,12 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
                     <span className="muted">unknown</span>
                   )}
                 </dd>
+              </dl>
+
+              <h3>It's a Plan</h3>
+              <dl className="facts">
+                <dt>Tasks</dt>
+                <dd>{when(s.sync.tasksAt)}</dd>
               </dl>
 
               <h3>Webhooks</h3>

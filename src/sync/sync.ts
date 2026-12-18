@@ -7,8 +7,9 @@
 // - reconcile: every 10 minutes, every open PR again, which corrects any
 //   missed webhook (PRs that left the open list are refreshed by number);
 // - redelivery: on start, failed deliveries of the last day are requested again.
-// The non-PR parts (issues and the board, milestones, releases, main's CI,
-// TASKS.md) are in ./repo-sync.ts.
+// The non-PR parts (issues and the board, milestones, releases, main's CI)
+// are in ./repo-sync.ts; the Viewer's tasks, from It's a Plan, in
+// ../plan/sync.ts.
 
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
@@ -17,15 +18,7 @@ import type { GqlPullRequest } from '../domain/pr-input.js';
 import { type AppClient, type GitHubApi, GitHubRateLimitError, paginate } from '../github/client.js';
 import { MERGED_PRS, OPEN_PRS, prsByNumber } from '../github/queries.js';
 import { recomputePrStates } from '../state/pr-state-store.js';
-import {
-  refreshIssues,
-  refreshMain,
-  refreshTasksIfAsked,
-  syncCrashes,
-  syncOpenIssues,
-  syncQaIssues,
-  syncRepoState,
-} from './repo-sync.js';
+import { refreshIssues, refreshMain, syncCrashes, syncOpenIssues, syncQaIssues, syncRepoState } from './repo-sync.js';
 import { type RepoInfo, storePrNode, upsertRepoInfo } from './store.js';
 
 export interface SyncContext {
@@ -379,7 +372,6 @@ export class SyncJobs {
           if (repoId) {
             await refreshIssues(this.ctx, repoId, this.opts.debounceMs);
             await refreshMain(this.ctx, repoId, this.opts.mainDebounceMs);
-            await refreshTasksIfAsked(this.ctx, repoId);
           }
         }
       }

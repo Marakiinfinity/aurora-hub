@@ -54,7 +54,7 @@ function normalise(s: PrState): PrState {
   };
 }
 
-/** The default branch, a milestone, a release and the TASKS.md blob id. */
+/** The default branch, a milestone and a release. */
 const repoState = () => ({
   repository: {
     databaseId: REPO.id,
@@ -67,7 +67,6 @@ const repoState = () => ({
         statusCheckRollup: { state: 'SUCCESS', contexts: { nodes: [] } },
       },
     },
-    tasks: { oid: 'blob-1' },
     milestones: {
       nodes: [
         {
@@ -267,16 +266,7 @@ describe('backfill', () => {
     });
     const summary = await backfill(ctx(gh));
     expect(summary).toMatchObject({ openPrs: 3, mergedPrs: 1, openIssues: 1 });
-    expect(calls).toEqual([
-      'OpenPrs',
-      'OpenPrs',
-      'MergedPrs',
-      'OpenIssues',
-      'RepoState',
-      'file:TASKS.md',
-      'CrashIssues',
-      'QaIssues',
-    ]);
+    expect(calls).toEqual(['OpenPrs', 'OpenPrs', 'MergedPrs', 'OpenIssues', 'RepoState', 'CrashIssues', 'QaIssues']);
 
     const prs = await db.select().from(pullRequests).orderBy(pullRequests.number);
     expect(prs.map((p) => [p.number, p.state, p.mergedBy])).toEqual([
@@ -291,20 +281,11 @@ describe('backfill', () => {
     expect(await db.select().from(issues)).toMatchObject([{ number: 50, assignees: ['dev-a'], labels: ['render'] }]);
     expect(await db.select().from(syncMeta).where(eq(syncMeta.key, 'backfill'))).toHaveLength(1);
 
-    // The repo state: main's head and CI, milestones, releases, TASKS.md.
+    // The repo state: main's head and CI, milestones, releases (the tasks come from It's a Plan).
     const [repo] = await db.select().from(repos);
     expect(repo).toMatchObject({ headSha: 'main-1', headMessage: 'a commit', headRefreshRequestedAt: null });
     expect(await db.select().from(milestones)).toMatchObject([{ number: 1, openIssues: 5, closedIssues: 7 }]);
     expect(await db.select().from(releases)).toMatchObject([{ id: 70, tag: 'v0.9.13', prerelease: false }]);
-    const tasks = (await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks')))[0].value;
-    expect(tasks).toMatchObject({
-      oid: 'blob-1',
-      sections: [
-        { name: 'Priority', open: 1, done: 1 },
-        { name: 'Rendering', toVerify: 1 },
-      ],
-      priority: [{ marker: '⬜', text: 'First' }],
-    });
   });
 });
 

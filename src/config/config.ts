@@ -143,6 +143,23 @@ const FileConfigShape = z.object({
       issues: z.boolean().default(false),
     })
     .default({ claims: false, status: false, ideas: false, issues: false }),
+  /**
+   * The Viewer's tasks, read from an It's a Plan project (src/plan/sync.ts):
+   * `apiUrl`, the REST API's address; `webUrl`, the web app's, for the links;
+   * `project`, the project's ref (`<team>.<KEY>`); `gridCheckColumn`, the
+   * column of what waits for its check on the grid; `everyMinutes`, how often
+   * the Hub asks whether anything changed. Absent: no Tasks list. The key is
+   * the PLAN_API_KEY secret.
+   */
+  plan: z
+    .object({
+      apiUrl: z.string().url(),
+      webUrl: z.string().url(),
+      project: z.string().regex(/^[^/\s]+$/, "a project's ref, such as team.AV"),
+      gridCheckColumn: z.string().min(1).default('Grid check'),
+      everyMinutes: z.number().int().positive().default(5),
+    })
+    .optional(),
 });
 
 /** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */
@@ -177,6 +194,8 @@ export interface Config extends FileConfig {
   anthropicApiKey: string | null;
   /** Discord (or Slack-compatible) incoming webhook URLs. */
   notifyWebhookUrls: string[];
+  /** The It's a Plan API key the tasks are read with (`plan`); none: no Tasks list. */
+  planApiKey: string | null;
 }
 
 type Env = Record<string, string | undefined>;
@@ -267,6 +286,7 @@ export function loadConfig(env: Env = process.env): Config {
     calendarToken: secret(env, 'CALENDAR_TOKEN'),
     anthropicApiKey: secret(env, 'ANTHROPIC_API_KEY') || null,
     notifyWebhookUrls: (secret(env, 'NOTIFY_WEBHOOK_URLS') ?? '').split(/[\s,]+/).filter(Boolean),
+    planApiKey: secret(env, 'PLAN_API_KEY') || null,
   };
 }
 

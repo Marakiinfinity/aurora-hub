@@ -12,8 +12,8 @@ import { useStars } from './Highlight';
 import { usePlanner } from './HighlightBar';
 import { closedOf } from './progress';
 import { setParams, signIn, useParam, useSearchString, VIEW_APPLIED } from './route';
-import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
-import { Tag, WorkRow } from './WorkRow';
+import type { BoardAnswer, BoardItem, TaskState, TasksAnswer } from './types';
+import { type ReasonTone, Tag, WorkRow } from './WorkRow';
 import { Card, InlineCode, loading, Pending, useWidget } from './widgets';
 
 /** A choice kept in this browser between visits. */
@@ -243,63 +243,81 @@ function BoardRow({ item: i, triage, planner }: { item: BoardItem; triage: boole
   );
 }
 
-// TASKS.md's markers by their names: an emoji alone says nothing to a screen reader (DESIGN.md, no emoji icons).
-const MARKERS: { key: string; label: string; title: string }[] = [
-  { key: 'open', label: 'Open', title: 'To do, in progress and to verify' },
-  { key: '⬜', label: 'To do', title: 'To do (⬜)' },
-  { key: '🔧', label: 'In progress', title: 'In progress (🔧)' },
-  { key: '🟡', label: 'To verify', title: 'Done, to verify on the grid (🟡)' },
-  { key: '✅', label: 'Done', title: 'Done (✅)' },
-  { key: 'all', label: 'All', title: 'Every task line' },
+// The tasks' states, from their column in It's a Plan; named, as TASKS.md's markers were.
+const STATES: { key: string; label: string; title: string }[] = [
+  { key: 'open', label: 'Open', title: 'To do, in progress and grid check' },
+  { key: 'todo', label: 'To do', title: 'Backlog and Todo' },
+  { key: 'inProgress', label: 'In progress', title: 'In progress' },
+  { key: 'gridCheck', label: 'Grid check', title: 'Done, to verify on the grid' },
+  { key: 'done', label: 'Done', title: 'Done' },
+  { key: 'canceled', label: 'Canceled', title: 'Canceled' },
+  { key: 'all', label: 'All', title: 'Every task' },
 ];
+const STATE_TONE: Record<TaskState, ReasonTone> = {
+  todo: 'muted',
+  inProgress: 'amber',
+  gridCheck: 'violet',
+  done: 'success',
+  canceled: 'muted',
+};
+const stateLabel = (st: TaskState) => STATES.find((x) => x.key === st)?.label ?? st;
 
 export function Tasks() {
   const { data: widget } = useWidget<{ tasks: { fetchedAt: string | null } | null }>('tasks');
-  const [marker, setMarker] = useChoice<string>('state', 'hub-tasks-marker', 'open');
+  const [state, setState] = useChoice<string>('state', 'hub-tasks-state', 'open');
   const [section, setSection] = useChoice<string>('section', 'hub-tasks-section', 'Priority');
   const [text, q, setText] = useSearch();
   const { data, isFetching, error } = useQuery({
-    queryKey: ['tasks', marker, section, q, widget?.tasks?.fetchedAt],
+    queryKey: ['tasks', state, section, q, widget?.tasks?.fetchedAt],
     queryFn: () =>
       getJson<TasksAnswer>(
-        `/api/tasks?marker=${encodeURIComponent(marker)}&section=${encodeURIComponent(section === 'all' ? '' : section)}&q=${encodeURIComponent(q)}`,
+        `/api/tasks?state=${encodeURIComponent(state)}&section=${encodeURIComponent(section === 'all' ? '' : section)}&q=${encodeURIComponent(q)}`,
       ),
     placeholderData: keepPreviousData,
   });
   // A state or a section the address names wrong: the default.
   useEffect(() => {
-    if (!MARKERS.some((m) => m.key === marker)) setParams({ state: null });
+    if (!STATES.some((m) => m.key === state)) setParams({ state: null });
     if (data?.sections.length && section && section !== 'all' && !data.sections.some((x) => x.name === section))
       setParams({ section: null });
-  }, [data, marker, section]);
-  const counts = data?.markers;
+  }, [data, state, section]);
+  const counts = data?.states;
   const count = (key: string) =>
     !counts
       ? 0
       : key === 'open'
-        ? counts['⬜'] + counts['🔧'] + counts['🟡']
+        ? counts.todo + counts.inProgress + counts.gridCheck
         : key === 'all'
-          ? counts['⬜'] + counts['🔧'] + counts['🟡'] + counts['✅']
-          : counts[key as TaskMarker];
+          ? Object.values(counts).reduce((a, b) => a + b, 0)
+          : (counts[key as TaskState] ?? 0);
 
   return (
     <Card title="Tasks" icon={<IconListCheck size={18} />} tone="muted" count={data?.total}>
       {counts ? (
         <p className="page-lead">
-          {count('open')} open line{count('open') === 1 ? '' : 's'}
+          {count('open')} open task{count('open') === 1 ? '' : 's'}
           {section && section !== 'all' ? ` in ${section}` : ''}
+          {data?.source ? (
+            <>
+              {' '}
+              in{' '}
+              <a href={data.source.url} target="_blank" rel="noreferrer">
+                {data.source.project}
+              </a>
+            </>
+          ) : null}
         </p>
       ) : null}
       <FilterBar
         label="Filter the tasks"
         text={text}
         onText={setText}
-        placeholder="Search TASKS.md"
-        results={data ? `${data.items.length} line${data.items.length === 1 ? '' : 's'}` : undefined}
-        views={data ? MARKERS.map((m) => ({ id: m.key, label: m.label, title: m.title, count: count(m.key) })) : []}
+        placeholder="Search the tasks"
+        results={data ? `${data.items.length} task${data.items.length === 1 ? '' : 's'}` : undefined}
+        views={data ? STATES.map((m) => ({ id: m.key, label: m.label, title: m.title, count: count(m.key) })) : []}
         viewsLabel="Task state"
-        view={marker}
-        onView={setMarker}
+        view={state}
+        onView={setState}
       >
         <select aria-label="Section" value={section} onChange={(e) => setSection(e.target.value)}>
           <option value="all">All sections</option>
@@ -324,25 +342,32 @@ export function Tasks() {
         error ? null : (
           loading
         )
+      ) : !data.source ? (
+        <p className="empty">The Hub reads no It's a Plan project: hub.config.yaml has no plan.</p>
       ) : data.sections.length === 0 ? (
-        <p className="empty">TASKS.md isn't read yet.</p>
+        <p className="empty">The tasks aren't read yet.</p>
       ) : (
         <>
           {data.items.length ? (
             <ul className={`task-lines${isFetching ? ' fetching' : ''}`}>
               {data.items.map((t) => (
-                <li
-                  key={t.line}
-                  className="task-line"
-                  style={{ paddingLeft: `calc(var(--sp-4) * ${1 + Math.min(t.depth, 4)})` }}
-                >
-                  <span className="marker">{t.marker}</span>
-                  <span className="task-text" title={t.text}>
-                    <InlineCode text={t.text} />
+                <li key={t.identifier} className="task-line">
+                  <Tag tone={STATE_TONE[t.state]} title={t.column}>
+                    {stateLabel(t.state)}
+                  </Tag>
+                  <span className="task-text" title={t.title}>
+                    <a href={t.url} target="_blank" rel="noreferrer">
+                      {t.identifier}
+                    </a>{' '}
+                    {t.depth > 0 ? <span className="muted">↳ </span> : null}
+                    <InlineCode text={t.title} />
                   </span>
-                  <a className="ago" href={`${data.fileUrl}#L${t.line}`} target="_blank" rel="noreferrer">
-                    {section && section !== 'all' ? `line ${t.line}` : t.section}
-                  </a>
+                  {t.priority === 'urgent' || t.priority === 'high' ? (
+                    <Tag tone={t.priority === 'urgent' ? 'danger' : 'muted'} title="Priority in It's a Plan">
+                      {t.priority === 'urgent' ? 'Urgent' : 'High'}
+                    </Tag>
+                  ) : null}
+                  {section && section !== 'all' ? null : <span className="ago">{t.section}</span>}
                 </li>
               ))}
             </ul>

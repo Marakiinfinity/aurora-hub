@@ -1,7 +1,6 @@
 // Keeping the non-PR parts in step with GitHub:
 // - repo state (backfill, every reconcile; 1 point): the default branch's
-//   head and GitHub's rollup of its CI, milestones, the latest releases,
-//   and TASKS.md's blob id, re-reading the 2.7 MB file only when it changed;
+//   head and GitHub's rollup of its CI, milestones and the latest releases;
 //   plus the latest merge-queue runs (one REST request);
 // - open issues and their board Status (backfill, then on their own timer:
 //   3 points per 100 issues);
@@ -10,13 +9,13 @@
 // - issues given to a QA (`qa-assigned`), open and closed, the same way
 //   (backfill, every reconcile; about 4 points a read, as many per 100);
 // - refreshes asked by webhooks: issues a board change named (by node id),
-//   the default branch's rollup after checks on it, TASKS.md after a push.
+//   the default branch's rollup after checks on it.
+// The Viewer's tasks come from It's a Plan instead (src/plan/sync.ts).
 
 import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { issues, repos } from '../db/schema.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
-import { parseTaskLines, parseTasks } from '../domain/tasks.js';
 import { paginate } from '../github/client.js';
 import { CRASH_ISSUES, ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, QA_ISSUES, REPO_STATE } from '../github/queries.js';
 import {
@@ -29,7 +28,6 @@ import {
   type GqlIssue,
   type GqlMilestone,
   type GqlRelease,
-  hasTaskLines,
   keepOnlyMilestones,
   pruneQueueRuns,
   pruneRunnerJobs,
@@ -41,7 +39,6 @@ import {
   storeQueueRun,
   storeReleaseNode,
   storeRunnerJob,
-  storeTaskLines,
 } from './repo-store.js';
 import { getMeta, type SyncContext, setMeta } from './sync.js';
 
@@ -49,7 +46,6 @@ interface RepoStateData {
   repository: {
     databaseId: number;
     defaultBranchRef: { name: string; target: GqlHead | null } | null;
-    tasks: { oid: string } | null;
     milestones: { pageInfo?: { hasNextPage: boolean }; nodes: GqlMilestone[] };
     releases: { nodes: GqlRelease[] };
   };
@@ -72,10 +68,6 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
     );
     for (const rel of r.releases.nodes) await storeReleaseNode(tx, repoId, rel);
   });
-  const stored = (await getMeta(ctx.db, 'tasks')) as { oid?: string } | null;
-  // Also when the lines were never stored (a Hub updated from before they were).
-  if (r.tasks?.oid && (r.tasks.oid !== stored?.oid || !(await hasTaskLines(ctx.db, repoId))))
-    await syncTasks(ctx, repoId, r.tasks.oid);
   await syncQueueRuns(ctx, repoId);
   await syncRunnerJobs(ctx, repoId);
   await ctx.onPrsChanged?.(repoId, []);
@@ -162,17 +154,6 @@ export function syncQaIssues(ctx: SyncContext, repoId: number) {
       ).repository.issues,
     store: (tx, i) => storeIssueNode(tx, repoId, i, ctx.projectName),
   });
-}
-
-/** Reads TASKS.md and keeps its summary (sync_meta "tasks"). */
-export async function syncTasks(ctx: SyncContext, repoId: number, oid: string | null) {
-  try {
-    const text = await ctx.gh.getFile(ctx.owner, ctx.name, 'TASKS.md');
-    await storeTaskLines(ctx.db, repoId, parseTaskLines(text));
-    await setMeta(ctx.db, 'tasks', { oid, fetchedAt: new Date().toISOString(), ...parseTasks(text) });
-  } catch (err) {
-    ctx.log?.('reading TASKS.md failed', String((err as Error).message ?? err));
-  }
 }
 
 async function syncQueueRuns(ctx: SyncContext, repoId: number) {
@@ -318,13 +299,5 @@ export async function refreshMain(ctx: SyncContext, repoId: number, debounceMs: 
   );
   await storeHead(ctx.db, repoId, data.repository.defaultBranchRef?.target);
   await ctx.onPrsChanged?.(repoId, []);
-  return true;
-}
-
-/** After a push that touched TASKS.md: the repo state, which reads it again (its blob id changed). */
-export async function refreshTasksIfAsked(ctx: SyncContext, repoId: number) {
-  if (!(await getMeta(ctx.db, 'tasks-requested'))) return false;
-  await setMeta(ctx.db, 'tasks-requested', false);
-  await syncRepoState(ctx, repoId);
   return true;
 }

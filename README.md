@@ -14,7 +14,7 @@
 ![Pulse, with fixture data](docs/images/dashboard.png)
 
 Aurora Hub puts the team's open PRs and their reviews, the merge queue, CI
-and builds, the project board, milestones and `TASKS.md` on one
+and builds, the project board, milestones and the Viewer's tasks on one
 self-hosted page that updates as things happen.
 
 It reads GitHub: webhooks keep it current, and a GraphQL reconcile every
@@ -62,8 +62,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   review, needing a decision, or from an outside contributor. Any row opens
   a side panel with its checks and its last review, and each PR has its own
   page to share.
-- **Search everything** (Ctrl+K): PRs, issues, milestones, `TASKS.md` and
-  the pages, by number or words, narrowed with GitHub-style filters
+- **Search everything** (Ctrl+K): PRs, issues, milestones, the Viewer's tasks
+  and the pages, by number or words, narrowed with GitHub-style filters
   (`author:me label:render -is:draft`) that the box suggests as you type,
   and its actions (Settings, the theme, sign out…); the keyboard besides:
   `j`/`k` along the rows, Enter, `o` for GitHub, `g t`/`g s`/`g b`
@@ -113,8 +113,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   Feature issue opened on GitHub, with its area labels, as the Aurora
   Viewer's issue rules want, and is followed through its PRs to the merge
   ([Ideas](docs/ideas.md)).
-- **The board, milestones, epics and `TASKS.md`**, the board and
-  `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
+- **The board, milestones, epics and the Viewer's tasks** (its It's a Plan
+  project, AV, which replaced its `TASKS.md`), the board and the tasks
+  searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
 - **Crashes**: the viewer's crash reports grouped by the signature the crash
   triage wrote, each under its lowest-numbered open report, with how many
@@ -243,7 +244,7 @@ API. The rules for each are in [the dashboard](docs/dashboard.md).
 | `milestones` | Open milestones, and those closed in the last 30 days                                     |
 | `epics`      | Open epics, with their sub-issues closed, open and in progress                            |
 | `crashes`    | Crash reports by the triage's signature, and those waiting for it                         |
-| `tasks`      | `TASKS.md` lines per section, and its `## Priority` items                                 |
+| `tasks`      | The Viewer's tasks (It's a Plan) per section and state, and Priority's                    |
 | `activity`   | The last 50 merges, new issues and releases                                               |
 | `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic)                   |
 | `pulls`      | Pull requests: each open PR in its lane, slow and stuck, its Priority                     |
@@ -350,7 +351,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/priorities/` | The Focus, reviews first and each person's areas, and their history (the order itself: `src/domain/priorities.ts`)                                  |
 | `src/push/`       | Web Push: the VAPID key, subscriptions, the reasons each person picks, the Act now pushes                                                           |
 | `src/state/`      | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                                    |
-| `src/sync/`       | Backfill and the history, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md     |
+| `src/sync/`       | Backfill and the history, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI               |
 | `src/webhooks/`   | Signature check, intake route, payload handlers                                                                                                     |
 | `src/widgets/`    | Widget view models (pure), their snapshot of the database, push; `my-work.ts`: a person's work, the one engine of the personal views                |
 | `src/work/`       | The reporters' endpoints and what a report holds                                                                                                    |
@@ -366,8 +367,8 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 See [CONTRIBUTING.md](CONTRIBUTING.md); AI agents also read
 [AGENTS.md](AGENTS.md). This repository's own work is followed in the
 maintainers' plan (AGENTS.md, "The Plan"), into which the retired
-`TASKS.md` was imported on 2026-12-16 (the Tasks card reads the watched
-repository's `TASKS.md`). Security problems go to
+`TASKS.md` was imported on 2026-12-16 (the Tasks card reads the Viewer's
+tasks from its own It's a Plan project, `plan` in `hub.config.yaml`). Security problems go to
 [SECURITY.md](SECURITY.md), never a public issue. Reviewing a pull request:
 [Reviewing](docs/reviewing.md). Repository settings:
 [Maintaining](docs/maintaining.md).

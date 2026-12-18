@@ -51,6 +51,7 @@ Then fill in `secrets/` (each a file, never in git):
 | `notify_webhook_urls`        | the Discord webhook URL(s), one per line (section 5)                    |
 | `user_token_key`             | a random key, made below: keeps the authorizations people give the Hub  |
 | `anthropic_api_key`          | a Claude API key, for the Hub's drafts; empty: none (below)             |
+| `plan_api_key`               | an It's a Plan API key, for the Viewer's tasks; empty: none (below)     |
 
 `session_secret`, `calendar_token`, `github_webhook_secret` and the
 database password are random values `init-secrets.sh` made: keep them.
@@ -76,6 +77,19 @@ before updating, then puts the key in with `nano` if it wants drafts:
 
 ```bash
 (umask 022; touch secrets/anthropic_api_key)
+```
+
+`plan_api_key` lets the Hub read the Viewer's tasks from its It's a Plan
+project for the Tasks card and the search
+([Tasks](dashboard.md#board-and-tasks)). The Hub only reads:
+make the key in It's a Plan (Account settings, API keys) on an account
+that can read the project, and nothing more. With it, `hub.config.yaml`
+names the project (`plan`, as in `hub.config.example.yaml`). Compose won't
+start without the file: an existing deployment makes it before updating,
+then puts the key in with `nano`:
+
+```bash
+(umask 022; touch secrets/plan_api_key)
 ```
 
 The hub container runs as uid 65532, not as your user: each file in
@@ -234,6 +248,15 @@ Since the Showcase drafts its entries (#146), compose needs
 (umask 022; touch secrets/anthropic_api_key)
 ```
 
+Since the Tasks card reads the Viewer's tasks from It's a Plan instead of
+its `TASKS.md`, compose needs `secrets/plan_api_key`, empty or holding an
+It's a Plan API key, and `hub.config.yaml` the `plan` block of
+`hub.config.example.yaml` (section 2):
+
+```bash
+(umask 022; touch secrets/plan_api_key)
+```
+
 ## 8. Backups
 
 Proxmox Backup Server backs the VM up nightly. Everything in the database
@@ -284,7 +307,6 @@ With the App, everything runs on the App's own rate limit, roughly:
 | QA issues, with each reconcile          | 6 points per 100 changed since the last read; about 6 even with none |
 | Open issues and the board, every 10 min | 3 points per 100 open issues (about 24)                              |
 | Refresh after webhooks                  | 1 point per 25 PRs or main's CI; 3 per 50 issues                     |
-| TASKS.md                                | 1 REST request, only when it changed                                 |
 | Merge-queue runs                        | 1 REST request per reconcile                                         |
 
 With a token instead of the App, the issues are read every 30 minutes, and
