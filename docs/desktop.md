@@ -154,7 +154,10 @@ the Hub, notifications, the Act now count:
 Settings › **Remove from this PC** sends an empty report (your tasks leave
 the Hub at once), takes the hook out of your Claude Code settings, turns off
 the start at login and deletes the token, then quits. Revoke the token in
-the Hub too. Then uninstall the app as any other. `reporter.json`, the
+the Hub too. The PC itself stays listed, offline, until two weeks of
+silence, or until **Forget this PC** on My machines once it shows offline
+([Offline reporters](reporter.md#offline-reporters)). Then uninstall the
+app as any other. `reporter.json`, the
 session files and the log stay in the settings folder: delete it by hand if
 you want them gone.
 
