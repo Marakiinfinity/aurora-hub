@@ -6,6 +6,7 @@
 
 import type { Db } from '../../src/db/client.js';
 import {
+  agentReporters,
   agentSpans,
   featureIdeas,
   githubWrites,
@@ -523,6 +524,9 @@ async function seedLanes(db: Db, now: Date) {
         [10.5, 9.8, 'idle', [place('', null, 'idle')]],
       ],
     ],
+    // Two PCs of someone's, silent since yesterday: one forgotten from My machines, one from Agents.
+    [20, 'someone-old-pc', [[32, 30, 'idle', []]]],
+    [20, 'someone-attic', [[34, 30, 'working', hud('working')]]],
     [
       20,
       'someone-desk',
@@ -535,6 +539,18 @@ async function seedLanes(db: Db, now: Date) {
       ],
     ],
   ];
+  await db
+    .insert(agentReporters)
+    .values(
+      ['someone-old-pc', 'someone-attic'].map((machine) => ({
+        userId: 20,
+        machine,
+        version: 'app-0.4.0',
+        firstSeenAt: h(34),
+        reportedAt: h(30),
+      })),
+    )
+    .onConflictDoNothing();
   await db.insert(agentSpans).values(
     spans.flatMap(([userId, machine, list]) =>
       list.map(([from, until, state, places]) => ({

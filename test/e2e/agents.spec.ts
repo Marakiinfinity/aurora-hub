@@ -38,3 +38,34 @@ test('a contributor sees only their own PCs: none here', async ({ browser }) => 
   expect(lanes).toMatchObject({ team: false, people: [] });
   await context.close();
 });
+
+test("a planner forgets someone's offline PC from its lane; a live one offers nothing", async ({ page }) => {
+  // The tester is a planner; someone's attic PC went silent yesterday (fixtures.ts seedLanes).
+  await page.goto('/auth/login');
+  await page.goto('/agents');
+  await page.getByText('7 days', { exact: true }).click();
+  const lanes = page.locator('.lanes');
+  await expect(lanes.locator('.lane-row', { hasText: 'someone-desk' }).locator('.lane-forget')).toHaveCount(0);
+  await lanes.getByRole('button', { name: "Forget: someone's someone-attic" }).click();
+  const ask = lanes.getByRole('alert');
+  await expect(ask).toContainText("Forget someone's someone-attic?");
+  await ask.getByRole('button', { name: 'Forget', exact: true }).click();
+  await expect(lanes.locator('.lane-machine', { hasText: 'someone-attic' })).toHaveCount(0);
+});
+
+test("a dev is offered no Forget on someone else's PC, and can't forget one", async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.addCookies([{ name: 'e2e-as', value: 'river', url: 'http://localhost:18087' }]);
+  const page = await context.newPage();
+  await page.goto('/auth/login');
+  await page.goto('/agents');
+  await page.getByText('14 days', { exact: true }).click();
+  await expect(page.locator('.agents-lead')).toContainText('over the last 14 days');
+  await expect(page.locator('.lane-forget')).toHaveCount(0);
+  const res = await page.request.post('/api/work/machines/forget', {
+    headers: { origin: 'http://localhost:18087' },
+    data: { machine: 'tester-laptop', login: 'tester' },
+  });
+  expect(res.status()).toBe(403);
+  await context.close();
+});
