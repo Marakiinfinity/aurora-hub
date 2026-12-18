@@ -8,6 +8,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useForgetPc } from './forgetPc';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
@@ -135,7 +136,54 @@ function Axis({ since, now, days }: { since: number; now: number; days: number }
   );
 }
 
+const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase();
+
+function LaneRow({
+  login,
+  lane,
+  first,
+  since,
+  now,
+  days,
+  forgettable,
+  whose,
+}: {
+  login: string;
+  lane: Lane;
+  first: boolean;
+  since: number;
+  now: number;
+  days: number;
+  forgettable: boolean;
+  /** Its person, when it isn't the reader. */
+  whose?: string;
+}) {
+  const forget = useForgetPc({ machine: lane.machine, login: whose, label: 'Forget' });
+  return (
+    <>
+      <div className={`lane-row${first ? ' lane-first' : ''}`}>
+        <div className="lane-label">
+          {first ? (
+            <span className="lane-who">
+              <AvatarDot login={login} />
+              <PersonLink login={login} />
+            </span>
+          ) : null}
+          <span className="lane-machine">
+            {lane.machine} <span className="muted">· {nowText(lane)}</span>
+          </span>
+          {forgettable ? <span className="lane-forget">{forget.button}</span> : null}
+        </div>
+        <Track lane={lane} since={since} now={now} days={days} />
+        <span className="muted lane-total">{summary(lane)}</span>
+      </div>
+      {forgettable ? forget.line : null}
+    </>
+  );
+}
+
 export function AgentsPage() {
+  const me = useQuery<{ login: string }>({ queryKey: ['me'], enabled: false }).data;
   useEffect(() => {
     setPageTitle('Agents');
     return () => setPageTitle(null);
@@ -214,21 +262,22 @@ export function AgentsPage() {
           </div>
           {data.people.map((p) =>
             p.lanes.map((lane, i) => (
-              <div key={`${p.login}/${lane.machine}`} className={`lane-row${i === 0 ? ' lane-first' : ''}`}>
-                <div className="lane-label">
-                  {i === 0 ? (
-                    <span className="lane-who">
-                      <AvatarDot login={p.login} />
-                      <PersonLink login={p.login} />
-                    </span>
-                  ) : null}
-                  <span className="lane-machine">
-                    {lane.machine} <span className="muted">· {nowText(lane)}</span>
-                  </span>
-                </div>
-                <Track lane={lane} since={since} now={now} days={data.days} />
-                <span className="muted lane-total">{summary(lane)}</span>
-              </div>
+              <LaneRow
+                key={`${p.login}/${lane.machine}`}
+                login={p.login}
+                lane={lane}
+                first={i === 0}
+                since={since}
+                now={now}
+                days={data.days}
+                // Its own PCs for anyone, anyone's for a maintainer or a planner; offline alone (the server checks).
+                forgettable={
+                  (!data.team || !!data.forgetsAll || same(p.login, me?.login)) &&
+                  !lane.live &&
+                  now - Date.parse(lane.lastAt) >= (data.offlineMs ?? 20 * 60_000)
+                }
+                whose={same(p.login, me?.login) ? undefined : p.login}
+              />
             )),
           )}
         </section>

@@ -122,6 +122,7 @@ describe('POST /api/work/machines/forget', () => {
     ).json() as LanesModel;
     expect(lanes.people.map((p) => p.login)).toEqual(['Bo']);
     expect(lanes.forgetsAll).toBe(false);
+    expect(lanes.offlineMs).toBe(20 * 60_000);
     expect((await forget(ALICE, ['dev'], { machine: 'desk' })).statusCode).toBe(404);
   });
 

@@ -7178,6 +7178,9 @@ button.hp-opt:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lane-forget {
+  font-size: var(--fs-12);
+}
 .lane-total {
   font-size: var(--fs-12);
 }

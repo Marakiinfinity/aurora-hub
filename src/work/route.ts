@@ -35,6 +35,7 @@ import { reasonsOf } from '../push/reasons.js';
 import { collisionKey, sharedOf } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
+import { OFFLINE_MS } from '../widgets/work.js';
 import { actAnswer } from './act.js';
 import { AskStore, answerBody, asksBody, readAsks } from './asks.js';
 import { buildBriefing } from './briefing.js';
@@ -263,7 +264,7 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
       })),
     ];
     const forgetsAll = isPlanner(user.roles) || user.roles.includes(MAINTAINER_ROLE);
-    return { ...buildLanes(rows, prs, { since, now: at, days: q.data.days, team }), forgetsAll };
+    return { ...buildLanes(rows, prs, { since, now: at, days: q.data.days, team }), forgetsAll, offlineMs: OFFLINE_MS };
   });
   app.get('/api/work/briefing', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
     if (!o.workOf || !o.snapshotOf) return reply.code(404).send({ error: 'no work here' });
