@@ -197,6 +197,15 @@ export async function search(
   if (!searchesSomething(query)) return empty(query);
   const shown = (k: keyof typeof SEARCH_LIMITS) => (kinds.length === 1 ? ONE_KIND_LIMIT : SEARCH_LIMITS[k]);
   const scoped = !o.v.full;
+  const t = planTasks;
+  /** AV-123 is that task (its project's prefix too); 123 or #123, the task of that number. */
+  const taskIs = (w: string): SQL | null => {
+    if (/^[a-z]+-\d+$/i.test(w)) return sql`lower(${t.identifier}) = ${w.toLowerCase()}`;
+    const n = numberOf(w);
+    return n != null ? sql`${t.number} = ${n}` : null;
+  };
+  const named = words.map(taskIs).filter((x): x is SQL => x != null);
+  const taskNamed = named.length ? [desc(sql`(${or(...named)})`)] : [];
   const limit = (k: keyof typeof SEARCH_LIMITS) => (scoped && (k === 'prs' || k === 'issues') ? SCOPED_READ : shown(k));
   const v = o.v;
   const lower = (c: SQL) => sql`lower(${c})`;
@@ -236,7 +245,6 @@ export async function search(
         f.key === 'is' && (f.value === 'open' || f.value === 'closed') ? sql`${m.state} = ${f.value}` : undefined,
       )
     : null;
-  const t = planTasks;
   const open = inArray(t.state, OPEN_STATES);
   const plan = o.plan ?? null;
   const taskFilters =
@@ -317,17 +325,20 @@ export async function search(
           .where(
             and(
               ...taskFilters,
+              // Like PRs and issues: the task itself, or the words in its text.
               ...words.map((w) => {
-                const text = or(sql`${t.title} ilike ${like(w)}`, sql`${t.text} ilike ${like(w)}`) as SQL;
-                // AV-123 is that task (its project's prefix too); 123 alone, the task of that number.
-                if (/^[a-z]+-\d+$/i.test(w)) return or(sql`lower(${t.identifier}) = ${w.toLowerCase()}`, text) as SQL;
-                const n = /^\d+$/.test(w) ? numberOf(w) : null;
-                return n != null ? (or(eq(t.number, n), text) as SQL) : text;
+                const text = or(
+                  sql`${t.title} ilike ${like(w.replace(/^#/, ''))}`,
+                  sql`${t.text} ilike ${like(w.replace(/^#/, ''))}`,
+                ) as SQL;
+                const exact = taskIs(w);
+                return exact ? (or(exact, text) as SQL) : text;
               }),
             ),
           )
-          // Open tasks before done ones, then in the board's order.
-          .orderBy(desc(open), t.rank)
+          // The task named first (never past the limit), open tasks before done
+          // ones, then in the board's order.
+          .orderBy(...taskNamed, desc(open), t.rank)
           .limit(limit('tasks'))
       : none,
   ]);

@@ -161,6 +161,18 @@ describe('search', () => {
     expect(r.tasks.map((t: { title: string }) => t.title)).toEqual(['Rain sound', 'Snow drifts', 'Rain shader']);
   });
 
+  it('lists the task named first, done or not, before open ones that only mention it', async () => {
+    await storePlanTasks(
+      db,
+      planTasksOf([
+        { title: 'Fog density', state: 'done' },
+        ...Array.from({ length: 12 }, (_, i) => ({ title: `Follow-up of 1, part ${i}` })),
+      ]),
+    );
+    const tasks = (await search('1')).tasks.map((t: { identifier: string }) => t.identifier);
+    expect(tasks[0]).toBe('AV-1');
+  });
+
   it('finds PRs, issues, milestones and tasks, open first, bots left out', async () => {
     const r = await search('rain');
     expect(r.prs.map((p: { number: number }) => p.number)).toEqual([4732, 4733]);
@@ -178,6 +190,7 @@ describe('search', () => {
     // By its identifier, or the number alone.
     expect((await search('AV-3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
     expect((await search('3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
+    expect((await search('#3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
     // Another project's prefix is not this task.
     expect((await search('AH-3')).tasks).toEqual([]);
     expect((await search('is:task priority:high')).tasks.map((t: { title: string }) => t.title)).toEqual([

@@ -91,11 +91,20 @@ export async function syncPlanTasks(ctx: PlanSyncContext, force = false, at = ne
 export async function forgetOtherProject(db: Db, project: string): Promise<boolean> {
   const stored = (await getMeta(db, 'tasks')) as Partial<StoredTasksMeta> | null;
   if (stored?.project === project) return false;
+  await forgetPlanTasks(db);
+  return true;
+}
+
+/**
+ * Drops the stored tasks and their summary: at start with no project to read
+ * (no plan block or no key), so the Tasks card, like the Tasks page and the
+ * search, shows none.
+ */
+export async function forgetPlanTasks(db: Db) {
   await db.transaction(async (tx) => {
     await tx.delete(planTasks);
     await tx.delete(syncMeta).where(eq(syncMeta.key, 'tasks'));
   });
-  return true;
 }
 
 /** The read on its timer, one at a time; a failed one is logged and tried at the next tick. */

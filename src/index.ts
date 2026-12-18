@@ -24,7 +24,7 @@ import { queueApproved } from './ideas/store.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
 import { createPlanClient } from './plan/client.js';
-import { PlanTaskJobs } from './plan/sync.js';
+import { forgetPlanTasks, PlanTaskJobs } from './plan/sync.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { claudeSteps, githubSource, StepsDrafter } from './qa/steps-drafter.js';
@@ -241,7 +241,11 @@ if (config.plan && config.planApiKey) {
   );
   await planJobs.prepare();
   planJobs.start();
-} else if (config.plan) log.warn('plan is set but PLAN_API_KEY is not: no Tasks list');
+} else {
+  // No project to read: the tasks of an earlier one would only be stale.
+  await forgetPlanTasks(db);
+  if (config.plan) log.warn('plan is set but PLAN_API_KEY is not: no Tasks list');
+}
 
 {
   const added = await seedConfigTeams(db, config.signIn.teams);

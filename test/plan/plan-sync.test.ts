@@ -4,7 +4,13 @@ import { FileConfig, secret } from '../../src/config/config.js';
 import type { Db } from '../../src/db/client.js';
 import { planTasks, syncMeta } from '../../src/db/schema.js';
 import { createPlanClient, type PlanApi } from '../../src/plan/client.js';
-import { FULL_READ_MS, forgetOtherProject, storePlanTasks, syncPlanTasks } from '../../src/plan/sync.js';
+import {
+  FULL_READ_MS,
+  forgetOtherProject,
+  forgetPlanTasks,
+  storePlanTasks,
+  syncPlanTasks,
+} from '../../src/plan/sync.js';
 import { setMeta } from '../../src/sync/sync.js';
 import { testDb } from '../helpers/db.js';
 import { AREAS, planProject, planTasksOf } from '../helpers/plan.js';
@@ -149,6 +155,14 @@ describe('the tasks sync', () => {
     await syncPlanTasks({ db, plan, project: 'team.AV', rules });
     expect(await syncPlanTasks({ db, plan, project: 'team.XY', rules })).toBe(true);
     expect(state.boards).toBe(3);
+  });
+
+  it('drops the tasks and their summary with no project to read', async () => {
+    const { plan } = fakePlan([{ title: 'Fog' }]);
+    await syncPlanTasks({ db, plan, project: 'team.AV', rules: { areas: AREAS, gridCheckColumn: 'Grid check' } });
+    await forgetPlanTasks(db);
+    expect(await db.select().from(planTasks)).toEqual([]);
+    expect(await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks'))).toEqual([]);
   });
 
   it('drops tasks stored without the summary that names their project', async () => {
