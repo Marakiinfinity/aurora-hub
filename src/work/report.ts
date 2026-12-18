@@ -19,7 +19,8 @@
 import { and, eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
-import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
+import { type AgentSession, agentReporters, agentSpans, agentTasks, users } from '../db/schema.js';
+import { OFFLINE_MS } from '../widgets/work.js';
 import { recordSpan, sampleOf } from './lanes.js';
 import { statusText } from './status.js';
 
@@ -266,6 +267,38 @@ export async function forgetSilentReporters(db: Db, now: Date) {
     .where(lt(agentReporters.reportedAt, before))
     .returning({ machine: agentReporters.machine });
   return gone.length;
+}
+
+/**
+ * Forgets one PC at once, as two weeks of silence would (above), with its
+ * Agents lane: a PC retired or reinstalled under another name need not wait.
+ * Only an offline one: a report token is its person's, not the PC's, so a PC
+ * still reporting would come back at its next report.
+ */
+export async function forgetMachine(
+  db: Db,
+  userId: number,
+  machine: string,
+  now: Date,
+): Promise<'forgotten' | 'online' | 'unknown'> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ reportedAt: agentReporters.reportedAt })
+      .from(agentReporters)
+      .where(and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine)))
+      .for('update');
+    if (row && now.getTime() - Date.parse(row.reportedAt) < OFFLINE_MS) return 'online';
+    // Its tasks go with it (agent_tasks' foreign key).
+    const reporters = await tx
+      .delete(agentReporters)
+      .where(and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine)))
+      .returning({ machine: agentReporters.machine });
+    const spans = await tx
+      .delete(agentSpans)
+      .where(and(eq(agentSpans.userId, userId), eq(agentSpans.machine, machine)))
+      .returning({ id: agentSpans.id });
+    return reporters.length || spans.length ? 'forgotten' : 'unknown';
+  });
 }
 
 const { paths: _paths, ...taskColumns } = getTableColumns(agentTasks);
