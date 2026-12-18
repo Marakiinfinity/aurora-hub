@@ -184,6 +184,17 @@ describe('POST /api/work/machines/forget', () => {
     expect(await held(ALICE, 'desk')).toEqual({ reporters: 0, tasks: 0, spans: 1 });
   });
 
+  it('takes every span of a PC whose row it deletes, one after its last report (a clock gone back) included', async () => {
+    await report(ALICE, 'desk');
+    await silent(ALICE, 'desk', 60);
+    const later = new Date(Date.now() - 5 * 60_000).toISOString();
+    await db
+      .insert(agentSpans)
+      .values({ userId: ALICE.id, machine: 'desk', state: 'none', fromAt: later, untilAt: later });
+    expect((await forget(ALICE, ['dev'], { machine: 'desk' })).statusCode).toBe(204);
+    expect(await held(ALICE, 'desk')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
+  });
+
   it('refuses a page elsewhere, no session and a body with no PC', async () => {
     await report(ALICE, 'desk');
     await silent(ALICE, 'desk', 60);
