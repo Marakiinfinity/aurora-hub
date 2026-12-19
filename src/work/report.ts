@@ -269,41 +269,58 @@ export async function forgetSilentReporters(db: Db, now: Date) {
   return gone.length;
 }
 
+/** Thrown in forgetMachine's transaction to undo it: the PC still reports for one of the accounts. */
+class StillReporting extends Error {}
+
 /**
  * Forgets one PC at once, as two weeks of silence would (above), with its
  * Agents lane: a PC retired or reinstalled under another name need not wait.
  * Only an offline one: a report token is its person's, not the PC's, so a PC
  * still reporting would come back at its next report.
+ *
+ * `userIds` are the accounts its person's login names: one, or several when
+ * an account renamed keeps a login someone else has since (the Agents page
+ * shows their PCs as one person's). The PC of all of them or of none: one
+ * still reporting leaves every account's as it was.
  */
 export async function forgetMachine(
   db: Db,
-  userId: number,
+  userIds: number[],
   machine: string,
   now: Date,
 ): Promise<'forgotten' | 'online' | 'unknown'> {
   // Offline in the delete itself: a report that lands between a check and the delete can't be lost.
   const offlineBefore = new Date(now.getTime() - OFFLINE_MS).toISOString();
-  const pc = and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine));
-  return db.transaction(async (tx) => {
-    // Its tasks go with it (agent_tasks' foreign key).
-    const reporters = await tx
-      .delete(agentReporters)
-      .where(and(pc, lt(agentReporters.reportedAt, offlineBefore)))
-      .returning({ machine: agentReporters.machine });
-    if (!reporters.length) {
-      const [still] = await tx.select({ machine: agentReporters.machine }).from(agentReporters).where(pc);
-      if (still) return 'online';
-    }
-    // With its row deleted, a report of this PC waits on that row (storeReport's upsert) until this
-    // commits: every span goes, a later one from a clock gone back included. With no row to wait on,
-    // only the spans ended before it went offline: a report landing now keeps its new sample.
-    const thisPc = and(eq(agentSpans.userId, userId), eq(agentSpans.machine, machine));
-    const spans = await tx
-      .delete(agentSpans)
-      .where(reporters.length ? thisPc : and(thisPc, lt(agentSpans.untilAt, offlineBefore)))
-      .returning({ id: agentSpans.id });
-    return reporters.length || spans.length ? 'forgotten' : 'unknown';
-  });
+  try {
+    return await db.transaction(async (tx): Promise<'forgotten' | 'unknown'> => {
+      let forgotten = false;
+      for (const userId of userIds) {
+        const pc = and(eq(agentReporters.userId, userId), eq(agentReporters.machine, machine));
+        // Its tasks go with it (agent_tasks' foreign key).
+        const reporters = await tx
+          .delete(agentReporters)
+          .where(and(pc, lt(agentReporters.reportedAt, offlineBefore)))
+          .returning({ machine: agentReporters.machine });
+        if (!reporters.length) {
+          const [still] = await tx.select({ machine: agentReporters.machine }).from(agentReporters).where(pc);
+          if (still) throw new StillReporting();
+        }
+        // With its row deleted, a report of this PC waits on that row (storeReport's upsert) until this
+        // commits: every span goes, a later one from a clock gone back included. With no row to wait on,
+        // only the spans ended before it went offline: a report landing now keeps its new sample.
+        const thisPc = and(eq(agentSpans.userId, userId), eq(agentSpans.machine, machine));
+        const spans = await tx
+          .delete(agentSpans)
+          .where(reporters.length ? thisPc : and(thisPc, lt(agentSpans.untilAt, offlineBefore)))
+          .returning({ id: agentSpans.id });
+        if (reporters.length || spans.length) forgotten = true;
+      }
+      return forgotten ? 'forgotten' : 'unknown';
+    });
+  } catch (err) {
+    if (err instanceof StillReporting) return 'online';
+    throw err;
+  }
 }
 
 const { paths: _paths, ...taskColumns } = getTableColumns(agentTasks);

@@ -175,6 +175,30 @@ describe('POST /api/work/machines/forget', () => {
     expect((await forget(ALICE, ['planner'], { machine: 'no-pc', login: 'bo' })).statusCode).toBe(404);
   });
 
+  it('refuses the PC whole when one of two accounts sharing the login still reports it', async () => {
+    const OLD_BO = { id: 103, login: 'bo', name: null, avatarUrl: null };
+    await report(BO, 'desk');
+    await report(OLD_BO, 'desk');
+    await silent(OLD_BO, 'desk', 60);
+
+    // One lane on the Agents page, still reporting: nothing of either account goes.
+    const res = await forget(ALICE, ['planner'], { machine: 'desk', login: 'bo' });
+    expect(res.statusCode).toBe(409);
+    expect(await held(OLD_BO, 'desk')).toEqual({ reporters: 1, tasks: 1, spans: 1 });
+    expect(await held(BO, 'desk')).toEqual({ reporters: 1, tasks: 1, spans: 1 });
+  });
+
+  it("a planner forgets another account's PC under their own login; a dev, their own account's alone", async () => {
+    const OLD_ALICE = { id: 104, login: 'Alice', name: null, avatarUrl: null };
+    await report(OLD_ALICE, 'spare');
+    await silent(OLD_ALICE, 'spare', 60);
+
+    expect((await forget(ALICE, ['dev'], { machine: 'spare' })).statusCode).toBe(404);
+    expect(await held(OLD_ALICE, 'spare')).toEqual({ reporters: 1, tasks: 1, spans: 1 });
+    expect((await forget(ALICE, ['planner'], { machine: 'spare' })).statusCode).toBe(204);
+    expect(await held(OLD_ALICE, 'spare')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
+  });
+
   it('forgets a PC that has only its lane left, or its row but no lane; your own login in any case', async () => {
     await report(ALICE, 'old');
     await report(ALICE, 'gone');

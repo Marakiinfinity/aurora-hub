@@ -210,25 +210,25 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     if (!body.success) return reply.code(400).send({ error: 'machine: the PC name; login: whose PC' });
     const user = req.user as SessionUser;
     const login = body.data.login ?? user.login;
+    const own = login.toLowerCase() === user.login.toLowerCase();
+    const anyones = isPlanner(user.roles) || user.roles.includes(MAINTAINER_ROLE);
+    if (!own && !anyones)
+      return reply.code(403).send({ error: "only a maintainer or a planner can forget someone else's PC" });
     let owners = [user.id];
-    if (login.toLowerCase() !== user.login.toLowerCase()) {
-      if (!isPlanner(user.roles) && !user.roles.includes(MAINTAINER_ROLE))
-        return reply.code(403).send({ error: "only a maintainer or a planner can forget someone else's PC" });
+    if (anyones) {
       // A login can name two accounts here: one renamed keeps its old login until it signs in again,
-      // and the Agents page shows the PCs of both under it (./lanes.ts buildLanes).
+      // and the Agents page shows the PCs of both under it (./lanes.ts buildLanes). Under their own
+      // login too, for a maintainer or a planner; anyone else forgets their own account's alone.
       const rows = await o.db
         .select({ id: users.githubId })
         .from(users)
         .where(sql`lower(${users.login}) = ${login.toLowerCase()}`);
-      if (!rows.length) return reply.code(404).send({ error: `no PC of ${login} here` });
-      owners = rows.map((row) => row.id);
+      if (!own && !rows.length) return reply.code(404).send({ error: `no PC of ${login} here` });
+      const ids = rows.map((row) => row.id);
+      owners = own ? [...new Set([user.id, ...ids])] : ids;
     }
-    const at = now();
-    let r: Awaited<ReturnType<typeof forgetMachine>> = 'unknown';
-    for (const owner of owners) {
-      const one = await forgetMachine(o.db, owner, body.data.machine, at);
-      if (one === 'forgotten' || (one === 'online' && r === 'unknown')) r = one;
-    }
+    // Of all these accounts or of none (./report.ts): a PC one of them still reports stays whole.
+    const r = await forgetMachine(o.db, owners, body.data.machine, now());
     if (r === 'online')
       return reply.code(409).send({
         error: 'it is still reporting: stop its reporter first, then forget it once it shows offline (20 minutes)',
