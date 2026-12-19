@@ -6,7 +6,7 @@
 // running again.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { announce } from './announce';
 import { ConfirmLine } from './ConfirmLine';
 import { api } from './Priorities';
@@ -33,8 +33,11 @@ export function useForgetPc({
   // Forgotten from here: until the page reads its PCs again it still draws this one, with nothing
   // left to press (a second Forget would find no PC and say it failed).
   const [gone, setGone] = useState(false);
+  // Whether it reports again: an answer that comes late, once the PC is back, marks nothing as forgotten.
+  const back = useRef(!offline);
   // Back online, the question goes: once offline again, it is asked afresh, never shown again by itself.
   useEffect(() => {
+    back.current = !offline;
     if (offline) return;
     setAsking(false);
     setFailed(null);
@@ -71,7 +74,7 @@ export function useForgetPc({
           .then(() => {
             // Its row goes, and the focus with it: said aloud instead.
             announce(`${whose} forgotten`);
-            setGone(true);
+            if (!back.current) setGone(true);
             // My machines and Today follow the widgets the server pushes; the lanes and versions are read again.
             void queries.invalidateQueries({ queryKey: ['lanes'] });
             void queries.invalidateQueries({ queryKey: ['status'] });

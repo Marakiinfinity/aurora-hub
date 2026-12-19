@@ -36,6 +36,7 @@ interface StatusReporters {
 
 export function MachinesPage({ login }: { login?: string }) {
   const { data, error, dataUpdatedAt } = useWidget<WorkModel>('work');
+  const receivedAt = useReceivedAt(dataUpdatedAt);
   // Your tasks' collisions come with your Today, yours alone (src/widgets/collisions.ts).
   const { data: today } = useWidget<TodayModel>('today');
   const collisions = (today?.groups ?? [])
@@ -120,8 +121,8 @@ export function MachinesPage({ login }: { login?: string }) {
               version={version(m.machine)}
               collisions={collisions.filter((c) => c.machine === m.machine)}
               offline={Date.now() - Date.parse(m.reportedAt) > data.offlineMs}
-              // By the Hub's clock, which decides: a browser clock ahead would offer it on a PC still reporting.
-              forgettable={silentMs(m.reportedAt, data.computedAt, dataUpdatedAt) > data.offlineMs}
+              // By the Hub's clock, which decides: a browser clock ahead, or put forward since, would offer it early.
+              forgettable={silentMs(m.reportedAt, data.computedAt, receivedAt, performance.now()) > data.offlineMs}
             />
           ))}
           <details className="machine-add">
@@ -132,6 +133,19 @@ export function MachinesPage({ login }: { login?: string }) {
       )}
     </main>
   );
+}
+
+/**
+ * When the model read at `stamp` reached the page, on the browser's steady clock
+ * (performance.now()): correcting the PC's clock doesn't move it, so the time since
+ * counts a PC's silence truly (./format.ts silentMs).
+ */
+function useReceivedAt(stamp: number): number {
+  const [got, setGot] = useState(() => ({ stamp, at: performance.now() }));
+  // Another model: noted while rendering, for this render to count from it already.
+  const now = got.stamp === stamp ? got : { stamp, at: performance.now() };
+  if (now !== got) setGot(now);
+  return now.at;
 }
 
 function Machine({
