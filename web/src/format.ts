@@ -67,6 +67,20 @@ export function linkHint(versions: (string | null)[]): { update: string | null; 
   };
 }
 
+/**
+ * How long a PC has been silent by the Hub's clock, not the browser's: when
+ * it last reported and when its model was computed are both the Hub's times,
+ * and the browser only counts the time since it received the model. A model
+ * read late makes it less, never more: what it allows (Forget this PC, which
+ * the Hub refuses for a PC still reporting) comes late, never early.
+ * `receivedAt` and `now` are on one clock of the browser's: its steady one
+ * (performance.now()) on My machines, which a correction of the PC's clock
+ * doesn't move.
+ */
+export function silentMs(reportedAt: string, computedAt: string, receivedAt: number, now: number): number {
+  return Date.parse(computedAt) - Date.parse(reportedAt) + Math.max(0, now - receivedAt);
+}
+
 /** What a PC's reporter tells of its setup that needs doing, in its words: the desktop app's settings, or the script's command. */
 export function setupNotes(
   m: { hook?: 'on' | 'partial' | 'off' | null; rulesBehind?: string[] | null },

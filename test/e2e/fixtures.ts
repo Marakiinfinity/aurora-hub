@@ -6,6 +6,7 @@
 
 import type { Db } from '../../src/db/client.js';
 import {
+  agentReporters,
   agentSpans,
   featureIdeas,
   githubWrites,
@@ -476,6 +477,34 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
   });
 }
 
+/** Two PCs of someone's, silent since yesterday: one forgotten from My machines, one from Agents. */
+export const OFFLINE_PCS = ['someone-old-pc', 'someone-attic'] as const;
+
+/**
+ * One of them as it starts: its reporter and its lane's last stretch, 30
+ * hours old. Again for a PC a test forgot (serve.ts, POST /e2e/offline-pc),
+ * so that the test can run twice on one server; one still there is left as
+ * it is.
+ */
+export async function seedOfflinePc(db: Db, machine: (typeof OFFLINE_PCS)[number], now: Date) {
+  const h = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  const [added] = await db
+    .insert(agentReporters)
+    .values({ userId: 20, machine, version: 'app-0.4.0', firstSeenAt: h(34), reportedAt: h(30) })
+    .onConflictDoNothing()
+    .returning({ machine: agentReporters.machine });
+  if (!added) return;
+  const attic = machine === 'someone-attic';
+  await db.insert(agentSpans).values({
+    userId: 20,
+    machine,
+    state: attic ? 'working' : 'idle',
+    places: attic ? [{ name: 'hud-932', branch: 'fix/hud-932', state: 'working', sessions: 1 }] : [],
+    fromAt: h(attic ? 34 : 32),
+    untilAt: h(30),
+  });
+}
+
 /**
  * A day of the Agents page's lanes (src/work/lanes.ts), which only a report
  * makes otherwise: the tester's desk busy, waiting now and then, and a
@@ -535,6 +564,7 @@ async function seedLanes(db: Db, now: Date) {
       ],
     ],
   ];
+  for (const machine of OFFLINE_PCS) await seedOfflinePc(db, machine, now);
   await db.insert(agentSpans).values(
     spans.flatMap(([userId, machine, list]) =>
       list.map(([from, until, state, places]) => ({
