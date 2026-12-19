@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { isOverdue } from '../../src/widgets/phase2.js';
-import { dueText, linkHint, reporterKind, sendsLinks, setupNotes } from '../../web/src/format.js';
+import { dueText, linkHint, reporterKind, sendsLinks, setupNotes, silentMs } from '../../web/src/format.js';
 
 describe('a milestone due date in days', () => {
   const due = '2026-11-29T08:00:00Z';
@@ -80,5 +80,25 @@ describe('Remote Control links', () => {
       update: 'Update hub-reporter.ps1 to version 10 or later (download it again and run -Setup)',
       tray: false,
     });
+  });
+});
+
+describe("a PC's silence by the Hub's clock", () => {
+  const reported = '2026-12-18T11:45:00Z';
+  const computed = '2026-12-18T12:00:00Z';
+  const received = Date.parse('2026-12-18T12:00:01Z');
+
+  it('is what the Hub counted, and the time since the page received it', () => {
+    expect(silentMs(reported, computed, received, received)).toBe(15 * 60_000);
+    expect(silentMs(reported, computed, received, received + 6 * 60_000)).toBe(21 * 60_000);
+  });
+
+  it("is the same on a browser whose clock is an hour ahead: Forget this PC isn't offered early", () => {
+    const ahead = 3_600_000;
+    expect(silentMs(reported, computed, received + ahead, received + ahead + 60_000)).toBe(16 * 60_000);
+  });
+
+  it('never shrinks when the browser clock is set back', () => {
+    expect(silentMs(reported, computed, received, received - 600_000)).toBe(15 * 60_000);
   });
 });

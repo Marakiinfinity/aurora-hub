@@ -17,7 +17,18 @@ import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
 import { testDb } from '../helpers/db.js';
 import { PLAN } from '../helpers/plan.js';
-import { CONTRIBUTOR, FOUNDERS, HIDDEN, PLANNERS, QAS, REPO, seedFixtures, VISITOR } from './fixtures.js';
+import {
+  CONTRIBUTOR,
+  FOUNDERS,
+  HIDDEN,
+  OFFLINE_PCS,
+  PLANNERS,
+  QAS,
+  REPO,
+  seedFixtures,
+  seedOfflinePc,
+  VISITOR,
+} from './fixtures.js';
 
 export const E2E_SECRET = 'e2e-webhook-secret';
 const port = Number(process.env.PORT ?? 18087);
@@ -187,6 +198,16 @@ app.get('/e2e/authorize', async (req, reply) => {
   const { state } = req.query as { state: string };
   const as = req.cookies['e2e-as'] ?? 'e2e';
   return reply.redirect(`${PUBLIC}/auth/callback?code=${encodeURIComponent(as)}&state=${encodeURIComponent(state)}`);
+});
+// A PC a browser test forgets, back as the fixtures seed it: the test can then run twice on this server.
+app.post('/e2e/offline-pc', async (req, reply) => {
+  const asked = (req.body as { machine?: unknown } | null)?.machine;
+  const machine = OFFLINE_PCS.find((pc) => pc === asked);
+  if (!machine) return reply.code(400).send({ error: `machine: ${OFFLINE_PCS.join(' or ')}` });
+  await seedOfflinePc(db, machine, new Date());
+  // Recomputed before the answer: the test opens the page next.
+  await widgets.refresh();
+  return reply.code(204).send();
 });
 worker.start();
 await app.listen({ host: '127.0.0.1', port });

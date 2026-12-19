@@ -750,3 +750,12 @@ them on makes a fresh subscription for you, and theirs stops on that browser.
 
 A reporter that hasn't reported for 20 minutes shows as offline. One silent
 for two weeks is forgotten with its tasks.
+
+**Forget this PC** does it at once, for a PC retired, reinstalled under
+another name, or whose reporter was removed: on My machines for your own
+offline PCs, and on the Agents page beside an offline lane, your own or,
+for a maintainer or a planner, anyone's. The PC goes with its tasks and its
+Agents lane, after a confirmation. Only an offline PC: a report token is
+its person's, not the PC's, so a PC still reporting would come back at its
+next report. Stop or remove its reporter first; a PC that reports again
+later comes back as new.

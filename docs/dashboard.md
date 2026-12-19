@@ -1553,9 +1553,11 @@ has one, a line says how to connect them ([Open this
 session](reporter.md#open-this-session)). What a session waits on, from a
 PC where you ticked it in the desktop app, shows under its line, to allow,
 deny or answer from here ([Answer Claude from the
-Hub](reporter.md#answer-claude-from-the-hub)). With no reporter, it says what one
-adds and how to set one up (the same as Settings); with one, **Another PC**
-offers it again.
+Hub](reporter.md#answer-claude-from-the-hub)). An offline PC offers **Forget this PC**
+in its header: asked first in place, it goes at once with its tasks and its
+Agents lane ([Offline reporters](reporter.md#offline-reporters)). With no
+reporter, it says what one adds and how to set one up (the same as
+Settings); with one, **Another PC** offers it again.
 
 ## Agents
 
@@ -1574,7 +1576,9 @@ the span are marks on the lane: on the PC whose task had the PR's branch, or
 else on their PC last active (PRs closed unmerged are left out). The team
 sees everyone's PCs, anyone else only their own; the PRs are those they see.
 A QA or a community manager is offered no entry, and `/agents` shows them
-their own. The lanes are read again every minute. Their rules:
+their own. An offline lane offers **Forget** under its PC's name, for your
+own PCs and, for a maintainer or a planner, anyone's
+([Offline reporters](reporter.md#offline-reporters)). The lanes are read again every minute. Their rules:
 [the reporter](reporter.md#lanes).
 
 ## Updates reach open pages

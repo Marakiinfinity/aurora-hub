@@ -41,6 +41,8 @@ export function useWidget<T>(id: WidgetId) {
   }) as {
     data: (WidgetModel & T) | undefined;
     error: unknown;
+    /** When the page received this model (a read or a push), by the browser's clock. */
+    dataUpdatedAt: number;
   };
 }
 

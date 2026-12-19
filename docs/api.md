@@ -1005,6 +1005,7 @@ already listed changes its role without asking GitHub. Who sees what:
 | `GET /api/work/briefing?machine=`    | Where each task of that PC stands, in lines      | report  |
 | `PUT /api/work/collisions/seen`      | Marks a collision of yours seen (`{ key }`)      | session |
 | `GET /api/agents/lanes?days=`        | The Agents page's lanes, over 1, 7 or 14 days    | session |
+| `POST /api/work/machines/forget`     | Forgets an offline PC, its tasks and its lane    | session |
 | `GET /api/work/links`                | Your own sessions' Remote Control links          | session |
 | `PUT /api/work/asks`                 | A PC's asks; the answers given to them           | report  |
 | `GET /api/work/asks`                 | What your own sessions wait on                   | session |
@@ -1021,6 +1022,16 @@ signed-in person's own Claude sessions connected to Remote Control, `session`
 their short id as the widgets give it, `url` where they open at claude.ai
 ([Open this session](reporter.md#open-this-session)). Nobody else's, ever;
 no-store.
+
+`POST /api/work/machines/forget` takes `{ machine, login? }` from the Hub's
+page (same origin): the PC goes at once with its tasks and its Agents lane,
+as one silent for two weeks does ([Offline
+reporters](reporter.md#offline-reporters)). Your own PC, or with `login`
+anyone's for a maintainer or a planner (403 otherwise); 204, 409 while the
+PC still reports (offline only after 20 minutes: a report token is its
+person's, so a PC still reporting would come back), 404 for a PC the Hub
+doesn't hold. `GET /api/agents/lanes` answers with `forgetsAll`, whether the
+reader may forget anyone's, and `offlineMs`.
 
 `PUT /api/work/asks` takes `{ machine, asks }`, every ask the PC's sessions
 wait on (none clears them; at most 20), and answers `{ answers: [{ id,

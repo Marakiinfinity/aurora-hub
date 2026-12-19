@@ -153,6 +153,10 @@ export interface LanesModel {
   days: number;
   /** The reader sees the team's lanes, not only their own. */
   team: boolean;
+  /** The reader may forget anyone's offline PC (a maintainer or a planner), not only their own. */
+  forgetsAll?: boolean;
+  /** A PC silent this long is offline, and may be forgotten (POST /api/work/machines/forget). */
+  offlineMs?: number;
   people: { login: string; lanes: Lane[] }[];
 }
 
