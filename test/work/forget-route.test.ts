@@ -159,6 +159,22 @@ describe('POST /api/work/machines/forget', () => {
     expect(lanes.forgetsAll).toBe(true);
   });
 
+  it('finds the PC of either account when two share a login: one renamed, its old name taken since', async () => {
+    // Bo renamed their account and hasn't signed in since: their row keeps the login a newcomer now has.
+    const OLD_BO = { id: 103, login: 'bo', name: null, avatarUrl: null };
+    await report(BO, 'new-pc');
+    await report(OLD_BO, 'old-pc');
+    await silent(BO, 'new-pc', 60);
+    await silent(OLD_BO, 'old-pc', 60);
+
+    expect((await forget(ALICE, ['planner'], { machine: 'old-pc', login: 'bo' })).statusCode).toBe(204);
+    expect(await held(OLD_BO, 'old-pc')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
+    expect((await forget(ALICE, ['planner'], { machine: 'new-pc', login: 'bo' })).statusCode).toBe(204);
+    expect(await held(BO, 'new-pc')).toEqual({ reporters: 0, tasks: 0, spans: 0 });
+    // A PC neither of them holds is still unknown.
+    expect((await forget(ALICE, ['planner'], { machine: 'no-pc', login: 'bo' })).statusCode).toBe(404);
+  });
+
   it('forgets a PC that has only its lane left, or its row but no lane; your own login in any case', async () => {
     await report(ALICE, 'old');
     await report(ALICE, 'gone');
