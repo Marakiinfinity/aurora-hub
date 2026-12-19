@@ -14,7 +14,6 @@ import {
   pullRequests,
   repos,
   type StoredContext,
-  syncMeta,
 } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
 import { isTeamComment } from '../domain/pr-state.js';
@@ -315,7 +314,7 @@ const release: Handler = async (tx, p) => {
   return [];
 };
 
-/** A push to the default branch moves its head; one touching TASKS.md has it read again. */
+/** A push to the default branch moves its head. */
 const push: Handler = async (tx, p) => {
   const repoId = await upsertRepo(tx, p);
   const branch = p.repository?.default_branch ?? 'main';
@@ -329,15 +328,6 @@ const push: Handler = async (tx, p) => {
       headRefreshRequestedAt: now(),
     })
     .where(eq(repos.id, repoId));
-  const touched = (p.commits ?? []).some((c: Record<string, string[]>) =>
-    [...(c.added ?? []), ...(c.modified ?? []), ...(c.removed ?? [])].includes('TASKS.md'),
-  );
-  if (touched) {
-    await tx
-      .insert(syncMeta)
-      .values({ key: 'tasks-requested', value: true })
-      .onConflictDoUpdate({ target: syncMeta.key, set: { value: true, updatedAt: now() } });
-  }
   return [];
 };
 

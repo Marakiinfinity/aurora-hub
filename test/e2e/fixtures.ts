@@ -19,7 +19,7 @@ import {
   users,
 } from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
-import { parseTaskLines } from '../../src/domain/tasks.js';
+import { storePlanTasks } from '../../src/plan/sync.js';
 import { recordUsage } from '../../src/showcase/usage.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import {
@@ -29,11 +29,11 @@ import {
   storeIssueRest,
   storeMilestoneNode,
   storeReleaseNode,
-  storeTaskLines,
 } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { report, triaged } from '../fixtures/crash-reports/cases.js';
 import { pr } from '../fixtures/prs/cases.js';
+import { planTasksOf } from '../helpers/plan.js';
 
 export const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
 export const HIDDEN = ['on-hold', 'waiting-for-slot'];
@@ -379,10 +379,14 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
         ],
       },
     });
-  await storeTaskLines(
+  await storePlanTasks(
     db,
-    REPO.id,
-    parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
+    planTasksOf([
+      { title: 'Volumetric fog', section: 'Priority' },
+      { title: 'Wind debris', section: 'Priority', state: 'inProgress' },
+      { title: 'Water', section: 'Rendering', state: 'done' },
+      { title: 'Fog colour', section: 'Rendering', state: 'gridCheck' },
+    ]),
   );
   await seedIdeas(db);
   // #45, open, closes #940, the spatial audio idea's issue: In the works, the idea linked (showcase.spec.ts).

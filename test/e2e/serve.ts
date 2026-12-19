@@ -16,6 +16,7 @@ import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
 import { testDb } from '../helpers/db.js';
+import { PLAN } from '../helpers/plan.js';
 import {
   CONTRIBUTOR,
   FOUNDERS,
@@ -79,6 +80,8 @@ const worker = new QueueWorker(db, async (p) => {
 });
 const app = await buildServer({
   db,
+  // The tasks (fixtures.ts) link to a stand-in It's a Plan.
+  plan: PLAN,
   // Drafts with a stand-in for the Claude API: a hint shows in its blurb (showcase.spec.ts).
   drafter: new ShowcaseDrafter({
     db,

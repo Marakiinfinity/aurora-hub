@@ -291,7 +291,7 @@ export const NAV: NavPage[] = [
     label: 'Tasks',
     path: '/tasks',
     zone: 'project',
-    hint: "TASKS.md's lines: what is left to do",
+    hint: "the Viewer's tasks in It's a Plan: what is left to do",
     needs: null,
     shows: everyone,
     cards: ['tasks'],

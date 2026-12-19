@@ -78,6 +78,17 @@ writes:
   status: false
   ideas: false
   issues: false
+# The Viewer's tasks, from its It's a Plan project (docs/dashboard.md, "Board
+# and Tasks"), read with secrets/plan_api_key. apiUrl: the REST API's address;
+# webUrl: the web app's, for the links to a task; project: the project's ref,
+# <team>.<KEY>; gridCheckColumn: the column of what waits for its check on the
+# grid. Without this block (or the key), no Tasks list.
+plan:
+  apiUrl: https://plan-api.example.org
+  webUrl: https://plan.example.org
+  project: team.AV
+  gridCheckColumn: Grid check
+  everyMinutes: 5
 notifications:
   rules:
     - verdict-warn-fail

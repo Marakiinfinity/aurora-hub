@@ -5,16 +5,18 @@ import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { parseTaskLines } from '../../src/domain/tasks.js';
+import { repos } from '../../src/db/schema.js';
 import { numberOf } from '../../src/http/search.js';
 import { buildServer } from '../../src/http/server.js';
 import { setNickname } from '../../src/people/profiles.js';
+import { storePlanTasks } from '../../src/plan/sync.js';
 import { localBus } from '../../src/redis.js';
-import { storeIssueNode, storeMilestoneNode, storeTaskLines } from '../../src/sync/repo-store.js';
+import { storeIssueNode, storeMilestoneNode } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
+import { PLAN, planTasksOf } from '../helpers/plan.js';
 
 const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
 const ALICE = { id: 101, login: 'alice', name: null, avatarUrl: null };
@@ -77,6 +79,7 @@ beforeEach(async () => {
     db,
     bus,
     widgets: new WidgetService({ db, bus, config: { repo: REPO, bots: [] } }),
+    plan: PLAN,
     webhookSecret: 'x',
     bots: ['aurora-ci'],
     auth: {
@@ -131,10 +134,13 @@ beforeEach(async () => {
     openIssues: { totalCount: 655 },
     closedIssues: { totalCount: 830 },
   });
-  await storeTaskLines(
+  await storePlanTasks(
     db,
-    REPO.id,
-    parseTaskLines('## Weather\n- ✅ Rain shader\n- ⬜ Rain sound\n- ⬜ Snow drifts\n'),
+    planTasksOf([
+      { title: 'Rain shader', section: 'Weather', state: 'done' },
+      { title: 'Rain sound', section: 'Weather' },
+      { title: 'Snow drifts', section: 'Weather', description: 'Not like **rain**', priority: 'high' },
+    ]),
   );
 });
 afterEach(async () => {
@@ -148,14 +154,48 @@ const search = async (q: string) =>
   ).json();
 
 describe('search', () => {
+  it("finds the tasks before GitHub's first read has stored the repository", async () => {
+    await db.delete(repos);
+    const r = await search('rain');
+    expect([r.prs, r.issues, r.milestones]).toEqual([[], [], []]);
+    expect(r.tasks.map((t: { title: string }) => t.title)).toEqual(['Rain sound', 'Snow drifts', 'Rain shader']);
+  });
+
+  it('lists the task named first, done or not, before open ones that only mention it', async () => {
+    await storePlanTasks(
+      db,
+      planTasksOf([
+        { title: 'Fog density', state: 'done' },
+        ...Array.from({ length: 12 }, (_, i) => ({ title: `Follow-up of 1, part ${i}` })),
+      ]),
+    );
+    const tasks = (await search('1')).tasks.map((t: { identifier: string }) => t.identifier);
+    expect(tasks[0]).toBe('AV-1');
+  });
+
   it('finds PRs, issues, milestones and tasks, open first, bots left out', async () => {
     const r = await search('rain');
     expect(r.prs.map((p: { number: number }) => p.number)).toEqual([4732, 4733]);
     expect(r.prs[1]).toMatchObject({ state: 'merged', title: 'fix(render): rain flickers' });
     expect(r.issues.map((i: { number: number }) => i.number)).toEqual([12, 13]);
-    // Open tasks before done ones.
-    expect(r.tasks.map((t: { text: string }) => t.text)).toEqual(['Rain sound', 'Rain shader']);
-    expect(r.tasks[0].url).toBe('https://github.com/Aurora-Viewer/Aurora-Viewer/blob/main/TASKS.md#L3');
+    // Open tasks before done ones; the description is searched too.
+    expect(r.tasks.map((t: { title: string }) => t.title)).toEqual(['Rain sound', 'Snow drifts', 'Rain shader']);
+    expect(r.tasks[0]).toEqual({
+      identifier: 'AV-2',
+      title: 'Rain sound',
+      section: 'Weather',
+      state: 'todo',
+      url: 'https://plan.example.org/projects/team.AV/issues/2',
+    });
+    // By its identifier, or the number alone.
+    expect((await search('AV-3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
+    expect((await search('3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
+    expect((await search('#3')).tasks.map((t: { title: string }) => t.title)).toEqual(['Snow drifts']);
+    // Another project's prefix is not this task.
+    expect((await search('AH-3')).tasks).toEqual([]);
+    expect((await search('is:task priority:high')).tasks.map((t: { title: string }) => t.title)).toEqual([
+      'Snow drifts',
+    ]);
     expect(r.milestones).toEqual([]);
     expect((await search('release')).milestones).toMatchObject([{ number: 3, title: '1.0 Release', open: 655 }]);
     // One word: the people whose login holds it, bots left out; not with more words or a filter.
@@ -237,7 +277,7 @@ describe('search', () => {
     expect(r.query.filters).toEqual([{ key: 'assignee', value: 'alice', not: false, raw: 'assignee:me', at: 0 }]);
     const prs = await search('pr:rain');
     expect([prs.prs.length, prs.issues.length, prs.tasks.length]).toEqual([2, 0, 0]);
-    expect((await search('is:task is:open')).tasks.map((t: { text: string }) => t.text)).toEqual([
+    expect((await search('is:task is:open')).tasks.map((t: { title: string }) => t.title)).toEqual([
       'Rain sound',
       'Snow drifts',
     ]);

@@ -3,8 +3,8 @@
 
 import type { ReleaseAsset } from '../db/schema.js';
 import { isStableRelease } from '../domain/builds.js';
+import type { TasksSummary } from '../domain/plan-tasks.js';
 import { type CheckContext, ciState, type PrInput, type PrState } from '../domain/pr-state.js';
-import type { TasksSummary } from '../domain/tasks.js';
 
 /** The board's columns, in its own order; a Status not listed here comes after. */
 /** Due dates are days: overdue once that whole day has passed. The card and the milestone's page agree. */
@@ -129,7 +129,8 @@ export interface Phase2Snapshot {
   /** The last week's self-hosted jobs, newest first. */
   runnerJobs?: SnapshotRunnerJob[];
   board: SnapshotBoardIssue[];
-  tasks: (TasksSummary & { fetchedAt?: string; oid?: string | null }) | null;
+  /** The Viewer's tasks, as the last read of its It's a Plan project summed them up (src/plan/sync.ts). */
+  tasks: (TasksSummary & { fetchedAt?: string; count?: number }) | null;
   activity: SnapshotActivity;
 }
 
@@ -212,7 +213,7 @@ export interface TasksModel {
   fetchedAt: string | null;
   sections: TasksSummary['sections'];
   priority: TasksSummary['priority'];
-  totals: { open: number; inProgress: number; toVerify: number; done: number };
+  totals: { todo: number; inProgress: number; gridCheck: number; done: number };
 }
 
 export type ActivityItem =
@@ -382,11 +383,11 @@ export function buildMilestones(s: Phase2Snapshot, now: Date): MilestonesModel {
 
 export function buildTasks(s: Phase2Snapshot): TasksModel | null {
   if (!s.tasks) return null;
-  const totals = { open: 0, inProgress: 0, toVerify: 0, done: 0 };
+  const totals = { todo: 0, inProgress: 0, gridCheck: 0, done: 0 };
   for (const sec of s.tasks.sections) {
-    totals.open += sec.open;
+    totals.todo += sec.todo;
     totals.inProgress += sec.inProgress;
-    totals.toVerify += sec.toVerify;
+    totals.gridCheck += sec.gridCheck;
     totals.done += sec.done;
   }
   return { fetchedAt: s.tasks.fetchedAt ?? null, sections: s.tasks.sections, priority: s.tasks.priority, totals };

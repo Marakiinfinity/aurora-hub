@@ -245,8 +245,10 @@ under a decision's row there, and `outside` the Contributors' view.
   first time) and from `issues` webhooks; the unlabelled ones from webhooks
   only. Which reports are open and labelled is what the open issues, read
   in full every 10 minutes, say: a lost webhook is put right there.
-- **`tasks`**: `TASKS.md`: the ⬜ 🔧 🟡 ✅ lines per `## ` section
-  (sub-lines included) and the items of `## Priority`.
+- **`tasks`**: the Viewer's tasks, from its It's a Plan project (AV, which
+  replaced its `TASKS.md`): per section, how many are to do, in progress,
+  waiting for their grid check and done (subtasks included, canceled ones
+  left out), and the Priority section's open top-level tasks.
 - **`activity`**: merges, new issues and releases, newest first, the last 50.
 - **`work`**: who works on what: each person's 5 most recent agent tasks
   (from their reporter) with their PR, then their 5 most recent open PRs and
@@ -261,7 +263,7 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 ## Search and pages
 
 - **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
-  milestones, `TASKS.md` lines and the cards, a few of each (`GET
+  milestones, the Viewer's tasks and the cards, a few of each (`GET
   /api/search?q=`), the Hub's pages (`ship` finds Pull requests, `crash` Crashes, whether
   the sidebar offers them or not), and for a single
   word the people whose login holds it. Every word must match: a PR's
@@ -1325,14 +1327,25 @@ Both cards pick a list and search it on the Hub, in their
   type, Priority and Status. **Mine** keeps the issues assigned to you. In
   Triage a row says **Triage it** to a planner, **Waiting for the triage** to
   anyone else; an epic's progress reads "20 of 27 closed".
-- **Tasks** (`GET /api/tasks?marker=&section=&q=`): TASKS.md's task lines,
-  by state (Open, To do ⬜, In progress 🔧, To verify 🟡, Done ✅, All; the chips say the names) and `## ` section, searched as
-  text. Each line links to its place in the file. The file is megabytes,
-  so its lines live in the `task_lines` table, replaced whenever it
-  changes; the widget's own model keeps only the counts.
+- **Tasks** (`GET /api/tasks?state=&section=&q=`): the Viewer's tasks, the
+  issues of its It's a Plan project (`plan` in `hub.config.yaml`), by state
+  and section, searched in their identifier (AV-123), title and
+  description, in the board's order. A task's state is its column: Backlog
+  and Todo are To do, then In progress, Grid check (done, to verify on the
+  grid: TASKS.md's 🟡), Done and Canceled; Open is the first three. Its
+  section is its first label that is not an area (`ideas.areas`: `render`,
+  `ui`…), the sections TASKS.md had; one with none is in "No section".
+  Each task links to its page in It's a Plan, and shows its priority there
+  when High or Urgent.
+
+  The Hub asks It's a Plan every 5 minutes (`plan.everyMinutes`) for the
+  issue changed last, one small request; when it changed, or an hour went
+  by (a deleted issue changes nothing else), it reads the project's setup
+  and its whole board again, and replaces the `plan_tasks` table with it.
+  The widget's own model keeps only the counts.
 
 Each card keeps its choice in the browser, and asks again when its widget
-is pushed (a board or TASKS.md change).
+is pushed (a board or tasks change).
 
 ## Hub status
 
@@ -1343,8 +1356,9 @@ when both are well; **Not syncing** (red), **Needs a look** (amber),
 **Reconnecting** (amber) or **Connecting** otherwise. On a phone the dot
 alone sits in the bar. A click opens a panel with:
 
-- how the Hub reads GitHub, when it last read the open PRs, the issues and
-  TASKS.md, and the quota left this hour;
+- how the Hub reads GitHub, when it last read the open PRs and the issues,
+  and the quota left this hour; when it last read the tasks from It's a
+  Plan;
 - the last webhook, and the last day's handled, waiting and failed ones,
   with the errors;
 - the last Discord and push deliveries, and the reporters with their

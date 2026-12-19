@@ -1,6 +1,6 @@
 // Search across the Hub, for the page's Ctrl+K box: GET /api/search?q=
 // PRs and issues (open first, then the latest closed), milestones and
-// TASKS.md lines, a few of each. The page adds its own cards.
+// the Viewer's tasks (from It's a Plan), a few of each. The page adds its own cards.
 //
 // Every word must match. People are found by their login or their Hub
 // nickname. A number (`4732` or `#4732`) also finds that PR or
@@ -14,13 +14,14 @@
 // Only what the reader's access shows (src/access/) is found: the PRs and
 // issues it leaves out, and the branches of PRs when it shows only some.
 
-import { and, asc, desc, eq, ilike, ne, not, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, not, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Visibility } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, milestones, personProfiles, pullRequests, taskLines } from '../db/schema.js';
+import { issues, milestones, personProfiles, planTasks, pullRequests } from '../db/schema.js';
+import { OPEN_STATES, type TaskState, taskUrl } from '../domain/plan-tasks.js';
 import {
   FILTER_KEYS,
   type FilterKey,
@@ -29,7 +30,6 @@ import {
   type SearchQuery,
   searchesSomething,
 } from '../domain/search-query.js';
-import type { TaskMarker } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
@@ -41,6 +41,8 @@ export interface SearchOptions {
   repo: { owner: string; name: string };
   bots: string[];
   widgets: WidgetService;
+  /** The It's a Plan project the tasks come from; null: no tasks searched. */
+  plan?: { webUrl: string; project: string } | null;
 }
 
 /**
@@ -89,11 +91,12 @@ export interface SearchMilestone {
 }
 
 export interface SearchTask {
-  line: number;
+  /** AV-123. */
+  identifier: string;
+  title: string;
   section: string;
-  marker: TaskMarker;
-  text: string;
-  /** TASKS.md on GitHub at that line. */
+  state: TaskState;
+  /** The task in It's a Plan. */
   url: string;
 }
 
@@ -194,6 +197,15 @@ export async function search(
   if (!searchesSomething(query)) return empty(query);
   const shown = (k: keyof typeof SEARCH_LIMITS) => (kinds.length === 1 ? ONE_KIND_LIMIT : SEARCH_LIMITS[k]);
   const scoped = !o.v.full;
+  const t = planTasks;
+  /** AV-123 is that task (its project's prefix too); 123 or #123, the task of that number. */
+  const taskIs = (w: string): SQL | null => {
+    if (/^[a-z]+-\d+$/i.test(w)) return sql`lower(${t.identifier}) = ${w.toLowerCase()}`;
+    const n = numberOf(w);
+    return n != null ? sql`${t.number} = ${n}` : null;
+  };
+  const named = words.map(taskIs).filter((x): x is SQL => x != null);
+  const taskNamed = named.length ? [desc(sql`(${or(...named)})`)] : [];
   const limit = (k: keyof typeof SEARCH_LIMITS) => (scoped && (k === 'prs' || k === 'issues') ? SCOPED_READ : shown(k));
   const v = o.v;
   const lower = (c: SQL) => sql`lower(${c})`;
@@ -233,16 +245,22 @@ export async function search(
         f.key === 'is' && (f.value === 'open' || f.value === 'closed') ? sql`${m.state} = ${f.value}` : undefined,
       )
     : null;
-  const t = taskLines;
-  const taskFilters = kinds.includes('task')
-    ? filterSql(filters, (f) =>
-        f.key === 'is' && f.value === 'open'
-          ? sql`${t.marker} <> '✅'`
-          : f.key === 'is' && f.value === 'closed'
-            ? sql`${t.marker} = '✅'`
-            : undefined,
-      )
-    : null;
+  const open = inArray(t.state, OPEN_STATES);
+  const plan = o.plan ?? null;
+  const taskFilters =
+    plan && kinds.includes('task')
+      ? filterSql(filters, (f) =>
+          f.key === 'is' && f.value === 'open'
+            ? open
+            : f.key === 'is' && f.value === 'closed'
+              ? sql`not ${open}`
+              : f.key === 'label'
+                ? holds(sql`${t.labels}`, f.value)
+                : f.key === 'priority'
+                  ? sql`lower(${t.priority}) = ${f.value}`
+                  : undefined,
+        )
+      : null;
 
   const none = Promise.resolve([]);
   const [prRows, issueRows, milestoneRows, taskRows] = await Promise.all([
@@ -302,11 +320,25 @@ export async function search(
       : none,
     taskFilters
       ? db
-          .select({ line: t.line, section: t.section, marker: t.marker, text: t.text })
+          .select({ number: t.number, identifier: t.identifier, title: t.title, section: t.section, state: t.state })
           .from(t)
-          .where(and(eq(t.repoId, repoId), ...taskFilters, ...words.map((w) => ilike(t.text, like(w)))))
-          // Open tasks before done ones, then in file order.
-          .orderBy(sql`(${t.marker} = '✅')`, t.line)
+          .where(
+            and(
+              ...taskFilters,
+              // Like PRs and issues: the task itself, or the words in its text.
+              ...words.map((w) => {
+                const text = or(
+                  sql`${t.title} ilike ${like(w.replace(/^#/, ''))}`,
+                  sql`${t.text} ilike ${like(w.replace(/^#/, ''))}`,
+                ) as SQL;
+                const exact = taskIs(w);
+                return exact ? (or(exact, text) as SQL) : text;
+              }),
+            ),
+          )
+          // The task named first (never past the limit), open tasks before done
+          // ones, then in the board's order.
+          .orderBy(...taskNamed, desc(open), t.rank)
           .limit(limit('tasks'))
       : none,
   ]);
@@ -394,7 +426,7 @@ export async function search(
       open: r.openIssues,
       closed: r.closedIssues,
     })),
-    tasks: taskRows.map((r) => ({ ...r, url: `${repoUrl}/blob/main/TASKS.md#L${r.line}` })),
+    tasks: plan ? taskRows.map(({ number, ...r }) => ({ ...r, url: taskUrl(plan, number) })) : [],
   };
 }
 
@@ -504,9 +536,10 @@ export async function registerSearch(app: FastifyInstance, o: SearchOptions) {
     const q = (req.query as { q?: unknown }).q;
     const me = (req.user as { login: string } | null)?.login ?? null;
     const id = await repo();
-    if (id == null) return empty(parseSearch(q, me));
     const { v } = await o.widgets.view(viewerOf(req));
-    return search(o.db, id, q, { repo: o.repo, bots: o.bots, me, v });
+    // Before GitHub's first read the repository has no row: no PR, issue or
+    // milestone matches an id no row has, while the tasks (It's a Plan's) still do.
+    return search(o.db, id ?? -1, q, { repo: o.repo, bots: o.bots, plan: o.plan, me, v });
   });
   app.get('/api/search/values', guarded, async (req, reply) => {
     const { key, q } = req.query as { key?: string; q?: string };

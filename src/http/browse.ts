@@ -1,25 +1,27 @@
-// Browsing the board and TASKS.md, for the Board and Tasks widgets: one list
-// at a time, searched on the Hub (the page only draws what comes back).
+// Browsing the board and the Viewer's tasks (its It's a Plan project, read
+// by src/plan/sync.ts), for the Board and Tasks widgets: one list at a
+// time, searched on the Hub (the page only draws what comes back).
 //
 //   GET /api/board?list=Todo&q=crash&mine=1
 //     list: a board Status, `epics` (open issues of type Epic) or `all`
 //     → { lists: [{key, label, count}], items: [...], total }
-//   GET /api/tasks?marker=open&section=Priority&q=fog
-//     marker: ⬜ 🔧 🟡 ✅, `open` (all but ✅) or `all`; section: a `## ` name
-//     → { markers: {…counts}, sections: [{name, open, total}], items: [...], total, fileUrl }
+//   GET /api/tasks?state=open&section=Priority&q=fog
+//     state: todo, inProgress, gridCheck, done, canceled, `open` (todo,
+//     in progress and grid check) or `all`; section: a section label
+//     → { states: {…counts}, sections: [{name, open, total}], items: [...], total, source }
 //
 // The board holds only the issues the reader's access shows (src/access/),
 // and links only the PRs it shows.
 
-import { and, asc, eq, ilike, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, pullRequests, taskLines } from '../db/schema.js';
+import { issues, planTasks, pullRequests } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import type { TaskMarker } from '../domain/tasks.js';
+import { OPEN_STATES, sectionOrder, TASK_STATES, type TaskState, taskUrl } from '../domain/plan-tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import { BOARD_STATUSES } from '../widgets/phase2.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -31,11 +33,12 @@ export interface BrowseOptions {
   repo: { owner: string; name: string };
   bots: string[];
   widgets: WidgetService;
+  /** The It's a Plan project the tasks come from (hub.config.yaml `plan`); null: none. */
+  plan: { webUrl: string; project: string } | null;
 }
 
 /** Rows a list returns at most; the total says how many matched. */
 export const LIST_LIMIT = 200;
-const MARKERS: TaskMarker[] = ['⬜', '🔧', '🟡', '✅'];
 
 export interface BoardItem {
   number: number;
@@ -68,21 +71,34 @@ export interface BoardAnswer {
 }
 
 export interface TaskItem {
-  line: number;
+  identifier: string;
+  title: string;
   section: string;
-  marker: TaskMarker;
+  state: TaskState;
+  /** The column's own name (Backlog, Todo…). */
+  column: string;
+  priority: string | null;
   depth: number;
-  text: string;
+  /** The task in It's a Plan. */
+  url: string;
 }
 
 export interface TasksAnswer {
-  markers: Record<TaskMarker, number>;
+  states: Record<TaskState, number>;
   sections: { name: string; open: number; total: number }[];
   items: TaskItem[];
   total: number;
-  /** TASKS.md on GitHub; `#L<line>` points at a task. */
-  fileUrl: string;
+  /** The project, in It's a Plan; null when the Hub reads none. */
+  source: { project: string; url: string } | null;
 }
+
+/** A search word in a task: its identifier, title or description. */
+const taskWord = (w: string) =>
+  or(
+    sql`${planTasks.identifier} ilike ${like(w)}`,
+    sql`${planTasks.title} ilike ${like(w)}`,
+    sql`${planTasks.text} ilike ${like(w)}`,
+  );
 
 /** Search words, lower case; every one must match. */
 export function terms(q: unknown): string[] {
@@ -206,62 +222,60 @@ export async function registerBrowse(app: FastifyInstance, o: BrowseOptions) {
   });
 
   app.get('/api/tasks', guarded, async (req): Promise<TasksAnswer> => {
-    const q = req.query as { marker?: string; section?: string; q?: string };
-    const fileUrl = `https://github.com/${o.repo.owner}/${o.repo.name}/blob/main/TASKS.md`;
-    const empty = { '⬜': 0, '🔧': 0, '🟡': 0, '✅': 0 };
-    const id = await repo();
-    if (id == null) return { markers: empty, sections: [], items: [], total: 0, fileUrl };
+    const q = req.query as { state?: string; section?: string; q?: string };
+    const empty = Object.fromEntries(TASK_STATES.map((st) => [st, 0])) as Record<TaskState, number>;
+    const plan = o.plan;
+    if (!plan) return { states: empty, sections: [], items: [], total: 0, source: null };
+    const source = {
+      project: plan.project,
+      url: `${plan.webUrl.replace(/\/$/, '')}/projects/${encodeURIComponent(plan.project)}`,
+    };
 
-    const sections = await o.db
-      .select({
-        name: taskLines.section,
-        open: sql<number>`count(*) filter (where ${taskLines.marker} <> '✅')`.mapWith(Number),
-        total: sql<number>`count(*)`.mapWith(Number),
-        first: sql<number>`min(${taskLines.line})`.mapWith(Number),
-      })
-      .from(taskLines)
-      .where(eq(taskLines.repoId, id))
-      .groupBy(taskLines.section)
-      .orderBy(sql`min(${taskLines.line})`);
+    const sections = (
+      await o.db
+        .select({
+          name: planTasks.section,
+          open: sql<number>`count(*) filter (where ${inArray(planTasks.state, OPEN_STATES)})`.mapWith(Number),
+          total: sql<number>`count(*)`.mapWith(Number),
+        })
+        .from(planTasks)
+        .groupBy(planTasks.section)
+    ).sort((a, b) => sectionOrder(a.name, b.name));
 
-    const base = and(
-      eq(taskLines.repoId, id),
-      q.section ? eq(taskLines.section, q.section) : undefined,
-      ...terms(q.q).map((w) => ilike(taskLines.text, like(w))),
-    );
+    const base = and(q.section ? eq(planTasks.section, q.section) : undefined, ...terms(q.q).map(taskWord));
     const counts = await o.db
-      .select({ marker: taskLines.marker, n: sql<number>`count(*)`.mapWith(Number) })
-      .from(taskLines)
+      .select({ state: planTasks.state, n: sql<number>`count(*)`.mapWith(Number) })
+      .from(planTasks)
       .where(base)
-      .groupBy(taskLines.marker);
-    const markers = { ...empty };
-    for (const c of counts) markers[c.marker] = c.n;
+      .groupBy(planTasks.state);
+    const states = { ...empty };
+    for (const c of counts) states[c.state] = c.n;
 
-    const marker = q.marker ?? 'all';
-    const wanted: TaskMarker[] | null =
-      marker === 'open' ? ['⬜', '🔧', '🟡'] : (MARKERS as string[]).includes(marker) ? [marker as TaskMarker] : null;
-    const where = and(base, wanted ? inArray(taskLines.marker, wanted) : undefined);
-    const items = await o.db
+    const state = q.state ?? 'all';
+    const wanted: TaskState[] | null =
+      state === 'open' ? OPEN_STATES : (TASK_STATES as string[]).includes(state) ? [state as TaskState] : null;
+    const rows = await o.db
       .select({
-        line: taskLines.line,
-        section: taskLines.section,
-        marker: taskLines.marker,
-        depth: taskLines.depth,
-        text: taskLines.text,
+        identifier: planTasks.identifier,
+        number: planTasks.number,
+        title: planTasks.title,
+        section: planTasks.section,
+        state: planTasks.state,
+        column: planTasks.column,
+        priority: planTasks.priority,
+        depth: planTasks.depth,
       })
-      .from(taskLines)
-      .where(where)
-      .orderBy(asc(taskLines.line))
+      .from(planTasks)
+      .where(and(base, wanted ? inArray(planTasks.state, wanted) : undefined))
+      .orderBy(asc(planTasks.rank))
       .limit(LIST_LIMIT);
-    const total = wanted
-      ? wanted.reduce((n, m) => n + markers[m], 0)
-      : Object.values(markers).reduce((a, b) => a + b, 0);
+    const total = (wanted ?? TASK_STATES).reduce((n, st) => n + states[st], 0);
     return {
-      markers,
-      sections: sections.map(({ name, open, total: t }) => ({ name, open, total: t })),
-      items,
+      states,
+      sections,
+      items: rows.map(({ number, ...r }) => ({ ...r, url: taskUrl(plan, number) })),
       total,
-      fileUrl,
+      source,
     };
   });
 }

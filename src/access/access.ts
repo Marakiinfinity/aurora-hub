@@ -567,8 +567,8 @@ export function visibilityFor(
 
 /**
  * The snapshot as the rule lets them see it: every widget built from it
- * holds only what they may see. Releases, milestones' counts, CI, TASKS.md
- * and the reporters' tasks stay: they are neither PRs, issues nor QA work.
+ * holds only what they may see. Releases, milestones' counts, CI, the
+ * Viewer's tasks (It's a Plan) and the reporters' tasks stay: they are neither PRs, issues nor QA work.
  */
 export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
   if (v.full) return snap;

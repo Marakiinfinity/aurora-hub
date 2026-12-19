@@ -16,14 +16,12 @@ import {
   repos,
   runnerJobs,
   type StoredContext,
-  taskLines,
   workflowRuns,
 } from '../db/schema.js';
 import { osFamily, readCrashReport, TRIAGED_LABEL, triageSignature } from '../domain/crash-report.js';
 import type { GqlContext } from '../domain/pr-input.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
-import type { TaskLine } from '../domain/tasks.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type Conn = Db | Tx;
@@ -649,23 +647,6 @@ export async function pruneQueueRuns(db: Conn, repoId: number, keep = 30) {
       ),
     ),
   );
-}
-
-/** Replaces the repository's TASKS.md lines (src/domain/tasks.ts parseTaskLines). */
-export async function storeTaskLines(db: Db, repoId: number, lines: TaskLine[]) {
-  await db.transaction(async (tx) => {
-    await tx.delete(taskLines).where(eq(taskLines.repoId, repoId));
-    // In chunks: thousands of lines, well under Postgres's parameter limit each.
-    for (let i = 0; i < lines.length; i += 500) {
-      const chunk = lines.slice(i, i + 500).map((l) => ({ repoId, ...l }));
-      if (chunk.length) await tx.insert(taskLines).values(chunk);
-    }
-  });
-}
-
-export async function hasTaskLines(db: Conn, repoId: number): Promise<boolean> {
-  const [row] = await db.select({ line: taskLines.line }).from(taskLines).where(eq(taskLines.repoId, repoId)).limit(1);
-  return !!row;
 }
 
 // --- Self-hosted runner jobs --------------------------------------------------

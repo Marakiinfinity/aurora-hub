@@ -19,7 +19,7 @@ models leave out the rest.
 | `GET /api/prs`                          | Every open PR, bots left out: panel order, hidden last                                                       | read  |
 | `GET /api/prs/:number`                  | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                | read  |
 | `GET /api/issues/:number`               | One issue: column, Priority, people, epic, the PRs closing it ([below](#one-issue))                          | read  |
-| `GET /api/search?q=`                    | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                             | read  |
+| `GET /api/search?q=`                    | PRs, issues, milestones and the Viewer's tasks: words and filters ([below](#search))                         | read  |
 | `GET /api/search/values?key=&q=`        | The values a search filter can take                                                                          | read  |
 | `GET /api/people/:login`                | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                  | read  |
 | `GET /api/epics/:number`                | An epic: its sub-issues by board column, with the PRs closing them                                           | read  |
@@ -42,7 +42,7 @@ models leave out the rest.
 | `POST /mcp`                             | The Hub as an MCP server: ten read-only tools, `propose_idea`, the drafts and `set_status` ([below](#mcp))   | read  |
 | `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
-| `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
+| `GET /api/tasks?state=&section=&q=`     | The Viewer's tasks (It's a Plan), by state and section, searched                                             | read  |
 | `GET /api/status`                       | The Hub's status panel                                                                                       | read  |
 | `GET /api/ws` (websocket)               | Live models ([below](#websocket))                                                                            | no    |
 | `GET /api/version`                      | The running Hub's build id                                                                                   | —     |
@@ -179,7 +179,10 @@ typed; `key` `kind` for `pr:`, `issue:` and `is:<kind>`) and `kinds`.
   `assignees`, `labels`, `updatedAt`;
 - `milestones`: `number`, `title`, `url`, `state`, `dueOn`, `open`, `closed`
   (issue counts);
-- `tasks`: `line`, `section`, `marker`, `text`, `url` (TASKS.md at that line);
+- `tasks`: `identifier` (AV-123), `title`, `section`, `state` (`todo`,
+  `inProgress`, `gridCheck`, `done`, `canceled`), `url` (the task in It's a
+  Plan); `is:open` and `is:closed`, `label:` and `priority:` narrow them, and
+  `AV-123` or `123` finds that one;
 - `people`: up to 4 logins (authors and assignees, bots left out) holding the
   word, when `q` is one word and no filter.
 

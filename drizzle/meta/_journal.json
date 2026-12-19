@@ -484,6 +484,20 @@
       "when": 1797473893518,
       "tag": "0068_pr-team-reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797586693352,
+      "tag": "0069_drop-task-lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797586694018,
+      "tag": "0070_plan-tasks",
+      "breakpoints": true
     }
   ]
 }

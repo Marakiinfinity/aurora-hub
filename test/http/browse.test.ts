@@ -5,13 +5,14 @@ import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { parseTaskLines } from '../../src/domain/tasks.js';
 import { buildServer } from '../../src/http/server.js';
+import { storePlanTasks } from '../../src/plan/sync.js';
 import { localBus } from '../../src/redis.js';
-import { priorityOf, storeIssueNode, storeTaskLines } from '../../src/sync/repo-store.js';
+import { priorityOf, storeIssueNode } from '../../src/sync/repo-store.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { testDb } from '../helpers/db.js';
+import { PLAN, planTasksOf } from '../helpers/plan.js';
 
 const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
 const ALICE = { id: 101, login: 'alice', name: null, avatarUrl: null };
@@ -79,6 +80,7 @@ beforeEach(async () => {
     db,
     bus,
     widgets: new WidgetService({ db, bus, config: { repo: REPO, bots: [] } }),
+    plan: PLAN,
     webhookSecret: 'x',
     auth: {
       publicUrl: 'https://hub.example.test',
@@ -151,47 +153,62 @@ describe('the board browser', () => {
 });
 
 describe('the tasks browser', () => {
-  const MD = [
-    '- 🔧 Newest work at the top',
-    '## Priority',
-    '- ⬜ **Fog** in [busy regions](https://x)',
-    '  - 🟡 fog density',
-    '## Rendering',
-    '- ✅ Water',
-    '- ⬜ Volumetric fog 100% done_soon',
-  ].join('\n');
-
   beforeEach(async () => {
-    await storeTaskLines(db, REPO.id, parseTaskLines(MD));
+    await storePlanTasks(
+      db,
+      planTasksOf([
+        { title: 'Newest work', state: 'inProgress' },
+        { title: 'Fog in busy regions', section: 'Priority', description: 'See [the region](https://x)' },
+        { title: 'Fog density', section: 'Priority', state: 'gridCheck', parent: 2 },
+        { title: 'Water', section: 'Rendering', state: 'done' },
+        { title: 'Volumetric fog 100% done_soon', section: 'Rendering', backlog: true, priority: 'urgent' },
+        { title: 'Old fog idea', section: 'Rendering', state: 'canceled' },
+      ]),
+    );
   });
 
-  it('parses every task line with its section, depth and plain text', () => {
-    expect(parseTaskLines(MD)).toEqual([
-      { line: 1, section: 'Top of the file', marker: '🔧', depth: 0, text: 'Newest work at the top' },
-      { line: 3, section: 'Priority', marker: '⬜', depth: 0, text: 'Fog in busy regions' },
-      { line: 4, section: 'Priority', marker: '🟡', depth: 1, text: 'fog density' },
-      { line: 6, section: 'Rendering', marker: '✅', depth: 0, text: 'Water' },
-      { line: 7, section: 'Rendering', marker: '⬜', depth: 0, text: 'Volumetric fog 100% done_soon' },
-    ]);
-  });
-
-  it('filters by marker and section, searches the text, and counts', async () => {
+  it('filters by state and section, searches titles and descriptions, and counts', async () => {
     const all = (await get('/api/tasks')).json();
-    expect(all.total).toBe(5);
-    expect(all.markers).toEqual({ '⬜': 2, '🔧': 1, '🟡': 1, '✅': 1 });
+    expect(all.total).toBe(6);
+    expect(all.states).toEqual({ todo: 2, inProgress: 1, gridCheck: 1, done: 1, canceled: 1 });
     expect(all.sections).toEqual([
-      { name: 'Top of the file', open: 1, total: 1 },
       { name: 'Priority', open: 2, total: 2 },
-      { name: 'Rendering', open: 1, total: 2 },
+      { name: 'Rendering', open: 1, total: 3 },
+      { name: 'No section', open: 1, total: 1 },
     ]);
-    expect(all.fileUrl).toBe('https://github.com/Aurora-Viewer/Aurora-Viewer/blob/main/TASKS.md');
+    expect(all.source).toEqual({ project: 'team.AV', url: 'https://plan.example.org/projects/team.AV' });
+    // The board's order: Backlog, Todo, In Progress, Grid check, Done, Canceled.
+    expect(all.items.map((i: { identifier: string }) => i.identifier)).toEqual([
+      'AV-5',
+      'AV-2',
+      'AV-1',
+      'AV-3',
+      'AV-4',
+      'AV-6',
+    ]);
+    expect(all.items[0]).toEqual({
+      identifier: 'AV-5',
+      title: 'Volumetric fog 100% done_soon',
+      section: 'Rendering',
+      state: 'todo',
+      column: 'Backlog',
+      priority: 'urgent',
+      depth: 0,
+      url: 'https://plan.example.org/projects/team.AV/issues/5',
+    });
 
-    const fog = (await get('/api/tasks?q=fog&marker=open')).json();
-    expect(fog.items.map((i: { line: number }) => i.line)).toEqual([3, 4, 7]);
-    expect(fog.markers['✅']).toBe(0);
+    const fog = (await get('/api/tasks?q=fog&state=open')).json();
+    expect(fog.items.map((i: { identifier: string }) => i.identifier)).toEqual(['AV-5', 'AV-2', 'AV-3']);
+    expect(fog.states.canceled).toBe(1);
+    expect(fog.total).toBe(3);
+    // The description, and the identifier.
+    expect((await get('/api/tasks?q=region')).json().total).toBe(1);
+    expect((await get('/api/tasks?q=av-4')).json().items[0].title).toBe('Water');
 
-    const priority = (await get(`/api/tasks?section=Priority&marker=${encodeURIComponent('⬜')}`)).json();
-    expect(priority.items.map((i: { text: string }) => i.text)).toEqual(['Fog in busy regions']);
+    const priority = (await get('/api/tasks?section=Priority&state=gridCheck')).json();
+    expect(priority.items.map((i: { title: string; depth: number }) => [i.title, i.depth])).toEqual([
+      ['Fog density', 1],
+    ]);
     // % and _ are searched as themselves.
     expect((await get('/api/tasks?q=100%25')).json().total).toBe(1);
     expect((await get('/api/tasks?q=e_s')).json().total).toBe(1);

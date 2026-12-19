@@ -79,6 +79,8 @@ export interface ServerDeps {
   qaOptions?: () => Promise<string[]>;
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
+  /** The It's a Plan project the Viewer's tasks come from (hub.config.yaml `plan`). */
+  plan?: { webUrl: string; project: string } | null;
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
   bots?: string[];
   /** hub.config.yaml `owners`: planners always, whatever the teams (src/auth/roster.ts); logins, or pinned already. */
@@ -191,12 +193,14 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       bots: deps.bots ?? [],
       widgets: deps.widgets,
+      plan: deps.plan ?? null,
     });
     await registerSearch(app, {
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       bots: deps.bots ?? [],
       widgets: deps.widgets,
+      plan: deps.plan ?? null,
     });
     // Start requests to PCs, an issue's or a PR's review (src/work/starts.ts).
     const starts = new StartStore();
