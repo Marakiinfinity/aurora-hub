@@ -33,12 +33,13 @@ export function useForgetPc({
   // Forgotten from here: until the page reads its PCs again it still draws this one, with nothing
   // left to press (a second Forget would find no PC and say it failed).
   const [gone, setGone] = useState(false);
-  // Whether it reports again: an answer that comes late, once the PC is back, marks nothing as forgotten.
-  const back = useRef(!offline);
+  // How many times it came back: an answer that comes late, once the PC has reported again, marks
+  // nothing as forgotten, were it offline anew by then.
+  const returns = useRef(0);
   // Back online, the question goes: once offline again, it is asked afresh, never shown again by itself.
   useEffect(() => {
-    back.current = !offline;
     if (offline) return;
+    returns.current += 1;
     setAsking(false);
     setFailed(null);
     setGone(false);
@@ -70,11 +71,12 @@ export function useForgetPc({
       onNo={() => setAsking(false)}
       onYes={() => {
         setBusy(true);
+        const asked = returns.current;
         api<null>('/api/work/machines/forget', { method: 'POST', body: JSON.stringify({ machine, login }) })
           .then(() => {
             // Its row goes, and the focus with it: said aloud instead.
             announce(`${whose} forgotten`);
-            if (!back.current) setGone(true);
+            if (returns.current === asked) setGone(true);
             // My machines and Today follow the widgets the server pushes; the lanes and versions are read again.
             void queries.invalidateQueries({ queryKey: ['lanes'] });
             void queries.invalidateQueries({ queryKey: ['status'] });
