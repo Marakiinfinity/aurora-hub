@@ -30,11 +30,15 @@ export function useForgetPc({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // Forgotten from here: until the page reads its PCs again it still draws this one, with nothing
+  // left to press (a second Forget would find no PC and say it failed).
+  const [gone, setGone] = useState(false);
   // Back online, the question goes: once offline again, it is asked afresh, never shown again by itself.
   useEffect(() => {
     if (offline) return;
     setAsking(false);
     setFailed(null);
+    setGone(false);
   }, [offline]);
   const whose = login ? `${login}'s ${machine}` : machine;
   const button = (
@@ -51,7 +55,10 @@ export function useForgetPc({
       {label}
     </button>
   );
-  const line = !offline ? null : asking ? (
+  // "Forgotten." is said aloud already (announce, below): no live region on its line.
+  const line = !offline ? null : gone ? (
+    <p className="hint">Forgotten.</p>
+  ) : asking ? (
     <ConfirmLine
       text={`Forget ${whose}? It leaves the Hub now, with its tasks and its Agents lane. If its reporter runs again, it comes back.`}
       yes="Forget"
@@ -64,6 +71,7 @@ export function useForgetPc({
           .then(() => {
             // Its row goes, and the focus with it: said aloud instead.
             announce(`${whose} forgotten`);
+            setGone(true);
             // My machines and Today follow the widgets the server pushes; the lanes and versions are read again.
             void queries.invalidateQueries({ queryKey: ['lanes'] });
             void queries.invalidateQueries({ queryKey: ['status'] });
@@ -80,5 +88,5 @@ export function useForgetPc({
       That didn't go through: {failed}
     </p>
   ) : null;
-  return { button: offline ? button : null, line };
+  return { button: offline && !gone ? button : null, line };
 }
