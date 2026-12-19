@@ -40,7 +40,9 @@ test('a contributor sees only their own PCs: none here', async ({ browser }) => 
 });
 
 test("a planner forgets someone's offline PC from its lane", async ({ page }) => {
-  // The tester is a planner; someone's attic PC went silent yesterday (fixtures.ts seedLanes).
+  // The tester is a planner; someone's attic PC went silent yesterday (fixtures.ts seedOfflinePc):
+  // back if an earlier run forgot it.
+  expect((await page.request.post('/e2e/offline-pc', { data: { machine: 'someone-attic' } })).status()).toBe(204);
   await page.goto('/auth/login');
   await page.goto('/agents');
   await page.getByText('7 days', { exact: true }).click();

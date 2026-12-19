@@ -131,7 +131,8 @@ test('with no reporter, the page says how to set one up', async ({ page, context
 });
 
 test('an offline PC is forgotten from My machines, asked first', async ({ page, context }) => {
-  // someone's PC silent since yesterday (fixtures.ts seedLanes).
+  // someone's PC silent since yesterday (fixtures.ts seedOfflinePc): back if an earlier run forgot it.
+  expect((await page.request.post('/e2e/offline-pc', { data: { machine: 'someone-old-pc' } })).status()).toBe(204);
   await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/machines');
   const pc = page.locator('section.machine', { has: page.getByRole('heading', { name: 'someone-old-pc' }) });
