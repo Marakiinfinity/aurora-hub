@@ -3,10 +3,19 @@
 // hourly renewal, revocation, and what is refused.
 
 import { createHash } from 'node:crypto';
+import { createServer, request as httpRequest } from 'node:http';
+import { type AddressInfo, createServer as createNetServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
-import { allowedRedirect, fetchDocument, isPublicAddress, redirectMatches } from '../../src/auth/oauth-clients.js';
+import {
+  allowedRedirect,
+  documentFetcher,
+  fetchDocument,
+  isPublicAddress,
+  publicLookup,
+  redirectMatches,
+} from '../../src/auth/oauth-clients.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Membership } from '../../src/auth/team.js';
@@ -537,6 +546,113 @@ describe('reading a metadata document', () => {
       await expect(fetchDocument(new URL(url)), url).rejects.toThrow('not a public address');
     await expect(fetchDocument(new URL('https://8.8.8.8:8443/c.json'))).rejects.toThrow('port 443');
     await expect(fetchDocument(new URL('http://8.8.8.8/c.json'))).rejects.toThrow('https');
+  });
+
+  describe('over a connection of its own lookup', () => {
+    // A plain-http stand-in for the app's host, on this machine: the address check is told
+    // 127.0.0.1 is public, and every other address isn't.
+    const seen: { ua?: string; encoding?: string }[] = [];
+    const server = createServer((req, res) => {
+      seen.push({ ua: req.headers['user-agent'], encoding: req.headers['accept-encoding'] });
+      if (req.url === '/c.json') return res.end(JSON.stringify({ client_id: 'x' }));
+      if (req.url === '/moved') return res.writeHead(302, { location: '/c.json' }).end();
+      if (req.url === '/long') return res.writeHead(200, { 'content-length': String(70 * 1024) }).end();
+      if (req.url === '/stream') {
+        // No length said: cut once past 64 KB.
+        res.write('['.padEnd(40 * 1024, ' '));
+        return res.end(' '.repeat(40 * 1024));
+      }
+      res.end('not json');
+    });
+    let port = 0;
+    beforeAll(async () => {
+      await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+      port = (server.address() as AddressInfo).port;
+    });
+    afterAll(() => new Promise<void>((closed) => server.close(() => closed())));
+
+    const fetcher = (answers: string[][]) => {
+      let calls = 0;
+      const fetchDoc = documentFetcher({
+        resolve: async () => answers[Math.min(calls++, answers.length - 1)].map((address) => ({ address, family: 4 })),
+        isPublic: (address) => address === '127.0.0.1',
+        transport: { request: httpRequest, port },
+      });
+      return { fetchDoc, calls: () => calls };
+    };
+
+    it('connects to the answer it checked, never looking the name up again', async () => {
+      // A rebinding name: public the first time, the Hub's own network after.
+      const { fetchDoc, calls } = fetcher([['127.0.0.1'], ['10.0.0.9']]);
+      expect(await fetchDoc(new URL('https://agent.test/c.json'))).toEqual({ client_id: 'x' });
+      expect(calls()).toBe(1);
+      // The next document is looked up afresh, and refused.
+      await expect(fetchDoc(new URL('https://agent.test/c.json'))).rejects.toThrow('not a public address');
+      expect(calls()).toBe(2);
+    });
+
+    it('asks for the document as it is, with a user agent', async () => {
+      seen.length = 0;
+      await fetcher([['127.0.0.1']]).fetchDoc(new URL('https://agent.test/c.json'));
+      expect(seen).toEqual([{ ua: 'aurora-hub', encoding: 'identity' }]);
+    });
+
+    it('refuses a redirect, a document past 64 KB, said or streamed, and one that isn’t JSON', async () => {
+      const { fetchDoc } = fetcher([['127.0.0.1']]);
+      await expect(fetchDoc(new URL('https://agent.test/moved'))).rejects.toThrow('answered 302');
+      await expect(fetchDoc(new URL('https://agent.test/long'))).rejects.toThrow('too large');
+      await expect(fetchDoc(new URL('https://agent.test/stream'))).rejects.toThrow('too large');
+      await expect(fetchDoc(new URL('https://agent.test/other'))).rejects.toThrow(SyntaxError);
+    });
+
+    it('refuses a switch of protocol, never left waiting', async () => {
+      // Node hands a 101 to an `upgrade` listener only, never to the answer's callback.
+      // The answer is written and the connection kept open: only the Hub's side can close it.
+      let closedByHub!: Promise<void>;
+      const switching = createNetServer((socket) => {
+        closedByHub = new Promise((closed) => socket.on('close', () => closed()));
+        // Read, so the Hub's end of the connection is seen.
+        socket.resume();
+        socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      });
+      await new Promise<void>((ready) => switching.listen(0, '127.0.0.1', ready));
+      try {
+        const fetchDoc = documentFetcher({
+          resolve: async () => [{ address: '127.0.0.1', family: 4 }],
+          isPublic: (address) => address === '127.0.0.1',
+          transport: { request: httpRequest, port: (switching.address() as AddressInfo).port },
+        });
+        await expect(fetchDoc(new URL('https://agent.test/c.json'))).rejects.toThrow('answered 101');
+        // The switched socket is the Hub's to close: left open, it would hold the connection.
+        await closedByHub;
+      } finally {
+        await new Promise<void>((closed) => switching.close(() => closed()));
+      }
+    });
+  });
+
+  it('lets the connection reach only the public addresses it checked', async () => {
+    const answer = (addresses: { address: string; family: number }[]) => publicLookup(async () => addresses);
+    const ask = (lookup: ReturnType<typeof publicLookup>, all: boolean) =>
+      new Promise<{ err: Error | null; address: unknown; family?: number }>((done) =>
+        lookup('agent.example.com', { all }, (err, address, family) => done({ err, address, family })),
+      );
+    const both = [
+      { address: '8.8.8.8', family: 4 },
+      { address: '2001:4860:4860::8888', family: 6 },
+    ];
+    expect(await ask(answer(both), true)).toMatchObject({ err: null, address: both });
+    expect(await ask(answer(both), false)).toMatchObject({ err: null, address: '8.8.8.8', family: 4 });
+    // One private address among public ones is enough to refuse.
+    for (const all of [true, false]) {
+      const mixed = await ask(answer([...both, { address: '127.0.0.1', family: 4 }]), all);
+      expect(mixed.err?.message).toBe('not a public address');
+      expect((await ask(answer([]), all)).err?.message).toBe('not a public address');
+    }
+    const failing = publicLookup(async () => {
+      throw new Error('the name did not resolve in time');
+    });
+    expect((await ask(failing, true)).err?.message).toBe('the name did not resolve in time');
   });
 
   it('reaches public addresses of both families', () => {
