@@ -6,7 +6,14 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
-import { allowedRedirect, fetchDocument, isPublicAddress, redirectMatches } from '../../src/auth/oauth-clients.js';
+import {
+  allowedRedirect,
+  documentFetcher,
+  fetchDocument,
+  isPublicAddress,
+  publicLookup,
+  redirectMatches,
+} from '../../src/auth/oauth-clients.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Membership } from '../../src/auth/team.js';
@@ -537,6 +544,41 @@ describe('reading a metadata document', () => {
       await expect(fetchDocument(new URL(url)), url).rejects.toThrow('not a public address');
     await expect(fetchDocument(new URL('https://8.8.8.8:8443/c.json'))).rejects.toThrow('port 443');
     await expect(fetchDocument(new URL('http://8.8.8.8/c.json'))).rejects.toThrow('https');
+  });
+
+  it('looks a name up once, through the connection’s own lookup', async () => {
+    let calls = 0;
+    const fetchDoc = documentFetcher(async () => {
+      calls++;
+      return [{ address: '10.0.0.5', family: 4 }];
+    });
+    await expect(fetchDoc(new URL('https://agent.example.com/c.json'))).rejects.toThrow('not a public address');
+    expect(calls).toBe(1);
+  });
+
+  it('lets the connection reach only the public addresses it checked', async () => {
+    const answer = (addresses: { address: string; family: number }[]) =>
+      publicLookup(async () => addresses);
+    const ask = (lookup: ReturnType<typeof publicLookup>, all: boolean) =>
+      new Promise<{ err: Error | null; address: unknown; family?: number }>((done) =>
+        lookup('agent.example.com', { all }, (err, address, family) => done({ err, address, family })),
+      );
+    const both = [
+      { address: '8.8.8.8', family: 4 },
+      { address: '2001:4860:4860::8888', family: 6 },
+    ];
+    expect(await ask(answer(both), true)).toMatchObject({ err: null, address: both });
+    expect(await ask(answer(both), false)).toMatchObject({ err: null, address: '8.8.8.8', family: 4 });
+    // One private address among public ones is enough to refuse.
+    for (const all of [true, false]) {
+      const mixed = await ask(answer([...both, { address: '127.0.0.1', family: 4 }]), all);
+      expect(mixed.err?.message).toBe('not a public address');
+      expect((await ask(answer([]), all)).err?.message).toBe('not a public address');
+    }
+    const failing = publicLookup(async () => {
+      throw new Error('the name did not resolve in time');
+    });
+    expect((await ask(failing, true)).err?.message).toBe('the name did not resolve in time');
   });
 
   it('reaches public addresses of both families', () => {

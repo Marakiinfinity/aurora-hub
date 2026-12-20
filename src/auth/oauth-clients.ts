@@ -7,7 +7,8 @@
 // claim, with where it sends the person back.
 
 import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { request } from 'node:https';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { apiTokens, oauthClients } from '../db/schema.js';
@@ -202,9 +203,11 @@ const MAX_DOCUMENT = 64 * 1024;
 const LOOKUP_MS = 3000;
 const FETCH_MS = 5000;
 
+/** A name's addresses, as `dns.lookup` with `all` gives them. */
+export type Resolve = (host: string) => Promise<{ address: string; family: number }[]>;
+
 /** Its addresses, within three seconds: a name server that never answers holds one of the few threads lookups share. */
-async function addressesOf(host: string) {
-  if (isIP(host)) return [{ address: host, family: isIP(host) }];
+const addressesOf: Resolve = async (host) => {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, fail) => {
     timer = setTimeout(() => fail(new Error('the name did not resolve in time')), LOOKUP_MS);
@@ -214,36 +217,90 @@ async function addressesOf(host: string) {
   } finally {
     clearTimeout(timer);
   }
+};
+
+/**
+ * The connection's own lookup: the name is looked up once, and the socket
+ * goes to the addresses checked. Looking it up first and letting the fetch
+ * look it up again would let a name that changes in between (DNS
+ * rebinding) reach the Hub's own network.
+ */
+export function publicLookup(resolve: Resolve): LookupFunction {
+  return (host, options, callback) => {
+    resolve(host).then(
+      (addresses) => {
+        if (!addresses.length || addresses.some((a) => !isPublicAddress(a.address, a.family)))
+          return callback(new Error('not a public address'), '', 0);
+        if (options.all) return callback(null, addresses);
+        const [first] = addresses;
+        callback(null, first.address, first.family);
+      },
+      (err: Error) => callback(err, '', 0),
+    );
+  };
 }
 
 /**
  * The fetch the server uses: https on its own port, to a public address
- * only (the Hub's own network isn't anyone's to probe), no redirect, five
- * seconds, 64 KB at most, stopped as soon as it is more. The name is
- * looked up before the fetch, which looks it up again: a name that changes
- * in between isn't caught (a known limit).
+ * only (the Hub's own network isn't anyone's to probe), no redirect, eight
+ * seconds with the lookup, 64 KB at most, stopped as soon as it is more.
  */
-export const fetchDocument: FetchDocument = async (url) => {
-  if (url.protocol !== 'https:' || (url.port !== '' && url.port !== '443')) throw new Error('not https on port 443');
-  const addresses = await addressesOf(url.hostname.replace(/^\[|\]$/g, ''));
-  if (!addresses.length || addresses.some((a) => !isPublicAddress(a.address, a.family)))
-    throw new Error('not a public address');
-  const abort = AbortSignal.timeout(FETCH_MS);
-  const res = await fetch(url, { redirect: 'error', signal: abort, headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`answered ${res.status}`);
-  if (Number(res.headers.get('content-length') ?? 0) > MAX_DOCUMENT) throw new Error('too large');
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of res.body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_DOCUMENT) {
-      await res.body?.cancel().catch(() => undefined);
-      throw new Error('too large');
-    }
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-};
+export function documentFetcher(resolve: Resolve = addressesOf): FetchDocument {
+  const lookupPublic = publicLookup(resolve);
+  return (url) =>
+    new Promise((done, fail) => {
+      if (url.protocol !== 'https:' || (url.port !== '' && url.port !== '443'))
+        return fail(new Error('not https on port 443'));
+      // An address in the URL is never looked up: it is checked here.
+      const literal = url.hostname.replace(/^\[|\]$/g, '');
+      if (isIP(literal) && !isPublicAddress(literal, isIP(literal))) return fail(new Error('not a public address'));
+      const req = request(
+        url,
+        {
+          lookup: lookupPublic,
+          // No pooled socket: each document is read on a connection of its own lookup.
+          agent: false,
+          // As fetch sent: some hosts refuse a request with no user agent.
+          headers: { accept: 'application/json', 'user-agent': 'aurora-hub' },
+          signal: AbortSignal.timeout(LOOKUP_MS + FETCH_MS),
+        },
+        (res) => {
+          const status = res.statusCode ?? 0;
+          // A redirect is refused, as any answer but a 2xx.
+          if (status < 200 || status >= 300) {
+            res.destroy();
+            return fail(new Error(`answered ${status}`));
+          }
+          if (Number(res.headers['content-length'] ?? 0) > MAX_DOCUMENT) {
+            res.destroy();
+            return fail(new Error('too large'));
+          }
+          const chunks: Buffer[] = [];
+          let size = 0;
+          res.on('data', (chunk: Buffer) => {
+            size += chunk.byteLength;
+            if (size > MAX_DOCUMENT) {
+              res.destroy();
+              return fail(new Error('too large'));
+            }
+            chunks.push(chunk);
+          });
+          res.on('error', fail);
+          res.on('end', () => {
+            try {
+              done(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+            } catch (err) {
+              fail(err);
+            }
+          });
+        },
+      );
+      req.on('error', fail);
+      req.end();
+    });
+}
+
+export const fetchDocument: FetchDocument = documentFetcher();
 
 /** Metadata documents read lately, by URL, for ten minutes. */
 const DOCUMENT_MS = 10 * 60_000;
