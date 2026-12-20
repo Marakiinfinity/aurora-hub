@@ -3,8 +3,10 @@
 // hourly renewal, revocation, and what is refused.
 
 import { createHash } from 'node:crypto';
+import { createServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
 import {
   allowedRedirect,
@@ -546,14 +548,62 @@ describe('reading a metadata document', () => {
     await expect(fetchDocument(new URL('http://8.8.8.8/c.json'))).rejects.toThrow('https');
   });
 
-  it('looks a name up once, through the connection’s own lookup', async () => {
-    let calls = 0;
-    const fetchDoc = documentFetcher(async () => {
-      calls++;
-      return [{ address: '10.0.0.5', family: 4 }];
+  describe('over a connection of its own lookup', () => {
+    // A plain-http stand-in for the app's host, on this machine: the address check is told
+    // 127.0.0.1 is public, and every other address isn't.
+    const seen: { ua?: string; encoding?: string }[] = [];
+    const server = createServer((req, res) => {
+      seen.push({ ua: req.headers['user-agent'], encoding: req.headers['accept-encoding'] });
+      if (req.url === '/c.json') return res.end(JSON.stringify({ client_id: 'x' }));
+      if (req.url === '/moved') return res.writeHead(302, { location: '/c.json' }).end();
+      if (req.url === '/long') return res.writeHead(200, { 'content-length': String(70 * 1024) }).end();
+      if (req.url === '/stream') {
+        // No length said: cut once past 64 KB.
+        res.write('['.padEnd(40 * 1024, ' '));
+        return res.end(' '.repeat(40 * 1024));
+      }
+      res.end('not json');
     });
-    await expect(fetchDoc(new URL('https://agent.example.com/c.json'))).rejects.toThrow('not a public address');
-    expect(calls).toBe(1);
+    let port = 0;
+    beforeAll(async () => {
+      await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+      port = (server.address() as AddressInfo).port;
+    });
+    afterAll(() => new Promise<void>((closed) => server.close(() => closed())));
+
+    const fetcher = (answers: string[][]) => {
+      let calls = 0;
+      const fetchDoc = documentFetcher({
+        resolve: async () => answers[Math.min(calls++, answers.length - 1)].map((address) => ({ address, family: 4 })),
+        isPublic: (address) => address === '127.0.0.1',
+        transport: { request: httpRequest, port },
+      });
+      return { fetchDoc, calls: () => calls };
+    };
+
+    it('connects to the answer it checked, never looking the name up again', async () => {
+      // A rebinding name: public the first time, the Hub's own network after.
+      const { fetchDoc, calls } = fetcher([['127.0.0.1'], ['10.0.0.9']]);
+      expect(await fetchDoc(new URL('https://agent.test/c.json'))).toEqual({ client_id: 'x' });
+      expect(calls()).toBe(1);
+      // The next document is looked up afresh, and refused.
+      await expect(fetchDoc(new URL('https://agent.test/c.json'))).rejects.toThrow('not a public address');
+      expect(calls()).toBe(2);
+    });
+
+    it('asks for the document as it is, with a user agent', async () => {
+      seen.length = 0;
+      await fetcher([['127.0.0.1']]).fetchDoc(new URL('https://agent.test/c.json'));
+      expect(seen).toEqual([{ ua: 'aurora-hub', encoding: 'identity' }]);
+    });
+
+    it('refuses a redirect, a document past 64 KB, said or streamed, and one that isn’t JSON', async () => {
+      const { fetchDoc } = fetcher([['127.0.0.1']]);
+      await expect(fetchDoc(new URL('https://agent.test/moved'))).rejects.toThrow('answered 302');
+      await expect(fetchDoc(new URL('https://agent.test/long'))).rejects.toThrow('too large');
+      await expect(fetchDoc(new URL('https://agent.test/stream'))).rejects.toThrow('too large');
+      await expect(fetchDoc(new URL('https://agent.test/other'))).rejects.toThrow(SyntaxError);
+    });
   });
 
   it('lets the connection reach only the public addresses it checked', async () => {

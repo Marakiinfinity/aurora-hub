@@ -225,11 +225,11 @@ const addressesOf: Resolve = async (host) => {
  * look it up again would let a name that changes in between (DNS
  * rebinding) reach the Hub's own network.
  */
-export function publicLookup(resolve: Resolve): LookupFunction {
+export function publicLookup(resolve: Resolve, isPublic = isPublicAddress): LookupFunction {
   return (host, options, callback) => {
     resolve(host).then(
       (addresses) => {
-        if (!addresses.length || addresses.some((a) => !isPublicAddress(a.address, a.family)))
+        if (!addresses.length || addresses.some((a) => !isPublic(a.address, a.family)))
           return callback(new Error('not a public address'), '', 0);
         if (options.all) return callback(null, addresses);
         const [first] = addresses;
@@ -240,28 +240,56 @@ export function publicLookup(resolve: Resolve): LookupFunction {
   };
 }
 
+export interface FetcherOptions {
+  resolve?: Resolve;
+  isPublic?: (address: string, family: number) => boolean;
+  /** Tests only: plain http to a port of theirs, the rest unchanged. */
+  transport?: { request: typeof request; port: number };
+}
+
 /**
  * The fetch the server uses: https on its own port, to a public address
  * only (the Hub's own network isn't anyone's to probe), no redirect, eight
  * seconds with the lookup, 64 KB at most, stopped as soon as it is more.
  */
-export function documentFetcher(resolve: Resolve = addressesOf): FetchDocument {
-  const lookupPublic = publicLookup(resolve);
+export function documentFetcher(options: FetcherOptions = {}): FetchDocument {
+  const { resolve = addressesOf, isPublic = isPublicAddress, transport } = options;
+  const lookupPublic = publicLookup(resolve, isPublic);
+  const send = transport?.request ?? request;
   return (url) =>
-    new Promise((done, fail) => {
+    new Promise((resolveDoc, rejectDoc) => {
+      // A destroyed answer still ends and errors: the first outcome stands, the rest is dropped.
+      let settled = false;
+      const done = (doc: unknown) => {
+        if (settled) return;
+        settled = true;
+        resolveDoc(doc);
+      };
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        rejectDoc(err);
+      };
       if (url.protocol !== 'https:' || (url.port !== '' && url.port !== '443'))
         return fail(new Error('not https on port 443'));
       // An address in the URL is never looked up: it is checked here.
-      const literal = url.hostname.replace(/^\[|\]$/g, '');
-      if (isIP(literal) && !isPublicAddress(literal, isIP(literal))) return fail(new Error('not a public address'));
-      const req = request(
-        url,
+      const host = url.hostname.replace(/^\[|\]$/g, '');
+      if (isIP(host) && !isPublic(host, isIP(host))) return fail(new Error('not a public address'));
+      const req = send(
         {
+          hostname: host,
+          port: transport?.port ?? 443,
+          path: url.pathname + url.search,
           lookup: lookupPublic,
           // No pooled socket: each document is read on a connection of its own lookup.
           agent: false,
-          // As fetch sent: some hosts refuse a request with no user agent.
-          headers: { accept: 'application/json', 'user-agent': 'aurora-hub' },
+          headers: {
+            accept: 'application/json',
+            // Read as sent: nothing here decompresses, so no host should compress.
+            'accept-encoding': 'identity',
+            // As fetch sent one: some hosts refuse a request with no user agent.
+            'user-agent': 'aurora-hub',
+          },
           signal: AbortSignal.timeout(LOOKUP_MS + FETCH_MS),
         },
         (res) => {
