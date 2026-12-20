@@ -4,10 +4,11 @@ import { createApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { agentReporters, agentTasks } from '../../src/db/schema.js';
+import { agentReporters, agentTasks, pullRequests } from '../../src/db/schema.js';
 import { fromGraphQl } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { buildServer } from '../../src/http/server.js';
+import { upsertRepoInfo } from '../../src/sync/store.js';
 import type { MergedPr, SnapshotPr } from '../../src/widgets/model.js';
 import type { SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
@@ -352,6 +353,35 @@ describe('the report route', () => {
       ['alice', 'idle-pc', null],
     ]);
   });
+
+  it("settle a single-branch clone's merged branch on the full snapshot, for every reader", async () => {
+    // A reader's narrowed snapshot keeps every task but only the merges they see: decided here, it holds for all.
+    const repo = { id: 1000003, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+    await upsertRepoInfo(db, repo);
+    const { report } = await tokens();
+    await send(report, {
+      machine: 'desk',
+      tasks: [task('gaze', { upstream: 'set' }), task('wind', { upstream: 'set' })],
+    });
+    await db.insert(pullRequests).values({
+      repoId: repo.id,
+      number: 70,
+      title: 'Gaze',
+      url: 'u70',
+      state: 'merged',
+      authorLogin: 'alice',
+      headRef: 'feat/gaze',
+      updatedAt: '2026-11-26T09:30:00Z',
+      createdAt: '2026-11-25T09:00:00Z',
+      mergedAt: '2026-11-26T09:30:00Z',
+      closedAt: '2026-11-26T09:30:00Z',
+    });
+    const snap = await loadSnapshot(db, repo.id, { bots: [] }, clock);
+    expect(snap.agents.map((a) => [a.task?.name, a.task?.upstream]).sort()).toEqual([
+      ['gaze', 'gone'],
+      ['wind', 'set'],
+    ]);
+  });
 });
 
 describe('the Work in progress model', () => {
@@ -685,7 +715,6 @@ describe('the Work in progress model', () => {
           upstream: 'set',
           unpushed,
           lastCommitAt,
-          rulesBehind: ['AGENTS.md'],
         },
       };
     };
