@@ -128,9 +128,13 @@ test('on the rail one button shows the role in view and opens the roles', async 
   await expect
     .poll(async () => {
       const n = (await count.count()) ? (await count.textContent())?.match(/\d+/)?.[0] : undefined;
-      return (await page.title()) === (n ? `(${n}) Today · Aurora Hub` : 'Today · Aurora Hub');
+      const title = await page.title();
+      // On a mismatch, both values show in the failure.
+      return title === (n ? `(${n}) Today · Aurora Hub` : 'Today · Aurora Hub')
+        ? 'agree'
+        : `"${title}", rail ${n ?? 'none'}`;
     }, "the title carries the rail's Today count")
-    .toBe(true);
+    .toBe('agree');
   await page.getByRole('button', { name: /^The views of Dev/ }).click();
   await menu.getByRole('menuitemradio', { name: /^All/ }).click();
 });
