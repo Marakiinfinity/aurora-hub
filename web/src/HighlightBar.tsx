@@ -12,10 +12,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import { highlightChanged, useHighlightPeople, useHighlights } from './Highlight';
-import { startingAudience, suggested, UNDO_SECONDS, withoutPerson } from './highlighted';
+import { startingAudience, suggested, withoutPerson } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import type { Access, HighlightsAnswer } from './types';
+import { useUndoCountdown } from './UndoLine';
 import { useViewAs } from './viewAs';
 import { queueWords } from './whoSees';
 
@@ -193,15 +194,8 @@ export function HighlightBar({ n, open }: { n: number; open: boolean }) {
 }
 
 /** Just removed: Undo for a few seconds, then the dashed bar again. */
-export function Removed({ busy, onUndo, onGone }: { busy: boolean; onUndo: () => void; onGone: () => void }) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
-  useEffect(() => {
-    const t = setInterval(() => setLeft((s) => s - 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (left <= 0) onGone();
-  }, [left, onGone]);
+function Removed({ busy, onUndo, onGone }: { busy: boolean; onUndo: () => void; onGone: () => void }) {
+  const left = useUndoCountdown(onGone);
   return (
     <div className="hlb hlb-removed" role="status">
       <span className="hlb-tog">
@@ -213,7 +207,10 @@ export function Removed({ busy, onUndo, onGone }: { busy: boolean; onUndo: () =>
         <button type="button" className="button" disabled={busy} onClick={onUndo}>
           Undo
         </button>
-        <span className="hlb-meta">{Math.max(0, left)} s</span>
+        {/* The seconds for the eye, as on UndoLine: a status read again every second would say nothing else. */}
+        <span className="hlb-meta" aria-hidden>
+          {left} s
+        </span>
       </div>
     </div>
   );
