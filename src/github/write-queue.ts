@@ -121,6 +121,7 @@ export const CANCELLED = {
   openPr: 'an open PR names the issue',
   notNeeded: 'GitHub could assign them without it',
   qaMoved: 'its QA had changed on the board since',
+  failedSince: 'a Fail was reported since',
 } as const;
 
 /** A `qa` write done, the label left off: the repository has none by that name, and the Hub never creates one. */
