@@ -887,6 +887,49 @@ describe('the closing queue (#183)', () => {
     expect((await rows()).map((r) => r[0])).not.toContain('close');
   });
 
+  it('a Fail after an Accept not sent yet stops its close: the issue goes back to work, never closed', async () => {
+    await passed(35);
+    expect((await accept(35, { note: 'Ships in the next release.' })).statusCode).toBe(202);
+    await tested(35, ['passed', 'failed']);
+    expect((await report(35, 'fail', 'Broken on a second look.')).statusCode).toBe(201);
+    await work();
+    // The planner's note stands (their words, already queued); the close and its Done never go.
+    expect(gh.calls).toEqual(['comment #35 as pm', 'comment #35 as qa-ann', 'status #35 Todo']);
+    expect(await issueRow(35)).toMatchObject({ state: 'open', boardStatus: 'Todo' });
+    const [close] = await db.select().from(githubWrites).where(eq(githubWrites.kind, 'close'));
+    expect(close).toMatchObject({ state: 'cancelled', error: CANCELLED.failedSince });
+    // Out of the queue and of its recent answers: the Fail is the issue's latest word.
+    const q = await queue();
+    expect(q.items).toEqual([]);
+    expect(numbers(q.recent)).toEqual([]);
+  });
+
+  it('a Fail after an Accept of a closed issue not sent yet stops its Done, and reopens it', async () => {
+    await passed(38);
+    expect((await accept(38)).statusCode).toBe(202);
+    await tested(38, ['failed', 'passed']);
+    expect((await report(38, 'fail', 'Still broken.')).statusCode).toBe(201);
+    await work();
+    expect(gh.calls).not.toContain('status #38 Done');
+    expect(await issueRow(38)).toMatchObject({ state: 'open' });
+  });
+
+  it('a Fail once the close is sent leaves it: GitHub has it, the Fail reopens', async () => {
+    await passed(35);
+    expect((await accept(35)).statusCode).toBe(202);
+    await work();
+    await tested(35, ['failed', 'passed']);
+    expect((await report(35, 'fail', 'Broken after all.')).statusCode).toBe(201);
+    await work();
+    expect(gh.calls).toEqual([
+      'close #35 completed',
+      'status #35 Done',
+      'comment #35 as qa-ann',
+      'reopen #35',
+      'status #35 Todo',
+    ]);
+  });
+
   it('needs why, and the planner’s leave to comment as them for a note or a send-back; nothing with writes.issues off', async () => {
     await passed(35);
     expect((await sendBack(35, 'retest', '  ')).statusCode).toBe(400);

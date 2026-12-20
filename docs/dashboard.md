@@ -945,7 +945,8 @@ closes.
   and a planner may still close it. When the QA's comment stands only as
   read back from GitHub (the Hub's write of it gave up), Accept needs a note:
   the close follows a comment the Hub posted. An Accept or a Back to dev
-  GitHub didn't take comes back with why.
+  GitHub didn't take comes back with why. A Fail from the QA before the
+  close is sent stops it: the issue goes back to work, not closed.
 - **Send back**, why posted as the planner: **Retest** puts it back on its
   QA's To test and Test bench, the wait counted from then; **Back to dev**
   does what a Fail does (back to Todo, a closed one reopened; the
@@ -1058,7 +1059,7 @@ whose asking.
     count (kept in this browser), and opens again when something new is
     offered; with none, how offers arrive.
     **Claimed by you**: their claims, oldest first, each with **Never
-    mind**, then Undo for 8 seconds (claimed again). **Assigned to you**, when there is any: the open issues
+    mind**, then Undo for 8 seconds: the let-go's GitHub writes wait for it, and Undo puts the claim back as it was, nothing sent ([writes](writes.md#claims)). **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
     them or referring to them (`Refs #n`) that their access shows.
   - Beside them: **Your epics**, as on Today, for a contributor with epics

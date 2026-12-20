@@ -1,0 +1,1 @@
+ALTER TABLE "github_writes" ADD COLUMN "restores" jsonb;

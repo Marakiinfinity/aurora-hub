@@ -105,6 +105,7 @@ export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): b
  */
 export const CANCELLED = {
   letGo: 'let go before it was made',
+  undone: 'its let-go was undone',
   ended: 'the claim had ended',
   neverAssigned: 'the Hub had not assigned them',
   switchedOff: 'the writes were switched off',
@@ -120,6 +121,7 @@ export const CANCELLED = {
   openPr: 'an open PR names the issue',
   notNeeded: 'GitHub could assign them without it',
   qaMoved: 'its QA had changed on the board since',
+  failedSince: 'a Fail was reported since',
 } as const;
 
 /** A `qa` write done, the label left off: the repository has none by that name, and the Hub never creates one. */

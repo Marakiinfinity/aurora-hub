@@ -120,7 +120,14 @@ claims a free sub-issue from its epic's page too
   on the Hub alone again: the comment, then the assignment.
 - Letting it go (the claimer's Never mind, or a planner's Release) cancels
   an assignment not sent yet, or unassigns them on GitHub after it; the
-  planners' offers of the issue stay for when it is free again.
+  planners' offers of the issue stay for when it is free again. The
+  claimer's own Never mind waits 10 seconds in the queue for its Undo
+  (Contribute's few seconds, and a margin): undone in time, the claim is
+  back as it was and neither the let-go nor a second claim reaches GitHub
+  (no second assignment, Status move or "I'm taking this one."); what the
+  let-go had cancelled unsent is queued again. Claimed by someone else
+  meanwhile, the let-go stands and goes first. A planner's Release, asked
+  about first, goes at once.
 - Someone else assigned on GitHub ends the claim, as before: GitHub wins,
   and an assignment not sent yet never is. So does a claimer taken off the
   issue on GitHub once the Hub had assigned them.
@@ -330,6 +337,11 @@ answers go through the kinds above, asked by the planner; none is new:
   (its merge closes it), nor on an epic. An Accept GitHub didn't take
   (cancelled, skipped or failed) waits in the queue again, with why; so
   does a Back to dev whose comment GitHub refused (nothing moved after it).
+  A Fail its QA reports before the Accept's close (or Done) is sent cancels
+  it: the issue goes back to work instead of closing behind the Fail (the
+  planner's note, already queued, is still posted). One already made
+  stays, and the Fail reopens the issue (one still being sent as the Fail
+  comes may leave it closed: the Fail's plan was read before).
 - **Send back**, why posted as the planner (`reply`): **Retest** moves
   nothing on GitHub: the issue is back on its QA's To test, the wait counted
   from then (the QA's earlier comment and report no longer answer it), and
