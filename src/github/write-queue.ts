@@ -105,6 +105,7 @@ export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): b
  */
 export const CANCELLED = {
   letGo: 'let go before it was made',
+  undone: 'its let-go was undone',
   ended: 'the claim had ended',
   neverAssigned: 'the Hub had not assigned them',
   switchedOff: 'the writes were switched off',

@@ -1092,7 +1092,8 @@ export function ContributePage() {
   // Under View as the page is read only: nothing claimed, released or offered as the planner.
   const readOnly = !!useViewAs();
   // A planner's Release asks first: undoing it would make the claim theirs. A contributor's
-  // Never mind is undone by claiming it again.
+  // Never mind is undone by claiming it again: the server holds the let-go's GitHub writes for that
+  // while, so the claim comes back as it was (src/contribute/store.ts undoRelease).
   const release = (label: string, planner: boolean) => ({
     label,
     busy: change.isPending,

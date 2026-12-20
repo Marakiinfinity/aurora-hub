@@ -1007,6 +1007,14 @@ export const issueClaims = pgTable('issue_claims', {
   github: text('github', { enum: ['queued', 'assigned', 'hub-only', 'failed'] }),
 });
 
+/** What a held release puts back when undone (github_writes.restores). */
+export interface HeldRelease {
+  claimedAt: string;
+  github: 'queued' | 'assigned' | 'hub-only' | 'failed' | null;
+  /** The ids of the claim's writes the release cancelled before they were sent. */
+  requeue: number[];
+}
+
 /**
  * The Hub's writes to GitHub (src/github/write-queue.ts, docs/writes.md):
  * each a row before it is made, sent in order by a worker, kept as the
@@ -1063,6 +1071,12 @@ export const githubWrites = pgTable(
      * moves the board back to Todo only after their report is posted.
      */
     follows: integer('follows'),
+    /**
+     * A claim's release held for its Undo (`nextAt` its end): the claim it
+     * ended, put back as it was if its claimer undoes the release before it
+     * is sent, and the claim's writes the release cancelled, queued again.
+     */
+    restores: jsonb('restores').$type<HeldRelease>(),
     doneAt: ts('done_at'),
   },
   (t) => [index('github_writes_queue_idx').on(t.state, t.nextAt), index('github_writes_created_idx').on(t.createdAt)],

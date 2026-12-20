@@ -497,7 +497,7 @@ or a merged PR of theirs the Hub has) and `repo` (`{ url, defaultBranch }`).
 | `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners                                                                                                                                                                 | no    |
 | `DELETE /api/contribute/offers/:number/:login` | Withdraws it (a claim of it stays): planners                                                                                                                                                                                 | no    |
 | `PUT /api/contribute/claims/:number`           | Claims an issue offered to you, an unassigned one of your areas as a dev with the devs' offers on, or a free one in Todo or In progress under an epic as a dev, a maintainer or a contributor: yours, offered to no one else | no    |
-| `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                                                                                                                                                                                      | no    |
+| `DELETE /api/contribute/claims/:number`        | Lets your claim go, its GitHub writes held 10 s for an Undo (a `PUT` of it meanwhile puts the claim back as it was); a planner: anyone's                                                                                     | no    |
 
 An issue assigned, claimed, an epic or not open answers 409 to the offer; a
 claim of an issue not offered to you, 404, and of one someone claimed
