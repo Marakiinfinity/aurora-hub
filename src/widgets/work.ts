@@ -271,11 +271,29 @@ export function reviewBranchPr(branch: string | null | undefined): number | null
 }
 
 /**
+ * Whether a merged PR of the same person came from a task's branch, with no commit on it since: its
+ * work is done. One open from it again, or a later commit, is new work on the same branch.
+ */
+export function mergedTask(
+  task: NonNullable<SnapshotAgentRow['task']>,
+  login: string,
+  open: readonly SnapshotPr[],
+  merged: readonly MergedPr[] | undefined,
+): boolean {
+  if (!task.branch) return false;
+  const l = login.toLowerCase();
+  const from = (p: { headRef?: string | null; author: string | null }) =>
+    p.headRef === task.branch && p.author?.toLowerCase() === l;
+  if (open.some(from)) return false;
+  const last = task.lastCommitAt ? Date.parse(task.lastCommitAt) : Number.NaN;
+  return (merged ?? []).some((p) => from(p) && !(Date.parse(p.mergedAt) < last));
+}
+
+/**
  * A task's remote branch as the Hub reads it. A clone that fetches main alone (`--single-branch`)
  * keeps no remote-tracking branch for it: its reporter tells `set` with no count, and still does
- * once GitHub deleted the branch after its merge. So a task of that kind whose branch a merged PR of
- * the same person had, with no open PR from it and no commit since that merge, is gone as a pruned
- * one would be (docs/reporter.md).
+ * once GitHub deleted the branch after its merge. So a task of that kind whose work merged
+ * (`mergedTask`) is gone as a pruned one would be (docs/reporter.md).
  */
 export function upstreamOf(
   task: NonNullable<SnapshotAgentRow['task']>,
@@ -284,15 +302,8 @@ export function upstreamOf(
   merged: readonly MergedPr[] | undefined,
 ): Upstream | null {
   const upstream = task.upstream ?? null;
-  if (upstream !== 'set' || task.unpushed != null || !task.branch) return upstream;
-  const l = login.toLowerCase();
-  const from = (p: { headRef?: string | null; author: string | null }) =>
-    p.headRef === task.branch && p.author?.toLowerCase() === l;
-  if (open.some(from)) return upstream;
-  const last = task.lastCommitAt ? Date.parse(task.lastCommitAt) : Number.NaN;
-  // A commit after the merge is new work on the same branch: still in flight.
-  const done = (merged ?? []).some((p) => from(p) && !(Date.parse(p.mergedAt) < last));
-  return done ? 'gone' : upstream;
+  if (upstream !== 'set' || task.unpushed != null) return upstream;
+  return mergedTask(task, login, open, merged) ? 'gone' : upstream;
 }
 
 /** Someone else's open PR a task's worktree holds: by its branch name, or its commits. */
