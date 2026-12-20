@@ -1081,7 +1081,7 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
 describe("a claimer's own let-go, held for its Undo", () => {
   const HOLD = { ...BOTH, holdMs: RELEASE_HOLD_MS };
   /** Past the hold: from the test's own clock (NOW is set before each). */
-  const after = () => later(RELEASE_HOLD_MS + 1000);
+  const pastHold = () => later(RELEASE_HOLD_MS + 1000);
   beforeEach(async () => {
     for (const n of [10, 11, 12]) gh.board.set(n, 'Todo');
     await claimIssue(db, 10, 'Carla', BOTH);
@@ -1098,7 +1098,7 @@ describe("a claimer's own let-go, held for its Undo", () => {
 
     expect(await undoRelease(db, 10, 'carla')).toBe('undone');
     expect(await claimOf(10)).toEqual(before);
-    await workAll(after());
+    await workAll(pastHold());
     expect(gh.calls).toEqual([]);
     expect(gh.assignees.get(10)).toEqual(['Carla']);
     expect(gh.board.get(10)).toBe('In progress');
@@ -1117,19 +1117,23 @@ describe("a claimer's own let-go, held for its Undo", () => {
 
   it('goes once its Undo has passed, and is then claimed anew', async () => {
     await releaseClaim(db, 10, 'Carla', false, HOLD);
-    await workAll(after());
+    await workAll(pastHold());
     expect(gh.calls).toEqual(['unassign #10 Carla', 'board #10 Aurora Team Planning', 'status #10 Todo']);
-    expect(await undoRelease(db, 10, 'Carla', after())).toBeNull();
+    expect(await undoRelease(db, 10, 'Carla', pastHold())).toBeNull();
   });
 
   it("queues again what the let-go cancelled unsent: the claim's In progress", async () => {
     await claimIssue(db, 11, 'Carla', BOTH);
     await work(); // its assignment made, its In progress still queued
     gh.calls = [];
+    const [status] = await db.select().from(githubWrites).where(eq(githubWrites.state, 'queued'));
     await releaseClaim(db, 11, 'Carla', false, HOLD);
     expect(await undoRelease(db, 11, 'Carla')).toBe('undone');
+    // The same write again: its id, and so a comment's marker, kept.
+    const [again] = await db.select().from(githubWrites).where(eq(githubWrites.state, 'queued'));
+    expect(again).toMatchObject({ id: status?.id, kind: 'status', error: null });
     expect(await claimOf(11)).toMatchObject({ github: 'assigned' });
-    await workAll(after());
+    await workAll(pastHold());
     expect(gh.calls).toEqual(['board #11 Aurora Team Planning', 'status #11 In progress']);
   });
 
@@ -1140,11 +1144,28 @@ describe("a claimer's own let-go, held for its Undo", () => {
     expect(await claimOf(10)).toMatchObject({ login: 'Dana' });
     await workAll();
     expect(gh.calls).toEqual([]);
-    await workAll(after());
+    await workAll(pastHold());
     expect(gh.calls.filter((c) => c.startsWith('assign') || c.startsWith('unassign'))).toEqual([
       'unassign #10 Carla',
       'assign #10 Dana',
     ]);
+  });
+
+  it('is not undone once a held write was tried: GitHub may have it', async () => {
+    await releaseClaim(db, 10, 'Carla', false, HOLD);
+    // Tried, its answer lost: queued again with a wait, past the Undo.
+    await db
+      .update(githubWrites)
+      .set({ attempts: 1, nextAt: later(60_000).toISOString() })
+      .where(eq(githubWrites.kind, 'unassign'));
+    expect(await undoRelease(db, 10, 'Carla')).toBeNull();
+    expect(await claimOf(10)).toBeUndefined();
+  });
+
+  it('leaves their own claim made again meanwhile (Start) as it is', async () => {
+    await releaseClaim(db, 10, 'Carla', false, HOLD);
+    await claimIssue(db, 10, 'Carla', BOTH);
+    expect(await undoRelease(db, 10, 'Carla')).toBeNull();
   });
 
   it("never holds a planner's release of someone else's claim, which they asked about first", async () => {
@@ -1187,7 +1208,7 @@ describe("a claimer's own let-go, held for its Undo", () => {
       const queued = (await writes()).length;
       expect((await send('DELETE')).statusCode).toBe(204);
       expect((await send('PUT')).statusCode).toBe(204);
-      await workAll(after());
+      await workAll(pastHold());
       expect(gh.calls).toEqual([]);
       // Only the let-go's two, never sent: no new assignment, Status or comment.
       expect((await writes()).slice(queued).map((w) => w[3])).toEqual(['cancelled', 'cancelled']);

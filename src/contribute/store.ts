@@ -297,13 +297,21 @@ export async function undoRelease(
       .for('update');
     const first = held[0];
     const restores = first?.restores;
-    if (!first || !restores) return null;
+    // One of them tried and queued again (a retry's wait) may have been made on GitHub: no undo.
+    if (!first || !restores || held.some((w) => w.attempts > 0)) return null;
     const back = await tx
       .insert(issueClaims)
       .values({ number, login: first.login, claimedAt: restores.claimedAt, github: restores.github })
       .onConflictDoNothing()
       .returning();
-    if (!back.length) return 'taken';
+    if (!back.length) {
+      // Claimed again meanwhile by them (Start): theirs already, the let-go goes before it.
+      const [holder] = await tx
+        .select({ login: issueClaims.login })
+        .from(issueClaims)
+        .where(eq(issueClaims.number, number));
+      return holder?.login.toLowerCase() === l ? null : 'taken';
+    }
     await tx
       .update(githubWrites)
       .set({ state: 'cancelled', error: CANCELLED.undone, doneAt: now.toISOString() })
@@ -313,23 +321,19 @@ export async function undoRelease(
           held.map((w) => w.id),
         ),
       );
-    if (restores.requeue.length) {
-      const again = await tx
-        .select()
-        .from(githubWrites)
-        .where(inArray(githubWrites.id, restores.requeue))
-        .orderBy(asc(githubWrites.id));
-      for (const w of again)
-        await tx.insert(githubWrites).values({
-          kind: w.kind,
-          number: w.number,
-          login: w.login,
-          askedBy: w.askedBy,
-          asLogin: w.asLogin,
-          value: w.value,
-        });
-      // An assignment cancelled unsent left its claim `queued` (restores.github): it waits for this one.
-    }
+    // What the let-go cancelled unsent goes again, the same writes: their ids (a comment's marker), their
+    // tries and their order kept. An assignment among them left its claim `queued` (restores.github).
+    if (restores.requeue.length)
+      await tx
+        .update(githubWrites)
+        .set({ state: 'queued', error: null, doneAt: null })
+        .where(
+          and(
+            inArray(githubWrites.id, restores.requeue),
+            eq(githubWrites.state, 'cancelled'),
+            eq(githubWrites.error, CANCELLED.letGo),
+          ),
+        );
     await tx.insert(accessLog).values({ by: first.login, text: `took #${number} back` });
     return 'undone';
   });

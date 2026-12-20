@@ -317,6 +317,8 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
         .code(404)
         .send({ error: isPlanner(user(req).roles) ? `nobody claimed #${n}` : `you have not claimed #${n}` });
     o.writes?.queued?.();
+    // The worker idles between looks: woken once the hold has passed, the let-go goes then, not a look later.
+    if (o.writes?.queued) setTimeout(() => o.writes?.queued?.(), RELEASE_HOLD_MS + 500).unref();
     await o.widgets.refresh();
     return reply.code(204).send();
   });

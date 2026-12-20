@@ -1058,7 +1058,7 @@ whose asking.
     count (kept in this browser), and opens again when something new is
     offered; with none, how offers arrive.
     **Claimed by you**: their claims, oldest first, each with **Never
-    mind**, then Undo for 8 seconds (claimed again). **Assigned to you**, when there is any: the open issues
+    mind**, then Undo for 8 seconds: the let-go's GitHub writes wait for it, and Undo puts the claim back as it was, nothing sent ([writes](writes.md#claims)). **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
     them or referring to them (`Refs #n`) that their access shows.
   - Beside them: **Your epics**, as on Today, for a contributor with epics
