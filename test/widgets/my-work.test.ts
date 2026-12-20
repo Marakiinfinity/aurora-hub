@@ -586,16 +586,24 @@ describe('a person’s work', () => {
       snap({
         agents: [
           row(task('done')), // its PR merged after its last commit
-          row(task('pruned', { upstream: 'gone' })), // its branch deleted on GitHub, as after a merge
+          row(task('pruned', { upstream: 'gone' })), // merged, its branch deleted on GitHub since
+          row(task('dropped', { upstream: 'gone' })), // its branch deleted unmerged: the work is still only here
+          row(task('cased')), // her PR, her login in another case
           row(task('more', { lastCommitAt: '2026-11-26T00:00:00.000Z' })), // committed on since the merge
           row(task('bobs')), // a branch of that name Bob merged is not hers
         ],
-        mergedRecent: [merged('done'), merged('more'), merged('bobs', 'bob')],
+        mergedRecent: [
+          merged('done'),
+          merged('pruned'),
+          merged('more'),
+          merged('bobs', 'bob'),
+          merged('cased', 'Alice'),
+        ],
       }),
       DEV,
     );
     const flight = m.items.filter((i) => i.reason === 'no-pr').map((i) => i.key);
-    expect(flight.sort()).toEqual(['task-desk-bobs', 'task-desk-more']);
+    expect(flight.sort()).toEqual(['task-desk-bobs', 'task-desk-dropped', 'task-desk-more']);
   });
 
   it('parks what the limits leave out, so the counts add up, and never a claim', () => {

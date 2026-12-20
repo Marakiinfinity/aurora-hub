@@ -442,7 +442,6 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       (t.ahead ?? 0) > 0 &&
       t.branch &&
       t.branch !== defaultBranch &&
-      t.upstream !== 'gone' &&
       !mergedTask(t, login, prs, snap.mergedRecent) &&
       !reviewedPr(t, login, prs)
     )
