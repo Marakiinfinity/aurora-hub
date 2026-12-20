@@ -376,13 +376,15 @@ scripts/review-pr.sh 42 --clean
 CodeRabbit is still reviewing a new push, and `--admin` skips the ruleset
 altogether. So `scripts/merge-pr.sh` checks first, and refuses to merge
 until: CodeRabbit's check of the head, from the CodeRabbit app, has passed
-(its review is posted); no review thread is open, CodeRabbit's or a
-person's; the checks the ruleset requires passed on the head, each from
+in the very words it uses for a finished review, "Finished" or "Review
+completed" (it also passes a review it never gave, so any other words
+hold the merge until a person reads the pull request); no review thread
+is open, CodeRabbit's or a person's; the checks the ruleset requires passed on the head, each from
 the app the ruleset names; the branch has all of `main` and no conflict. Then it squash-merges
 at that head (`--match-head-commit`): a push in between makes GitHub refuse
 it. `--dry-run` only says whether it would merge. When CodeRabbit couldn't
-review the head (its check ended rate-limited or skipped), only the
-maintainer can say to merge without its review, for that pull request:
+review the head (its check ended rate-limited or skipped, or passed in
+other words), only the maintainer can say to merge without its review, for that pull request:
 `scripts/merge-pr.sh 42 --without-review`. It never gets past a review
 still running or not started yet, nor an open thread.
 

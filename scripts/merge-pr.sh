@@ -86,6 +86,10 @@ threads="$("$here/review-threads.sh" "$pr" --json --anyone)" || die "could not r
 # (a rate-limited rerun replaced its review's check run with one on #219):
 # its latest report counts, a check run or a status, and a status that
 # passed while saying it was rate limited, skipped or paused is no review.
+# A pass counts as a review only in the words CodeRabbit uses for one
+# ("Finished"; "Review completed"): it posts a pass for a review it never
+# gave too, so a wording it has not used before holds the merge rather than
+# letting it through, until a person reads the PR.
 # Checks are grouped by who posted them too, so a later status of the same
 # name from someone else never hides CodeRabbit's.
 refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$required" --argjson behind "$behind" \
@@ -121,6 +125,8 @@ refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$requi
       if $rabbit == null then
         "CodeRabbit has not reported on \($short) yet: wait for its check, or comment \"@coderabbitai review\" if it never reviewed this PR."
       elif ($rabbit.state | pending) then "CodeRabbit is still reviewing \($short): wait for its check."
+      elif $rabbit.state == "SUCCESS" and ($rabbit.title | IN("Finished", "Review completed") | not) and ($without | not) then
+        "CodeRabbit passed \($short) saying \"\($rabbit.title)\", not words merge-pr.sh knows for a review it finished: read the PR to see whether it reviewed it; --without-review merges without its review, only when your human says so for this PR."
       elif $rabbit.state != "SUCCESS" and ($without | not) then
         "CodeRabbit did not review \($short) (\($rabbit.state): \($rabbit.title)). Comment \"@coderabbitai review\" once its limit resets, or \"@coderabbitai resume\" if it paused; --without-review merges without its review, only when your human says so for this PR."
       else empty end,

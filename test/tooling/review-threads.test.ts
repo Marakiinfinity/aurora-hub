@@ -458,6 +458,41 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
       'CodeRabbit is still reviewing',
     ],
     [
+      'a pass from CodeRabbit in words it uses for no finished review',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review paused by the user' }],
+      'CodeRabbit passed abcdef123 saying "Review paused by the user", not words merge-pr.sh knows',
+    ],
+    [
+      'a status from CodeRabbit that passed in words never seen before',
+      [...CI, { ...LIMITED_STATUS, title: 'Incremental review not available' }],
+      'saying "Incremental review not available"',
+    ],
+    [
+      'a pass from CodeRabbit saying "Completed", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Completed' }],
+      'saying "Completed"',
+    ],
+    [
+      'a pass from CodeRabbit saying "Review finished", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review finished' }],
+      'saying "Review finished"',
+    ],
+    [
+      'a pass from CodeRabbit saying "finished", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'finished' }],
+      'saying "finished"',
+    ],
+    [
+      'a pass from CodeRabbit saying "Review completed.", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review completed.' }],
+      'saying "Review completed."',
+    ],
+    [
+      'a pass from CodeRabbit with no words at all',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS' }],
+      'CodeRabbit passed abcdef123 saying ""',
+    ],
+    [
       'a required check passed only from another app',
       [{ name: 'check', state: 'SUCCESS', app: ['other', 1] }, CI[1], REVIEWED],
       'the required check check has not run',
@@ -492,6 +527,9 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
   it("takes CodeRabbit's latest report, a check run or its status: a review it completed merges", () => {
     write('pr.json', pr([...CI, LIMITED_STATUS, { ...REVIEWED, at: 'T3' }]));
     expect(run('merge-pr.sh', ['7']).code).toBe(0);
+    // Its check run's own words for a review it finished (PRs #225, #229).
+    write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Finished' }]));
+    expect(run('merge-pr.sh', ['7']).code).toBe(0);
     write('pr.json', pr([...CI, { ...LIMITED_STATUS, title: 'Review completed' }]));
     expect(run('merge-pr.sh', ['7']).code).toBe(0);
   });
@@ -515,6 +553,8 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
     write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'SKIPPED', title: 'Review skipped' }]));
     expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
     write('pr.json', pr([...CI, { ...REVIEWED, at: 'T1' }, LIMITED_STATUS]));
+    expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
+    write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Something new' }]));
     expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
     write('pr.json', pr(CI));
     expect(run('merge-pr.sh', ['7', '--without-review']).out).toContain('CodeRabbit has not reported');
