@@ -557,8 +557,7 @@ describe('reading a metadata document', () => {
   });
 
   it('lets the connection reach only the public addresses it checked', async () => {
-    const answer = (addresses: { address: string; family: number }[]) =>
-      publicLookup(async () => addresses);
+    const answer = (addresses: { address: string; family: number }[]) => publicLookup(async () => addresses);
     const ask = (lookup: ReturnType<typeof publicLookup>, all: boolean) =>
       new Promise<{ err: Error | null; address: unknown; family?: number }>((done) =>
         lookup('agent.example.com', { all }, (err, address, family) => done({ err, address, family })),
