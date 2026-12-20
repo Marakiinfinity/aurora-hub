@@ -120,7 +120,14 @@ claims a free sub-issue from its epic's page too
   on the Hub alone again: the comment, then the assignment.
 - Letting it go (the claimer's Never mind, or a planner's Release) cancels
   an assignment not sent yet, or unassigns them on GitHub after it; the
-  planners' offers of the issue stay for when it is free again.
+  planners' offers of the issue stay for when it is free again. The
+  claimer's own Never mind waits 10 seconds in the queue for its Undo
+  (Contribute's few seconds, and a margin): undone in time, the claim is
+  back as it was and neither the let-go nor a second claim reaches GitHub
+  (no second assignment, Status move or "I'm taking this one."); what the
+  let-go had cancelled unsent is queued again. Claimed by someone else
+  meanwhile, the let-go stands and goes first. A planner's Release, asked
+  about first, goes at once.
 - Someone else assigned on GitHub ends the claim, as before: GitHub wins,
   and an assignment not sent yet never is. So does a claimer taken off the
   issue on GitHub once the Hub had assigned them.
