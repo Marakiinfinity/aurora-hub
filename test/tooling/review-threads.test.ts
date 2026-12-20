@@ -467,14 +467,26 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
       [...CI, { ...LIMITED_STATUS, title: 'Incremental review not available' }],
       'saying "Incremental review not available"',
     ],
-    ...['Completed', 'Review finished', 'finished', 'Review completed.'].map(
-      (title) =>
-        [
-          `a pass from CodeRabbit saying "${title}", near the known words but not them`,
-          [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title }],
-          `saying "${title}"`,
-        ] as const,
-    ),
+    [
+      'a pass from CodeRabbit saying "Completed", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Completed' }],
+      'saying "Completed"',
+    ],
+    [
+      'a pass from CodeRabbit saying "Review finished", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review finished' }],
+      'saying "Review finished"',
+    ],
+    [
+      'a pass from CodeRabbit saying "finished", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'finished' }],
+      'saying "finished"',
+    ],
+    [
+      'a pass from CodeRabbit saying "Review completed.", near the known words but not them',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review completed.' }],
+      'saying "Review completed."',
+    ],
     [
       'a pass from CodeRabbit with no words at all',
       [...CI, { name: 'CodeRabbit', state: 'SUCCESS' }],
