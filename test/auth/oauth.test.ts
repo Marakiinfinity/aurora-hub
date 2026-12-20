@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, createServer as createNetServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
@@ -603,6 +603,26 @@ describe('reading a metadata document', () => {
       await expect(fetchDoc(new URL('https://agent.test/long'))).rejects.toThrow('too large');
       await expect(fetchDoc(new URL('https://agent.test/stream'))).rejects.toThrow('too large');
       await expect(fetchDoc(new URL('https://agent.test/other'))).rejects.toThrow(SyntaxError);
+    });
+
+    it('refuses a switch of protocol, never left waiting', async () => {
+      // Node hands a 101 to an `upgrade` listener only, never to the answer's callback.
+      const switching = createNetServer((socket) => {
+        // Answered, then let go of: close() waits for every connection.
+        socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+        socket.destroySoon();
+      });
+      await new Promise<void>((ready) => switching.listen(0, '127.0.0.1', ready));
+      try {
+        const fetchDoc = documentFetcher({
+          resolve: async () => [{ address: '127.0.0.1', family: 4 }],
+          isPublic: (address) => address === '127.0.0.1',
+          transport: { request: httpRequest, port: (switching.address() as AddressInfo).port },
+        });
+        await expect(fetchDoc(new URL('https://agent.test/c.json'))).rejects.toThrow('answered 101');
+      } finally {
+        await new Promise<void>((closed) => switching.close(() => closed()));
+      }
     });
   });
 

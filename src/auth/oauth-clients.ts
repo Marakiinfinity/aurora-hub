@@ -324,6 +324,12 @@ export function documentFetcher(options: FetcherOptions = {}): FetchDocument {
         },
       );
       req.on('error', fail);
+      // A 101 never reaches the callback above, and with no listener here Node drops the socket
+      // without an error: the read would wait for ever.
+      req.on('upgrade', (res, socket) => {
+        socket.destroy();
+        fail(new Error(`answered ${res.statusCode}`));
+      });
       req.end();
     });
 }
