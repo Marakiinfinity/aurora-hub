@@ -607,10 +607,13 @@ describe('reading a metadata document', () => {
 
     it('refuses a switch of protocol, never left waiting', async () => {
       // Node hands a 101 to an `upgrade` listener only, never to the answer's callback.
+      // The answer is written and the connection kept open: only the Hub's side can close it.
+      let closedByHub!: Promise<void>;
       const switching = createNetServer((socket) => {
-        // Answered, then let go of: close() waits for every connection.
-        socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
-        socket.destroySoon();
+        closedByHub = new Promise((closed) => socket.on('close', () => closed()));
+        // Read, so the Hub's end of the connection is seen.
+        socket.resume();
+        socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
       });
       await new Promise<void>((ready) => switching.listen(0, '127.0.0.1', ready));
       try {
@@ -620,6 +623,8 @@ describe('reading a metadata document', () => {
           transport: { request: httpRequest, port: (switching.address() as AddressInfo).port },
         });
         await expect(fetchDoc(new URL('https://agent.test/c.json'))).rejects.toThrow('answered 101');
+        // The switched socket is the Hub's to close: left open, it would hold the connection.
+        await closedByHub;
       } finally {
         await new Promise<void>((closed) => switching.close(() => closed()));
       }
