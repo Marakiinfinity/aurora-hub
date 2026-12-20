@@ -191,6 +191,16 @@ describe.skipIf(!pwsh || !hasGit())('what the reporter reads from git', { timeou
     git(repo, 'push', '-q', 'origin', '--delete', 'fix/chat');
     git(repo, 'fetch', '-q', '--prune');
     expect(upstream(wt, 'fix/chat')).toEqual({ state: 'gone', unpushed: null });
+
+    // A clone that fetches main alone (--single-branch): a branch pushed with -u has no
+    // remote-tracking branch here. Not gone: pushed, its unpushed commits unknown.
+    git(repo, 'config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main');
+    const single = join(root, 'work', 'single');
+    git(repo, 'worktree', 'add', '-q', '-b', 'fix/single', single);
+    git(single, 'commit', '-q', '--allow-empty', '-m', 'Pushed');
+    git(single, 'push', '-q', '-u', 'origin', 'HEAD');
+    git(single, 'commit', '-q', '--allow-empty', '-m', 'Not yet');
+    expect(upstream(single, 'fix/single')).toEqual({ state: 'set', unpushed: null });
   });
 
   it('names the files a task changes that main has', () => {

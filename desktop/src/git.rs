@@ -194,6 +194,12 @@ pub fn changed_paths(dir: &Path, base: &str) -> Option<Vec<String>> {
 /// `gone`, whose commits are not counted. Otherwise `set`. Commits are counted
 /// against every remote-tracking branch, so a branch pushed without `-u`
 /// holds none.
+///
+/// A clone whose fetch refspec leaves the branch out (`--single-branch`)
+/// keeps no remote-tracking branch for it, pushed or not: git names none as
+/// its upstream, where a deleted one is still named. That is `set`, its
+/// unpushed commits unknown, rather than `gone`: which commits are pushed
+/// would take asking the remote.
 pub fn upstream(dir: &Path, branch: &str, base: &str) -> (&'static str, Option<u64>) {
     let key = format!("branch.{branch}.merge");
     let merge = run(dir, &["config", "--get", &key]).map(|m| m.trim().to_string());
@@ -201,6 +207,7 @@ pub fn upstream(dir: &Path, branch: &str, base: &str) -> (&'static str, Option<u
     let state = match merge.as_deref() {
         None => "none",
         Some(m) if m.strip_prefix("refs/heads/") == Some(base_branch) => "none",
+        Some(_) if !tracked(dir, branch) => return ("set", None),
         Some(_) if run(dir, &["rev-parse", "--verify", "--quiet", "@{upstream}"]).is_some() => {
             "set"
         }
@@ -212,6 +219,13 @@ pub fn upstream(dir: &Path, branch: &str, base: &str) -> (&'static str, Option<u
     let count = run(dir, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
         .and_then(|s| s.trim().parse().ok());
     (state, count)
+}
+
+/// Whether git keeps a remote-tracking branch for the branch's upstream: one
+/// deleted there is still named, one the fetch refspec leaves out isn't.
+fn tracked(dir: &Path, branch: &str) -> bool {
+    let full = format!("refs/heads/{branch}");
+    run(dir, &["for-each-ref", "--format=%(upstream)", &full]).is_some_and(|u| !u.trim().is_empty())
 }
 
 /// One task: names, times and counts, the agent rule files behind main, and
@@ -610,5 +624,29 @@ mod tests {
         git(&repo, &["push", "-q", "origin", "--delete", "fix/chat"]);
         git(&repo, &["fetch", "-q", "--prune"]);
         assert_eq!(upstream(&wt, "fix/chat", "origin/main"), ("gone", None));
+
+        // A clone that fetches main alone (--single-branch): a branch pushed with -u has no
+        // remote-tracking branch here. Not gone: pushed, its unpushed commits unknown.
+        git(
+            &repo,
+            &[
+                "config",
+                "remote.origin.fetch",
+                "+refs/heads/main:refs/remotes/origin/main",
+            ],
+        );
+        let single = dir.path().join("work").join("single");
+        let single_path = single.to_str().unwrap();
+        git(
+            &repo,
+            &["worktree", "add", "-q", "-b", "fix/single", single_path],
+        );
+        git(&single, &["commit", "-q", "--allow-empty", "-m", "Pushed"]);
+        git(&single, &["push", "-q", "-u", "origin", "HEAD"]);
+        git(&single, &["commit", "-q", "--allow-empty", "-m", "Not yet"]);
+        assert_eq!(
+            upstream(&single, "fix/single", "origin/main"),
+            ("set", None)
+        );
     }
 }

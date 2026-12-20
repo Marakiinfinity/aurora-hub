@@ -79,7 +79,11 @@ them, and the Hub reads its tasks as telling none of this (unknown, never
   fetch, as after a merge) or `none` (never pushed with `-u`: a branch made
   from `origin/main` follows it, and following main is no remote branch of
   its own); and, unless `gone`, how many of its commits are on no
-  remote-tracking branch at all (a branch pushed without `-u` has none);
+  remote-tracking branch at all (a branch pushed without `-u` has none).
+  A clone that fetches main alone (`--single-branch`) keeps no
+  remote-tracking branch for a task's branch: one pushed with `-u` is `set`
+  with no count, as which of its commits are pushed would take asking
+  GitHub (the desktop app and the script from version 13; before, `gone`);
 - **the agent rules behind main**: which of `AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md` and the files under `.claude/` main changed since the
   worktree left it (`git diff --name-only HEAD...origin/main`), 10 at most.
