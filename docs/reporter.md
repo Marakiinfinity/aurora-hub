@@ -83,7 +83,9 @@ them, and the Hub reads its tasks as telling none of this (unknown, never
   A clone that fetches main alone (`--single-branch`) keeps no
   remote-tracking branch for a task's branch: one pushed with `-u` is `set`
   with no count, as which of its commits are pushed would take asking
-  GitHub (the desktop app and the script from version 13; before, `gone`);
+  GitHub, and stays `set` once deleted there after its merge, the clone
+  knowing nothing of it (the desktop app after 0.4.0 and the script from
+  version 13; before, `gone` from its first push);
 - **the agent rules behind main**: which of `AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md` and the files under `.claude/` main changed since the
   worktree left it (`git diff --name-only HEAD...origin/main`), 10 at most.
@@ -125,7 +127,8 @@ days_), and
 Today's My machines counts each PC's tasks at risk, offline or not: a PC that
 is off is when it matters. The work card leaves them out. A task whose rules
 are behind main reads _agent rules behind main: merge main_ (not a review
-checkout, nor a branch gone after its merge); the PC's hook
+checkout, nor a branch gone after its merge, which a single-branch clone
+can't tell); the PC's hook
 and its main checkout's rules show under its name when they need doing.
 
 ## Setting it up

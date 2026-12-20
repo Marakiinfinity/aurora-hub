@@ -287,10 +287,9 @@ function Get-ChangedPaths([string]$Path, [string]$Base) {
 function Get-Upstream([string]$Path, [string]$Branch, [string]$Base) {
   $merge = Invoke-Git $Path @('config', '--get', "branch.$Branch.merge")
   $baseBranch = $Base.Split('/')[-1]
-  $tracked = Invoke-Git $Path @('for-each-ref', '--format=%(upstream)', "refs/heads/$Branch")
   if ($null -eq $merge -or ([string]@($merge)[0]).Trim() -ceq "refs/heads/$baseBranch") {
     $state = 'none'
-  } elseif ($null -eq $tracked -or -not ([string]@($tracked)[0]).Trim()) {
+  } elseif (-not ([string]@(Invoke-Git $Path @('for-each-ref', '--format=%(upstream)', "refs/heads/$Branch"))[0]).Trim()) {
     return [ordered]@{ state = 'set'; unpushed = $null }
   } elseif ($null -ne (Invoke-Git $Path @('rev-parse', '--verify', '--quiet', '@{upstream}'))) {
     $state = 'set'
