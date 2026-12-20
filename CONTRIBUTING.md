@@ -177,8 +177,8 @@ phone-width image use `<img src="…" alt="…" width="300">` so it isn't
 stretched. The links name the commit, so a later push never changes what an
 older description shows; to change an image, run it again and replace the
 link. Images are at most 2 MB: everyone who clones the repository
-downloads the branch. Delete them from `.scratch/` once pushed, or
-`scripts/end-task.sh` keeps the worktree.
+downloads the branch. The copies in `.scratch/` go with the worktree when
+the task ends.
 
 `pr-screenshots` holds only these images and its README: it is never
 merged, never a pull request's base, never branched from, and never

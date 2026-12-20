@@ -50,7 +50,7 @@ import {
 } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 import { stableReleases } from './releases.js';
-import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow, type SnapshotSession } from './work.js';
+import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow, type SnapshotSession, upstreamOf } from './work.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
 export async function findRepoId(db: Db, owner: string, name: string): Promise<number | null> {
@@ -274,6 +274,11 @@ export async function loadSnapshot(
     reviewWeeks: weekCounts([...posted, ...(await loadLoggedWeek(db, repoId, now))], now),
     ...(await loadHistory(db, repoId, config, now, open)),
   };
+  // A single-branch clone's merged branch, settled once on the full history: a reader's narrowed
+  // snapshot keeps every task but only the merges they see (src/access/access.ts).
+  const nonBot = snapshot.prs.filter((p) => !p.isBot);
+  for (const r of snapshot.agents ?? [])
+    if (r.task) r.task.upstream = upstreamOf(r.task, r.login, nonBot, snapshot.mergedRecent);
   // Who is reviewing each PR now, for the PR cards.
   const reviewers = reviewersByPr(snapshot);
   for (const p of snapshot.prs) p.reviewing = reviewers.get(p.number) ?? [];

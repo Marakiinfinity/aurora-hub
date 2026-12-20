@@ -97,15 +97,16 @@ scripts/end-task.sh merge-queue-timer             # once its pull request is mer
 - When your tool gives you a worktree of its own, work there instead and
   let the tool remove it: `end-task.sh --list` shows it like the others,
   and never ends one that holds another task's worktree.
-- Temporary files go in the worktree's `.scratch/` (ignored by git); move
-  what must stay before the task ends. A plan that outlives the session
-  goes in the task's item in the Plan (without the Plan, in the pull
-  request's description), not in `.scratch/`.
+- Temporary files go in the worktree's `.scratch/` (ignored by git): it
+  goes with the worktree when the task ends, so move what must stay
+  first. A plan that outlives the session goes in the task's item in the
+  Plan (without the Plan, in the pull request's description), not in
+  `.scratch/`.
 - `end-task.sh` ends a task only when nothing would be lost: its pull
   request, this repository's own, is merged with the branch's last commit;
-  no uncommitted change; no ignored file but build outputs (`.scratch/`,
-  `.env`, `secrets/` keep it); not locked, not on `main`. `--force` loses
-  work: only when your human says so.
+  no uncommitted change; no ignored file but build outputs and `.scratch/`
+  (`.env`, `hub.config.yaml`, `secrets/` keep it); not locked, not on
+  `main`. `--force` loses work: only when your human says so.
 
 ## The life of a task
 

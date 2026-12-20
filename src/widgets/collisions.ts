@@ -24,8 +24,8 @@ import { COLLISION_IGNORE } from '../domain/collision-ignore.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { isEpic } from './epics.js';
 import { heldIssues, taskTargets } from './live-agents.js';
-import type { Snapshot, SnapshotPr } from './model.js';
-import { reviewedPr, type SnapshotAgentRow } from './work.js';
+import type { MergedPr, Snapshot, SnapshotPr } from './model.js';
+import { reviewedPr, type SnapshotAgentRow, upstreamOf } from './work.js';
 
 /** A task idle this long (no commit, change or Claude event) collides with nothing: set aside, not in flight. */
 export const IDLE_DAYS = 7;
@@ -148,11 +148,12 @@ function activeTasks(
   paths: TaskPaths,
   epics: ReadonlySet<number>,
   now: number,
+  merged: readonly MergedPr[] | undefined,
 ): Active[] {
   const out: Active[] = [];
   for (const row of agents) {
     const t = row.task;
-    if (!t || t.upstream === 'gone' || reviewedPr(t, row.login, open)) continue;
+    if (!t || upstreamOf(t, row.login, open, merged) === 'gone' || reviewedPr(t, row.login, open)) continue;
     // When it was first seen only when nothing else is known: a PC reporting anew would make every old worktree new.
     const moved =
       latest([t.lastCommitAt, t.lastChangeAt, t.agentAt, ...(t.sessions ?? []).map((s) => s.lastAt)]) ||
@@ -195,7 +196,7 @@ export interface CollisionSources {
 
 /** Every task's collisions, each task's by the other person's login, then by task. */
 export function findCollisions(
-  snap: Pick<Snapshot, 'computedAt' | 'prs' | 'issues' | 'claims' | 'agents'>,
+  snap: Pick<Snapshot, 'computedAt' | 'prs' | 'issues' | 'claims' | 'agents' | 'mergedRecent'>,
   paths: TaskPaths,
   sources: CollisionSources = {},
 ): Collision[] {
@@ -206,10 +207,12 @@ export function findCollisions(
   const held = heldIssues(snap.issues, snap.claims);
   const now = Date.parse(snap.computedAt);
   const epics = new Set(snap.issues.filter(isEpic).map((i) => i.number));
-  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, epics, now).map((t) => ({
-    ...t,
-    paths: new Set(kept([...t.paths])),
-  }));
+  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, epics, now, snap.mergedRecent).map(
+    (t) => ({
+      ...t,
+      paths: new Set(kept([...t.paths])),
+    }),
+  );
   // Someone else's PR counts while it moves, as a task does: one left open for months names an issue, nothing more.
   const livePrs = open.filter((p) => now - Date.parse(p.updatedAt) <= IDLE_DAYS * 86_400_000);
   const found = new Map<string, Collision & { shared: Set<string> }>();
