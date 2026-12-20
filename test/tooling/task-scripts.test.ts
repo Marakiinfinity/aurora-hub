@@ -89,7 +89,7 @@ describe.skipIf(!has('git') || !has('jq'))('the task scripts', () => {
     prs([]);
     for (const f of ['new-task.sh', 'end-task.sh', 'pr-conventions.mjs'])
       copyFileSync(join(SCRIPTS, f), join(repo, 'scripts', f));
-    writeFileSync(join(repo, '.gitignore'), 'node_modules/\n.scratch/\n');
+    writeFileSync(join(repo, '.gitignore'), 'node_modules/\n.scratch/\n.env\ndesktop/target/\ndesktop/gen/\n');
     git(['init', '-q', '--bare', '-b', 'main', join(root, 'origin.git')], root);
     git(['init', '-q', '-b', 'main']);
     git(['add', '.']);
@@ -162,19 +162,26 @@ describe.skipIf(!has('git') || !has('jq'))('the task scripts', () => {
     expect(branchExists('feat/alpha')).toBe(false);
   });
 
-  it('keeps uncommitted changes and ignored notes, but not build outputs', () => {
+  it('keeps uncommitted changes and ignored settings, but not build outputs nor its .scratch/', () => {
     const { dir, head } = task('alpha');
     prs([{ number: 1, state: 'MERGED', headRefName: 'feat/alpha', headRefOid: head }]);
     writeFileSync(join(dir, 'alpha.txt'), 'changed');
     expect(endTask('alpha').out).toContain('uncommitted changes');
     git(['checkout', '-q', '--', 'alpha.txt'], dir);
-    mkdirSync(join(dir, '.scratch'));
-    writeFileSync(join(dir, '.scratch', 'notes.md'), 'notes');
-    expect(endTask('alpha').out).toContain('ignored files that would go with it: .scratch/');
-    rmSync(join(dir, '.scratch'), { recursive: true });
-    mkdirSync(join(dir, 'node_modules'));
-    writeFileSync(join(dir, 'node_modules', 'x.js'), '');
-    expect(endTask('alpha').code).toBe(0);
+    writeFileSync(join(dir, '.env'), 'X=1');
+    expect(endTask('alpha').out).toContain('ignored files that would go with it: .env');
+    rmSync(join(dir, '.env'));
+    // What a task leaves behind as a matter of course: its notes and its builds, the desktop app's too.
+    for (const folder of ['.scratch', 'node_modules', 'desktop/target', 'desktop/gen']) {
+      mkdirSync(join(dir, folder), { recursive: true });
+      writeFileSync(join(dir, folder, 'x'), '');
+    }
+    // Said as it goes: what was left there unmoved is lost.
+    const ended = endTask('alpha');
+    expect([ended.code, ended.out]).toEqual([
+      0,
+      expect.stringContaining('#1 is merged, its .scratch/ (1 file) going with it'),
+    ]);
     expect(existsSync(dir)).toBe(false);
   });
 
