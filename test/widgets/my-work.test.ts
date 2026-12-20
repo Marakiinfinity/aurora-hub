@@ -589,6 +589,8 @@ describe('a person’s work', () => {
           row(task('pruned', { upstream: 'gone' })), // merged, its branch deleted on GitHub since
           row(task('dropped', { upstream: 'gone' })), // its branch deleted unmerged: the work is still only here
           row(task('cased')), // her PR, her login in another case
+          row(task('unpushed', { unpushed: 1 })), // a commit before the merge never pushed: not in it
+          row(task('undated', { lastCommitAt: null })), // no commit time: nothing says none came after
           row(task('more', { lastCommitAt: '2026-11-26T00:00:00.000Z' })), // committed on since the merge
           row(task('bobs')), // a branch of that name Bob merged is not hers
         ],
@@ -598,12 +600,20 @@ describe('a person’s work', () => {
           merged('more'),
           merged('bobs', 'bob'),
           merged('cased', 'Alice'),
+          merged('unpushed'),
+          merged('undated'),
         ],
       }),
       DEV,
     );
     const flight = m.items.filter((i) => i.reason === 'no-pr').map((i) => i.key);
-    expect(flight.sort()).toEqual(['task-desk-bobs', 'task-desk-dropped', 'task-desk-more']);
+    expect(flight.sort()).toEqual([
+      'task-desk-bobs',
+      'task-desk-dropped',
+      'task-desk-more',
+      'task-desk-undated',
+      'task-desk-unpushed',
+    ]);
   });
 
   it('parks what the limits leave out, so the counts add up, and never a claim', () => {

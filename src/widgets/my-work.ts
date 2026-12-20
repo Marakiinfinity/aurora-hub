@@ -433,6 +433,11 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   for (const row of snap.agents) {
     const t = row.task;
     if (!t || !same(row.login, login)) continue;
+    /** Its PR merged, for sure: nothing unpushed (a commit made before the merge, never in it), its last commit's time known. */
+    const surelyMerged = (task: typeof t) =>
+      !task.unpushed &&
+      !Number.isNaN(Date.parse(task.lastCommitAt ?? '')) &&
+      mergedTask(task, login, prs, snap.mergedRecent);
     const ref = refOf(row, t);
     const pr = t.branch ? mine.find((p) => p.headRef === t.branch) : undefined;
     if (pr) tasksOn.set(pr.number, [...(tasksOn.get(pr.number) ?? []), ref]);
@@ -442,7 +447,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       (t.ahead ?? 0) > 0 &&
       t.branch &&
       t.branch !== defaultBranch &&
-      !mergedTask(t, login, prs, snap.mergedRecent) &&
+      !surelyMerged(t) &&
       !reviewedPr(t, login, prs)
     )
       noPrTasks.push(ref);
