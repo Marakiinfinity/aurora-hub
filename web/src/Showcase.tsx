@@ -71,7 +71,6 @@ import {
 } from '../../src/widgets/showcase';
 import { ConfirmLine } from './ConfirmLine';
 import { type Failed, FailedAt, FailedLine } from './FailedLine';
-import { UNDO_SECONDS } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
@@ -80,7 +79,7 @@ import { follow, prPath } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { BuildsModel, ReleasePr } from './types';
-import { UndoLine } from './UndoLine';
+import { UndoLine, useUndoCountdown } from './UndoLine';
 import { useFormFocus } from './useFormFocus';
 import { Tag as RowTag, WorkRow } from './WorkRow';
 import { Pending, useWidget } from './widgets';
@@ -1204,21 +1203,17 @@ function CommunityEditor({
 
 /** Just removed: one line with Undo, for a few seconds. */
 function CommunityRemoved({ busy, onUndo, onGone }: { busy: boolean; onUndo: () => void; onGone: () => void }) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
-  useEffect(() => {
-    const t = setInterval(() => setLeft((x) => x - 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (left <= 0) onGone();
-  }, [left, onGone]);
+  const left = useUndoCountdown(onGone);
   return (
     <p className="showcase-hl-line removed" role="status">
       <span className="muted">Manual highlight removed.</span>
       <button type="button" className="link-button" disabled={busy} onClick={onUndo}>
         Undo
       </button>
-      <span className="showcase-hl-meta">{Math.max(0, left)} s</span>
+      {/* The seconds for the eye, as on UndoLine: a status read again every second would say nothing else. */}
+      <span className="showcase-hl-meta" aria-hidden>
+        {left} s
+      </span>
     </p>
   );
 }
