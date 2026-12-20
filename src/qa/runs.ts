@@ -20,6 +20,7 @@ import {
   type Verdict,
   withStep,
 } from '../domain/qa-runs.js';
+import { CANCELLED } from '../github/write-queue.js';
 import { iso } from '../state/pr-state-store.js';
 
 export type RunRow = typeof qaRuns.$inferSelect;
@@ -266,6 +267,31 @@ export async function reportRun(
       })
       .returning({ id: githubWrites.id });
     const id = reply?.id as number;
+    // A Fail stops an Accept of the issue's earlier Pass not sent yet: its close, or its Done, would
+    // land behind the report and close what the QA just said is broken. One being sent goes; the Fail
+    // reopens after it. The planner's note, their own words, stands.
+    if (r.verdict === 'fail')
+      await tx
+        .update(githubWrites)
+        .set({ state: 'cancelled', error: CANCELLED.failedSince, doneAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(githubWrites.state, 'queued'),
+            inArray(
+              githubWrites.id,
+              tx
+                .select({ id: qaRuns.closingWrite })
+                .from(qaRuns)
+                .where(
+                  and(
+                    eq(qaRuns.issueNumber, r.issue),
+                    eq(qaRuns.closing, 'accepted'),
+                    sql`${qaRuns.closingWrite} is not null`,
+                  ),
+                ),
+            ),
+          ),
+        );
     // A Pass closes nothing itself: it waits in the planners' closing queue (#183, src/qa/closing.ts).
     if (r.verdict === 'fail' && r.plan.fail.reopen)
       await tx

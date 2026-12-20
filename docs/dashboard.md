@@ -945,7 +945,8 @@ closes.
   and a planner may still close it. When the QA's comment stands only as
   read back from GitHub (the Hub's write of it gave up), Accept needs a note:
   the close follows a comment the Hub posted. An Accept or a Back to dev
-  GitHub didn't take comes back with why.
+  GitHub didn't take comes back with why. A Fail from the QA before the
+  close is sent stops it: the issue goes back to work, not closed.
 - **Send back**, why posted as the planner: **Retest** puts it back on its
   QA's To test and Test bench, the wait counted from then; **Back to dev**
   does what a Fail does (back to Todo, a closed one reopened; the
