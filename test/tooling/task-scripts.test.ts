@@ -176,7 +176,12 @@ describe.skipIf(!has('git') || !has('jq'))('the task scripts', () => {
       mkdirSync(join(dir, folder), { recursive: true });
       writeFileSync(join(dir, folder, 'x'), '');
     }
-    expect(endTask('alpha').code).toBe(0);
+    // Said as it goes: what was left there unmoved is lost.
+    const ended = endTask('alpha');
+    expect([ended.code, ended.out]).toEqual([
+      0,
+      expect.stringContaining('#1 is merged, its .scratch/ (1 file) going with it'),
+    ]);
     expect(existsSync(dir)).toBe(false);
   });
 

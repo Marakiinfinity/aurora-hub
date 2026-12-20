@@ -73,6 +73,13 @@ pr_of() {
 
 # Ignored files a task would lose, build outputs and its .scratch/ aside.
 GENERATED='^(node_modules|\.npm-cache|dist|web/dist|coverage|test-results|playwright-report|test/parity/\.cache|desktop/target|desktop/gen|\.scratch)/$'
+# Said, as it goes for good: what was left there unmoved is lost.
+scratch_note() {
+  local n
+  n="$(find "$1/.scratch" -type f 2>/dev/null | wc -l)"
+  if [ "$n" = 1 ]; then printf ', its .scratch/ (1 file) going with it'
+  elif [ "$n" -gt 1 ]; then printf ', its .scratch/ (%s files) going with it' "$n"; fi
+}
 kept_files() {
   git -C "$1" status --porcelain --ignored=matching --untracked-files=normal |
     sed -n 's/^!! //p' | { grep -Ev "$GENERATED" || true; } | awk 'NR <= 5' | paste -sd ' ' -
@@ -128,7 +135,7 @@ verdict() {
   fi
   pr="$(merged_pr "$branch" "$tip")"
   case "$pr" in
-    "merged "*) printf 'end\t%s is merged%s\n' "${pr#merged }" "$([ -d "$path" ] || echo ', its folder already gone')" ;;
+    "merged "*) printf 'end\t%s is merged%s\n' "${pr#merged }" "$([ -d "$path" ] && scratch_note "$path" || echo ', its folder already gone')" ;;
     "after "*) printf "keep\t%s is merged, but the branch has commits it didn't have\n" "${pr#after }" ;;
     "open "*) printf 'keep\t%s is open\n' "${pr#open }" ;;
     "closed "*) printf 'keep\t%s was closed without a merge: --force to end it\n' "${pr#closed }" ;;
