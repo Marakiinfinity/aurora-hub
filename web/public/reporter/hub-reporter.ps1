@@ -73,7 +73,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '12'
+$Version = '13'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -280,11 +280,17 @@ function Get-ChangedPaths([string]$Path, [string]$Base) {
 # merge) or `none` (never pushed with -u); and, unless gone, its commits on
 # no remote-tracking branch at all. A branch made from origin/main follows it
 # until its first `git push -u`: following main is no remote branch of its own.
+# A clone whose fetch refspec leaves the branch out (--single-branch) keeps no
+# remote-tracking branch for it, pushed or not, and git names none as its
+# upstream, where a deleted one is still named: `set`, its unpushed commits
+# unknown, rather than gone (the app's `upstream`, desktop/src/git.rs).
 function Get-Upstream([string]$Path, [string]$Branch, [string]$Base) {
   $merge = Invoke-Git $Path @('config', '--get', "branch.$Branch.merge")
   $baseBranch = $Base.Split('/')[-1]
   if ($null -eq $merge -or ([string]@($merge)[0]).Trim() -ceq "refs/heads/$baseBranch") {
     $state = 'none'
+  } elseif (-not ([string]@(Invoke-Git $Path @('for-each-ref', '--format=%(upstream)', "refs/heads/$Branch"))[0]).Trim()) {
+    return [ordered]@{ state = 'set'; unpushed = $null }
   } elseif ($null -ne (Invoke-Git $Path @('rev-parse', '--verify', '--quiet', '@{upstream}'))) {
     $state = 'set'
   } else {
