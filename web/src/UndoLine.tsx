@@ -5,6 +5,22 @@
 import { useEffect, useState } from 'react';
 import { UNDO_SECONDS } from './highlighted';
 
+/**
+ * The seconds an Undo stays offered, counting down from UNDO_SECONDS; calls
+ * onGone once they are up. Shared by every undo line, whatever its look.
+ */
+export function useUndoCountdown(onGone: () => void): number {
+  const [left, setLeft] = useState(UNDO_SECONDS);
+  useEffect(() => {
+    const t = setInterval(() => setLeft((x) => x - 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (left <= 0) onGone();
+  }, [left, onGone]);
+  return Math.max(0, left);
+}
+
 export function UndoLine({
   text,
   busy,
@@ -17,14 +33,7 @@ export function UndoLine({
   /** Called once the seconds are up: the line goes. */
   onGone: () => void;
 }) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
-  useEffect(() => {
-    const t = setInterval(() => setLeft((x) => x - 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (left <= 0) onGone();
-  }, [left, onGone]);
+  const left = useUndoCountdown(onGone);
   return (
     <p className="undo-line" role="status">
       <span>{text}</span>
@@ -33,7 +42,7 @@ export function UndoLine({
       </button>
       {/* The seconds for the eye: a live line read again every second would say nothing else. */}
       <span className="muted" aria-hidden>
-        {Math.max(0, left)} s
+        {left} s
       </span>
     </p>
   );
