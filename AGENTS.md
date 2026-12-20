@@ -78,15 +78,22 @@ its own, so tasks done at the same time (yours, other agents', your
 human's) never touch each other's files.
 
 ```bash
-scripts/new-task.sh feat merge-queue-timer   # ../aurora-hub-work/merge-queue-timer, branch feat/merge-queue-timer
-scripts/end-task.sh --list                   # every task, and which can end
-scripts/end-task.sh merge-queue-timer        # once its pull request is merged
+scripts/new-task.sh feat merge-queue-timer        # ../aurora-hub-work/merge-queue-timer, branch feat/merge-queue-timer
+scripts/new-task.sh fix ah-176-undo-countdown     # a task of the Plan's item AH-176: its key first
+scripts/end-task.sh --list                        # every task, and which can end
+scripts/end-task.sh merge-queue-timer             # once its pull request is merged
 ```
 
 - The kind is a type of the PR title (CONTRIBUTING.md), the name English
   words joined by dashes. The worktree starts from an up-to-date
   `origin/main` with its own `node_modules`; its first push names the
   branch: `git push -u origin HEAD`.
+- **A task with an item in [the Plan](#the-plan) starts its name with the
+  item's key**, in lower case: `ah-<n>-<words>`. The Plan links the
+  branch to the item when it is pushed, then its pull request when it
+  opens, and keeps their state and checks on the item. The key in the
+  pull request's description links nothing: only the branch's name does.
+  Add the item before you start the task, so its key is known.
 - When your tool gives you a worktree of its own, work there instead and
   let the tool remove it: `end-task.sh --list` shows it like the others,
   and never ends one that holds another task's worktree.

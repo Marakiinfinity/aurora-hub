@@ -5,7 +5,9 @@
 #
 # Usage: scripts/new-task.sh <kind> <name> [--no-install]
 #   kind  a type of the PR title (CONTRIBUTING.md): feat, fix, docs…
-#   name  in English, lower case, words joined by dashes: merge-queue-timer
+#   name  in English, lower case, words joined by dashes: merge-queue-timer.
+#         A task of the Plan starts with its item's key, ah-176-undo-countdown:
+#         the Plan links the branch and its pull request to AH-176 (AGENTS.md).
 #
 # Makes ../aurora-hub-work/<name> next to the main checkout (HUB_WORK_DIR, an
 # absolute path, to change it) on the branch <kind>/<name>, then runs
@@ -13,7 +15,7 @@
 # scripts/end-task.sh removes it once its pull request is merged.
 set -euo pipefail
 
-usage() { sed -n '6,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '6,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "new-task: $*" >&2; exit 1; }
 
 install=1
