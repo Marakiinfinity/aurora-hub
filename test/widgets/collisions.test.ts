@@ -12,7 +12,7 @@ import {
   pathKey,
   stillSeen,
 } from '../../src/widgets/collisions.js';
-import type { Snapshot, SnapshotPr } from '../../src/widgets/model.js';
+import type { MergedPr, Snapshot, SnapshotPr } from '../../src/widgets/model.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
 
 const NOW = '2026-12-10T12:00:00Z';
@@ -135,6 +135,24 @@ describe('collisions', () => {
     expect(collisionWords([...ann, { ...ann[1], with: 'dee' } as Collision])).toBe(
       'bo, cy and 1 other are on #904 too, and change src/hud.rs too',
     );
+  });
+
+  it("leaves out a single-branch clone's task once its PR merged, as a pruned branch is", () => {
+    const shared = ['src/hud.rs'];
+    // `set` with no count: a clone that fetches main alone, which never sees its branch deleted.
+    const single = { upstream: 'set' as const, unpushed: null };
+    const found = (mergedAt: string) =>
+      findCollisions(
+        {
+          ...snap([row('ann', 'desk', 'fix/hud-904'), row('cy', 'pc', 'fix/old-905', single)]),
+          mergedRecent: [{ number: 60, author: 'cy', headRef: 'fix/old-905', mergedAt, isBot: false } as MergedPr],
+        },
+        paths(['ann', 'desk', 'hud-904', shared], ['cy', 'pc', 'old-905', shared]),
+      ).map((c) => c.login);
+    // Merged after cy's last commit (10:00): done.
+    expect(found('2026-12-10T11:00:00Z')).toEqual([]);
+    // Merged before it: cy works on the same branch again, and the file is shared.
+    expect(found('2026-12-10T09:00:00Z')).toEqual(['ann', 'cy']);
   });
 
   it("never one person's own tasks, a review checkout, a merged branch, or a task idle a week", () => {

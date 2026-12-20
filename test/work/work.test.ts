@@ -8,7 +8,7 @@ import { agentReporters, agentTasks } from '../../src/db/schema.js';
 import { fromGraphQl } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { buildServer } from '../../src/http/server.js';
-import type { SnapshotPr } from '../../src/widgets/model.js';
+import type { MergedPr, SnapshotPr } from '../../src/widgets/model.js';
 import type { SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import { buildWork, type SnapshotAgentRow } from '../../src/widgets/work.js';
@@ -672,5 +672,52 @@ describe('the Work in progress model', () => {
     expect(me?.machines).toEqual([
       { machine: 'desk', reportedAt: '2026-11-26T09:59:00Z', hook: 'off', rulesBehind: ['CLAUDE.md'] },
     ]);
+  });
+
+  it("reads a single-branch clone's task as gone once its PR merged, unless worked on since", () => {
+    // A clone that fetches main alone tells `set` with no count, before the merge and after it.
+    const single = (name: string, lastCommitAt: string, unpushed: number | null = null): SnapshotAgentRow => {
+      const row = agent('alice', 'desk', name);
+      return {
+        ...row,
+        task: {
+          ...(row.task as NonNullable<SnapshotAgentRow['task']>),
+          upstream: 'set',
+          unpushed,
+          lastCommitAt,
+          rulesBehind: ['AGENTS.md'],
+        },
+      };
+    };
+    const merged = (n: number, headRef: string, mergedAt: string, author = 'alice') =>
+      ({ number: n, author, headRef, mergedAt, isBot: false }) as MergedPr;
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [snapPr(31, { headRef: 'feat/again' })],
+      board: [],
+      mergedRecent: [
+        merged(30, 'feat/done', '2026-11-25T12:00:00Z'),
+        merged(32, 'feat/more', '2026-11-24T12:00:00Z'),
+        merged(33, 'feat/again', '2026-11-24T12:00:00Z'),
+        merged(34, 'feat/bobs', '2026-11-24T12:00:00Z', 'bob'),
+        merged(35, 'feat/full', '2026-11-24T12:00:00Z'),
+      ],
+      agents: [
+        // Its PR merged after its last commit: done, as a pruned branch would be.
+        single('done', '2026-11-25T10:00:00Z'),
+        // Committed on since its PR merged: new work on the same branch.
+        single('more', '2026-11-25T10:00:00Z'),
+        // A PR open from it again.
+        single('again', '2026-11-24T10:00:00Z'),
+        // Bob's PR from a branch of the same name is not hers.
+        single('bobs', '2026-11-24T10:00:00Z'),
+        // A full clone counts its commits: what it tells stands.
+        single('full', '2026-11-24T10:00:00Z', 0),
+      ],
+    });
+    const me = model.people.find((p) => p.login === 'alice');
+    const upstream = Object.fromEntries((me?.tasks ?? []).map((t) => [t.name, t.upstream]));
+    expect(upstream).toEqual({ done: 'gone', more: 'set', again: 'set', bobs: 'set', full: 'set' });
   });
 });
