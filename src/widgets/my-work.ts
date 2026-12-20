@@ -82,7 +82,7 @@ import {
 } from './model.js';
 import { type BuildsModel, buildBuilds } from './phase2.js';
 import { claimActivity } from './quiet-claims.js';
-import { OFFLINE_MS, reviewedPr, type SnapshotAgentRow, waitingSessions } from './work.js';
+import { mergedTask, OFFLINE_MS, reviewedPr, type SnapshotAgentRow, waitingSessions } from './work.js';
 
 /** A Claude session waiting for its human, as a person's work shows it. */
 export interface TodaySession {
@@ -433,11 +433,23 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   for (const row of snap.agents) {
     const t = row.task;
     if (!t || !same(row.login, login)) continue;
+    /** Its PR merged, for sure: nothing unpushed (a commit made before the merge, never in it), its last commit's time known. */
+    const surelyMerged = (task: typeof t) =>
+      !task.unpushed &&
+      !Number.isNaN(Date.parse(task.lastCommitAt ?? '')) &&
+      mergedTask(task, login, prs, snap.mergedRecent);
     const ref = refOf(row, t);
     const pr = t.branch ? mine.find((p) => p.headRef === t.branch) : undefined;
     if (pr) tasksOn.set(pr.number, [...(tasksOn.get(pr.number) ?? []), ref]);
-    // A review checkout holds someone else's commits: not work waiting for a PR of theirs.
-    else if ((t.ahead ?? 0) > 0 && t.branch && t.branch !== defaultBranch && !reviewedPr(t, login, prs))
+    // A review checkout holds someone else's commits: not work waiting for a PR of theirs. Nor is a
+    // task whose PR merged: a squash merge leaves its commits ahead of main, its worktree not ended yet.
+    else if (
+      (t.ahead ?? 0) > 0 &&
+      t.branch &&
+      t.branch !== defaultBranch &&
+      !surelyMerged(t) &&
+      !reviewedPr(t, login, prs)
+    )
       noPrTasks.push(ref);
   }
 

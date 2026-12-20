@@ -4,6 +4,7 @@ import { classify } from '../../src/domain/pr-state.js';
 import type { ReviewDuty, TeamPriorities } from '../../src/domain/priorities.js';
 import type { ClaimItem } from '../../src/domain/review-claims.js';
 import {
+  type MergedPr,
   queueEntries,
   reviewHold,
   routeOf,
@@ -547,6 +548,72 @@ describe('a person’s work', () => {
     expect(item(buildMyWork('alice', snap({ agents, openPrDays: 5 }), DEV), 'task-desk-old-thing')?.why).toBe(
       '1 commit, no PR yet',
     );
+  });
+
+  it('asks for no PR for a task whose PR merged, unless worked on since', () => {
+    const task = (name: string, o: Partial<NonNullable<SnapshotAgentRow['task']>> = {}) => ({
+      name,
+      branch: name,
+      // Old enough to ask "Open a PR?" were it waiting for one.
+      lastCommitAt: '2026-11-24T00:00:00.000Z',
+      lastCommit: 'x',
+      lastChangeAt: null,
+      agentAt: null,
+      changedFiles: 0,
+      // A squash merge leaves the branch's commits ahead of main.
+      ahead: 3,
+      firstSeenAt: '2026-11-20T00:00:00.000Z',
+      ...o,
+    });
+    const row = (t: ReturnType<typeof task>): SnapshotAgentRow => ({
+      login: 'alice',
+      machine: 'desk',
+      reportedAt: NOW,
+      task: t,
+    });
+    const merged = (headRef: string, author = 'alice') =>
+      ({
+        number: 90,
+        author,
+        headRef,
+        mergedAt: '2026-11-25T00:00:00.000Z',
+        isBot: false,
+        issues: [],
+        labels: [],
+      }) as unknown as MergedPr;
+    const m = buildMyWork(
+      'alice',
+      snap({
+        agents: [
+          row(task('done')), // its PR merged after its last commit
+          row(task('pruned', { upstream: 'gone' })), // merged, its branch deleted on GitHub since
+          row(task('dropped', { upstream: 'gone' })), // its branch deleted unmerged: the work is still only here
+          row(task('cased')), // her PR, her login in another case
+          row(task('unpushed', { unpushed: 1 })), // a commit before the merge never pushed: not in it
+          row(task('undated', { lastCommitAt: null })), // no commit time: nothing says none came after
+          row(task('more', { lastCommitAt: '2026-11-26T00:00:00.000Z' })), // committed on since the merge
+          row(task('bobs')), // a branch of that name Bob merged is not hers
+        ],
+        mergedRecent: [
+          merged('done'),
+          merged('pruned'),
+          merged('more'),
+          merged('bobs', 'bob'),
+          merged('cased', 'Alice'),
+          merged('unpushed'),
+          merged('undated'),
+        ],
+      }),
+      DEV,
+    );
+    const flight = m.items.filter((i) => i.reason === 'no-pr').map((i) => i.key);
+    expect(flight.sort()).toEqual([
+      'task-desk-bobs',
+      'task-desk-dropped',
+      'task-desk-more',
+      'task-desk-undated',
+      'task-desk-unpushed',
+    ]);
   });
 
   it('parks what the limits leave out, so the counts add up, and never a claim', () => {
