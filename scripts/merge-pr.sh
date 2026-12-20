@@ -125,7 +125,7 @@ refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$requi
       if $rabbit == null then
         "CodeRabbit has not reported on \($short) yet: wait for its check, or comment \"@coderabbitai review\" if it never reviewed this PR."
       elif ($rabbit.state | pending) then "CodeRabbit is still reviewing \($short): wait for its check."
-      elif $rabbit.state == "SUCCESS" and ($rabbit.title | test("^(review )?(finished|completed)[.]?$"; "i") | not) and ($without | not) then
+      elif $rabbit.state == "SUCCESS" and ($rabbit.title | IN("Finished", "Review completed") | not) and ($without | not) then
         "CodeRabbit passed \($short) saying \"\($rabbit.title)\", not words merge-pr.sh knows for a review it finished: read the PR to see whether it reviewed it; --without-review merges without its review, only when your human says so for this PR."
       elif $rabbit.state != "SUCCESS" and ($without | not) then
         "CodeRabbit did not review \($short) (\($rabbit.state): \($rabbit.title)). Comment \"@coderabbitai review\" once its limit resets, or \"@coderabbitai resume\" if it paused; --without-review merges without its review, only when your human says so for this PR."

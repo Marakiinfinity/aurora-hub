@@ -376,7 +376,7 @@ scripts/review-pr.sh 42 --clean
 CodeRabbit is still reviewing a new push, and `--admin` skips the ruleset
 altogether. So `scripts/merge-pr.sh` checks first, and refuses to merge
 until: CodeRabbit's check of the head, from the CodeRabbit app, has passed
-in the words it uses for a finished review, "Finished" or "Review
+in the very words it uses for a finished review, "Finished" or "Review
 completed" (it also passes a review it never gave, so any other words
 hold the merge until a person reads the pull request); no review thread
 is open, CodeRabbit's or a person's; the checks the ruleset requires passed on the head, each from
