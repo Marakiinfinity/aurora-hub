@@ -710,8 +710,9 @@ browser.
   and registering waits while a thousand made lately are unused), or known
   by its client metadata document: the client id is an https URL whose JSON
   gives the same `client_id`, its `client_name` and `redirect_uris`, read
-  once someone signs in (https on port 443, from a public address only,
-  three seconds to look up the name, five to answer, stopped past 64 KB,
+  once someone signs in (https on port 443, from a public address only:
+  the name is looked up once and the connection goes to the address
+  checked; three seconds to look up the name, eight in all, stopped past 64 KB,
   kept ten minutes; why one couldn't be read isn't shown). Public clients
   only: no secret.
 - **Addresses back**: https, http to this machine (`localhost`,
