@@ -332,8 +332,9 @@ answers go through the kinds above, asked by the planner; none is new:
   does a Back to dev whose comment GitHub refused (nothing moved after it).
   A Fail its QA reports before the Accept's close (or Done) is sent cancels
   it: the issue goes back to work instead of closing behind the Fail (the
-  planner's note, already queued, is still posted). One already sent stays,
-  and the Fail reopens the issue after it.
+  planner's note, already queued, is still posted). One already made
+  stays, and the Fail reopens the issue (one still being sent as the Fail
+  comes may leave it closed: the Fail's plan was read before).
 - **Send back**, why posted as the planner (`reply`): **Retest** moves
   nothing on GitHub: the issue is back on its QA's To test, the wait counted
   from then (the QA's earlier comment and report no longer answer it), and
