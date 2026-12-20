@@ -27,7 +27,7 @@ import { GITHUB_LOGIN, isContributor, isPlanner } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
-import { claimIssue, offerIssue, releaseClaim, withdrawOffer } from '../contribute/store.js';
+import { claimIssue, offerIssue, releaseClaim, undoRelease, withdrawOffer } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
@@ -62,6 +62,12 @@ export interface ContributeOptions {
    */
   reviewStarted?: (user: Pick<SessionUser, 'login' | 'roles'>, number: number) => Promise<string | null>;
 }
+
+/**
+ * How long a claimer's own let-go waits before its GitHub writes go: the page's Undo (UNDO_SECONDS,
+ * web/src/highlighted.ts) and a margin for its request. The write queue sends it at its next look after.
+ */
+export const RELEASE_HOLD_MS = 10_000;
 
 const startBody = z.object({ number: z.number().int().positive(), machine: machineName });
 
@@ -185,6 +191,14 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
     const me = user(req).login;
+    // Undo of their own let-go, its writes still held: the claim as it was, nothing new on GitHub.
+    const undone = await undoRelease(o.db, n, me);
+    if (undone === 'taken') return reply.code(409).send({ error: `#${n} is claimed already` });
+    if (undone === 'undone') {
+      o.writes?.queued?.();
+      await o.widgets.refresh();
+      return reply.code(204).send();
+    }
     const check = await takeCheck(n, me, user(req).roles);
     if ('code' in check) return reply.code(check.code).send({ error: check.error });
     if (check.ok === 'mine') return reply.code(204).send();
@@ -292,7 +306,13 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles), switches)))
+    // Their own let-go waits for its Undo (the page's few seconds) before GitHub hears of it.
+    if (
+      !(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles), {
+        ...switches,
+        holdMs: RELEASE_HOLD_MS,
+      }))
+    )
       return reply
         .code(404)
         .send({ error: isPlanner(user(req).roles) ? `nobody claimed #${n}` : `you have not claimed #${n}` });

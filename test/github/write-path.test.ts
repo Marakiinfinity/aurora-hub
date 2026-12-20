@@ -18,6 +18,7 @@ import {
   offerIssue,
   releaseClaim,
   retryHubOnlyClaims,
+  undoRelease,
 } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
 import { accessLog, githubWrites, issueClaims, issueOffers, issues, userGrants } from '../../src/db/schema.js';
@@ -36,6 +37,7 @@ import {
   SWITCHED,
 } from '../../src/github/write-queue.js';
 import type { BoardItem, GitHubWriter, RestIssue } from '../../src/github/writes.js';
+import { RELEASE_HOLD_MS } from '../../src/http/contribute.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { storeIssueRest } from '../../src/sync/repo-store.js';
@@ -600,8 +602,8 @@ describe('the routes', () => {
     expect(woken).toBe(2);
     expect((await writes()).at(-1)).toEqual(['unassign', 10, 'Carla', 'queued']);
 
-    // The Team page's history lists them, with the issue's address.
-    await processWrite(db, gh, REPO.id);
+    // The Team page's history lists them, with the issue's address: the let-go once its Undo has passed.
+    await processWrite(db, gh, REPO.id, later(RELEASE_HOLD_MS + 1000));
     const access = (
       await app.inject({ url: '/api/access', cookies: { [SESSION_COOKIE]: cookies.pm as string } })
     ).json();
@@ -1073,5 +1075,125 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
     expect(await work(later(120_000))).toMatchObject({ kind: 'assign', state: 'done' });
     expect(gh.comments).toHaveLength(1);
     expect(gh.calls).toContain('find #10');
+  });
+});
+
+describe("a claimer's own let-go, held for its Undo", () => {
+  const HOLD = { ...BOTH, holdMs: RELEASE_HOLD_MS };
+  /** Past the hold: from the test's own clock (NOW is set before each). */
+  const after = () => later(RELEASE_HOLD_MS + 1000);
+  beforeEach(async () => {
+    for (const n of [10, 11, 12]) gh.board.set(n, 'Todo');
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await workAll();
+    gh.calls = [];
+  });
+
+  it('sends nothing while held; undone, the claim is back as it was and GitHub never hears of either', async () => {
+    const before = await claimOf(10);
+    await releaseClaim(db, 10, 'Carla', false, HOLD);
+    expect(await claimOf(10)).toBeUndefined();
+    await workAll();
+    expect(gh.calls).toEqual([]);
+
+    expect(await undoRelease(db, 10, 'carla')).toBe('undone');
+    expect(await claimOf(10)).toEqual(before);
+    await workAll(after());
+    expect(gh.calls).toEqual([]);
+    expect(gh.assignees.get(10)).toEqual(['Carla']);
+    expect(gh.board.get(10)).toBe('In progress');
+    expect((await writes()).slice(-2)).toEqual([
+      ['unassign', 10, 'Carla', 'cancelled'],
+      ['status', 10, 'Carla', 'cancelled'],
+    ]);
+    // The history leaves out what was never sent.
+    expect((await loadWriteLog(db)).map((w) => w.text)).toEqual([
+      'got #10 moved to In progress on the board',
+      'got themselves assigned to #10 on GitHub',
+    ]);
+    const log = await db.select({ text: accessLog.text }).from(accessLog);
+    expect(log.map((l) => l.text).slice(-2)).toEqual(['let #10 go', 'took #10 back']);
+  });
+
+  it('goes once its Undo has passed, and is then claimed anew', async () => {
+    await releaseClaim(db, 10, 'Carla', false, HOLD);
+    await workAll(after());
+    expect(gh.calls).toEqual(['unassign #10 Carla', 'board #10 Aurora Team Planning', 'status #10 Todo']);
+    expect(await undoRelease(db, 10, 'Carla', after())).toBeNull();
+  });
+
+  it("queues again what the let-go cancelled unsent: the claim's In progress", async () => {
+    await claimIssue(db, 11, 'Carla', BOTH);
+    await work(); // its assignment made, its In progress still queued
+    gh.calls = [];
+    await releaseClaim(db, 11, 'Carla', false, HOLD);
+    expect(await undoRelease(db, 11, 'Carla')).toBe('undone');
+    expect(await claimOf(11)).toMatchObject({ github: 'assigned' });
+    await workAll(after());
+    expect(gh.calls).toEqual(['board #11 Aurora Team Planning', 'status #11 In progress']);
+  });
+
+  it('stands when someone claimed the issue meanwhile, whose assignment waits for it', async () => {
+    await releaseClaim(db, 10, 'Carla', false, HOLD);
+    await claimIssue(db, 10, 'Dana', BOTH);
+    expect(await undoRelease(db, 10, 'Carla')).toBe('taken');
+    expect(await claimOf(10)).toMatchObject({ login: 'Dana' });
+    await workAll();
+    expect(gh.calls).toEqual([]);
+    await workAll(after());
+    expect(gh.calls.filter((c) => c.startsWith('assign') || c.startsWith('unassign'))).toEqual([
+      'unassign #10 Carla',
+      'assign #10 Dana',
+    ]);
+  });
+
+  it("never holds a planner's release of someone else's claim, which they asked about first", async () => {
+    await releaseClaim(db, 10, 'pm', true, HOLD);
+    await workAll();
+    expect(gh.calls).toContain('unassign #10 Carla');
+    expect(await undoRelease(db, 10, 'pm')).toBeNull();
+  });
+
+  it('is undone by claiming it again through the route, with nothing new for GitHub', async () => {
+    const bus = localBus();
+    const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+    const CARLA = { id: 7, login: 'Carla', name: null, avatarUrl: null };
+    const app = await buildServer({
+      db,
+      bus,
+      widgets,
+      webhookSecret: 'x',
+      repo: { owner: REPO.owner, name: REPO.name },
+      writes: { claims: true, status: true },
+      teamMembers: async () => [{ login: 'Carla', roles: ['contributor'] }],
+      auth: {
+        publicUrl: ORIGIN,
+        org: 'Aurora-Viewer',
+        teams: ['Devs'],
+        sessionSecret: 'a-session-secret-of-at-least-32-characters',
+        oauth: { authorizeUrl: () => '', userFromCode: async () => CARLA },
+        isMember: async () => ({ state: 'active', roles: ['contributor'] }),
+      },
+    });
+    try {
+      const cookie = await createSession(db, CARLA, new Date(), ['contributor']);
+      const send = (method: 'PUT' | 'DELETE') =>
+        app.inject({
+          method,
+          url: '/api/contribute/claims/10',
+          headers: { origin: ORIGIN },
+          cookies: { [SESSION_COOKIE]: cookie },
+        });
+      const queued = (await writes()).length;
+      expect((await send('DELETE')).statusCode).toBe(204);
+      expect((await send('PUT')).statusCode).toBe(204);
+      await workAll(after());
+      expect(gh.calls).toEqual([]);
+      // Only the let-go's two, never sent: no new assignment, Status or comment.
+      expect((await writes()).slice(queued).map((w) => w[3])).toEqual(['cancelled', 'cancelled']);
+    } finally {
+      widgets.stop();
+      await app.close();
+    }
   });
 });

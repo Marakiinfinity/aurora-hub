@@ -10,7 +10,7 @@
 // (Settings) and whom GitHub can't assign yet says "I'm taking this one."
 // on the issue first, as GitHub asks of an outside contributor.
 
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accessLog, githubWrites, issueClaims, issueOffers, issues, userGrants, users } from '../db/schema.js';
 import {
@@ -166,7 +166,14 @@ export async function releaseClaim(
   number: number,
   by: string,
   anyone: boolean,
-  writes: ClaimWrites & { note?: string; why?: string; whose?: string; claimedBy?: string } = {},
+  writes: ClaimWrites & {
+    note?: string;
+    why?: string;
+    whose?: string;
+    claimedBy?: string;
+    /** Its own claimer's let-go: its writes wait this long for an Undo (undoRelease). */
+    holdMs?: number;
+  } = {},
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     const holder = writes.whose ?? (anyone ? null : by);
@@ -196,18 +203,21 @@ export async function releaseClaim(
         eq(githubWrites.number, number),
         sql`lower(${githubWrites.login}) = ${gone.login.toLowerCase()}`,
       );
-    const now = new Date().toISOString();
+    const at = new Date();
+    const now = at.toISOString();
     // Its assignment not sent yet: never sent.
     const [cancelled] = await tx
       .update(githubWrites)
       .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
       .where(and(theirs('assign'), eq(githubWrites.state, 'queued')))
-      .returning({ attempts: githubWrites.attempts });
+      .returning({ id: githubWrites.id, attempts: githubWrites.attempts });
     // Their "I'm taking this one." not sent yet: never sent.
-    await tx
+    const notes = await tx
       .update(githubWrites)
       .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
-      .where(and(theirs('comment'), sql`${githubWrites.asLogin} is not null`, eq(githubWrites.state, 'queued')));
+      .where(and(theirs('comment'), sql`${githubWrites.asLogin} is not null`, eq(githubWrites.state, 'queued')))
+      .returning({ id: githubWrites.id });
+    const requeue = [...notes.map((n) => n.id), ...(cancelled ? [cancelled.id] : [])];
     // Made, being made, or tried (GitHub may have taken it before an error): undone after it. The
     // worker sends it only if the Hub may have assigned them (src/github/write-queue.ts).
     const tried = !cancelled || cancelled.attempts > 0;
@@ -224,23 +234,104 @@ export async function releaseClaim(
       )
       .orderBy(desc(githubWrites.id))
       .limit(1);
-    if (moved?.state === 'queued')
+    if (moved?.state === 'queued') {
       await tx
         .update(githubWrites)
         .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
         .where(eq(githubWrites.id, moved.id));
+      requeue.push(moved.id);
+    }
     const toTodo = !!writes.status && !!moved && mayHaveBeenMade(moved);
     // The note says why, before what it explains.
     if (writes.note && (unassign || toTodo))
       await tx
         .insert(githubWrites)
         .values({ kind: 'comment', number, login: gone.login, askedBy: by, value: writes.note });
-    if (unassign) await tx.insert(githubWrites).values({ kind: 'unassign', number, login: gone.login, askedBy: by });
+    // Its own claimer's: held for their Undo, which puts the claim back as it was.
+    const held =
+      writes.holdMs && own
+        ? {
+            nextAt: new Date(at.getTime() + writes.holdMs).toISOString(),
+            restores: { claimedAt: iso(gone.claimedAt), github: gone.github, requeue: requeue.sort((x, y) => x - y) },
+          }
+        : {};
+    if (unassign)
+      await tx.insert(githubWrites).values({ kind: 'unassign', number, login: gone.login, askedBy: by, ...held });
     if (toTodo)
       await tx
         .insert(githubWrites)
-        .values({ kind: 'status', number, login: gone.login, askedBy: by, value: OFFER_STATUS });
+        .values({ kind: 'status', number, login: gone.login, askedBy: by, value: OFFER_STATUS, ...held });
     return gone.login;
+  });
+}
+
+/**
+ * Undoes `login`'s own let-go of #`number` while its writes are still held
+ * (releaseClaim's `holdMs`): the claim is back as it was, its held writes are
+ * never sent, and what the release cancelled is queued again; nothing new
+ * goes to GitHub. `undone`; `taken` when someone claimed it meanwhile (the
+ * release stands); null when no release of theirs is held (claim it anew).
+ */
+export async function undoRelease(
+  db: Db,
+  number: number,
+  login: string,
+  now: Date = new Date(),
+): Promise<'undone' | 'taken' | null> {
+  return db.transaction(async (tx) => {
+    const l = login.toLowerCase();
+    const held = await tx
+      .select()
+      .from(githubWrites)
+      .where(
+        and(
+          eq(githubWrites.number, number),
+          eq(githubWrites.state, 'queued'),
+          sql`lower(${githubWrites.login}) = ${l}`,
+          sql`lower(${githubWrites.askedBy}) = ${l}`,
+          sql`${githubWrites.restores} is not null`,
+          gt(githubWrites.nextAt, now.toISOString()),
+        ),
+      )
+      .orderBy(asc(githubWrites.id))
+      .for('update');
+    const first = held[0];
+    const restores = first?.restores;
+    if (!first || !restores) return null;
+    const back = await tx
+      .insert(issueClaims)
+      .values({ number, login: first.login, claimedAt: restores.claimedAt, github: restores.github })
+      .onConflictDoNothing()
+      .returning();
+    if (!back.length) return 'taken';
+    await tx
+      .update(githubWrites)
+      .set({ state: 'cancelled', error: CANCELLED.undone, doneAt: now.toISOString() })
+      .where(
+        inArray(
+          githubWrites.id,
+          held.map((w) => w.id),
+        ),
+      );
+    if (restores.requeue.length) {
+      const again = await tx
+        .select()
+        .from(githubWrites)
+        .where(inArray(githubWrites.id, restores.requeue))
+        .orderBy(asc(githubWrites.id));
+      for (const w of again)
+        await tx.insert(githubWrites).values({
+          kind: w.kind,
+          number: w.number,
+          login: w.login,
+          askedBy: w.askedBy,
+          asLogin: w.asLogin,
+          value: w.value,
+        });
+      // An assignment cancelled unsent left its claim `queued` (restores.github): it waits for this one.
+    }
+    await tx.insert(accessLog).values({ by: first.login, text: `took #${number} back` });
+    return 'undone';
   });
 }
 
