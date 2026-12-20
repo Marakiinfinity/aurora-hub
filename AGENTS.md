@@ -78,15 +78,22 @@ its own, so tasks done at the same time (yours, other agents', your
 human's) never touch each other's files.
 
 ```bash
-scripts/new-task.sh feat merge-queue-timer   # ../aurora-hub-work/merge-queue-timer, branch feat/merge-queue-timer
-scripts/end-task.sh --list                   # every task, and which can end
-scripts/end-task.sh merge-queue-timer        # once its pull request is merged
+scripts/new-task.sh feat merge-queue-timer        # ../aurora-hub-work/merge-queue-timer, branch feat/merge-queue-timer
+scripts/new-task.sh fix ah-176-undo-countdown     # a task of the Plan's item AH-176: its key first
+scripts/end-task.sh --list                        # every task, and which can end
+scripts/end-task.sh merge-queue-timer             # once its pull request is merged
 ```
 
 - The kind is a type of the PR title (CONTRIBUTING.md), the name English
   words joined by dashes. The worktree starts from an up-to-date
   `origin/main` with its own `node_modules`; its first push names the
   branch: `git push -u origin HEAD`.
+- **A task with an item in [the Plan](#the-plan) starts its name with the
+  item's key**, in lower case: `ah-<n>-<words>`. The Plan links the
+  branch to the item when it is pushed, then its pull request when it
+  opens, and keeps their state and checks on the item. The key in the
+  pull request's description links nothing: only the branch's name does.
+  Add the item before you start the task, so its key is known.
 - When your tool gives you a worktree of its own, work there instead and
   let the tool remove it: `end-task.sh --list` shows it like the others,
   and never ends one that holds another task's worktree.
@@ -132,7 +139,7 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
    ([Reviews](#reviews)).
 8. **After the merge**: end the task (`scripts/end-task.sh`); with the
    Plan, move its item to `Done`, or to `Needs finished` when a check on a
-   deployment is left, and take its assignee off; an item in `Done` that
+   deployment is left, its assignee kept; an item in `Done` that
    follows up a task gets that task as parent ([The Plan](#the-plan)). An
    issue the pull request said `Closes` is closed by GitHub: check that its
    Status is `Done`. One it said `Refs` stays open until what is left is
@@ -175,10 +182,12 @@ Plan](#without-the-plan).
   once the pull request is merged, `Done`, or `Needs finished` when your
   human has to check it on a deployment. A `Needs finished` item becomes
   `Done` only once your human says the check passed.
-- **Who holds an item** is said three ways. Its **assignee** is who is
-  on it now: the maintainer whose task it is, from `In Progress` until
-  the pull request is merged, or while they check it on a deployment;
-  no one in the other columns. The **`GitHub owner`** field is the
+- **Who holds an item** is said three ways. Its **assignee** is whose
+  task it is: set when the item moves to `In Progress`, and kept once it
+  moves to `Needs finished` and `Done`, so a finished item says who did
+  it. An item in `Backlog` or `Todo` has none; one put back there loses
+  it. Who is on an item now is its assignee while it is in
+  `In Progress`. The **`GitHub owner`** field is the
   author of the task's pull request, set once it is open, on the task's
   item only (a follow-up item has none until someone takes it as a
   task); a contributor who is not one of its choices yet gets one added.
@@ -205,7 +214,8 @@ is left under the pull request's `## Limits and follow-up`, one line
 each, what to check once deployed included. A maintainer files them in
 the Plan when the pull request is merged: the task's item (added if there
 is none), in `Done`, or in `Needs finished` with the check written in it,
-its `GitHub owner` set to the pull request's author and no assignee;
+its `GitHub owner` set to the pull request's author, and the author as
+assignee when they are a member of the project;
 and each other line that has no `AH-<n>` yet as an item of its own in
 `Backlog`, linked to the task's item. A line with an `AH-<n>` is filed
 already.
